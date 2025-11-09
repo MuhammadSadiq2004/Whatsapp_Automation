@@ -1,5 +1,6 @@
 import React from 'react';
 import { motion } from 'framer-motion';
+import { Link } from 'react-router-dom';
 import { ArrowRight } from './Icons';
 
 const CTABand = () => {
@@ -21,15 +22,18 @@ const CTABand = () => {
           </p>
 
           <div className="flex flex-col sm:flex-row gap-4 justify-center">
-            <motion.a
-              href="/#start"
-              className="group px-10 py-5 bg-whatsapp-light-green hover:bg-green-500 text-whatsapp-deep-teal rounded-xl font-bold text-lg transition-all duration-200 shadow-2xl hover:shadow-3xl focus-ring flex items-center justify-center gap-2"
+            <motion.div
               whileHover={{ scale: 1.05 }}
               whileTap={{ scale: 0.95 }}
             >
-              Start Now
-              <ArrowRight className="w-6 h-6 group-hover:translate-x-1 transition-transform duration-200" />
-            </motion.a>
+              <Link
+                to="/signup"
+                className="group px-10 py-5 bg-whatsapp-light-green hover:bg-green-500 text-whatsapp-deep-teal rounded-xl font-bold text-lg transition-all duration-200 shadow-2xl hover:shadow-3xl focus-ring flex items-center justify-center gap-2"
+              >
+                Start Now
+                <ArrowRight className="w-6 h-6 group-hover:translate-x-1 transition-transform duration-200" />
+              </Link>
+            </motion.div>
             
             <motion.a
               href="#demo"

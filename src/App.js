@@ -1,31 +1,22 @@
 import React from 'react';
-import Hero from './components/Hero';
-import ClientsStrip from './components/ClientsStrip';
-import Services from './components/Services';
-import CampaignsTeaser from './components/CampaignsTeaser';
-import ChatbotOrders from './components/ChatbotOrders';
-import TemplatesUpload from './components/TemplatesUpload';
-import Analytics from './components/Analytics';
-import About from './components/About';
-import CTABand from './components/CTABand';
-import Footer from './components/Footer';
+import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
+import Home from './pages/Home';
+import Features from './pages/Features';
+import AboutUs from './pages/AboutUs';
+import SignUp from './pages/SignUp';
+import Pricing from './pages/Pricing';
 
 function App() {
   return (
-    <div className="App">
-      <main>
-        <Hero />
-        <ClientsStrip />
-        <Services />
-        <CampaignsTeaser />
-        <ChatbotOrders />
-        <TemplatesUpload />
-        <Analytics />
-        <About />
-        <CTABand />
-      </main>
-      <Footer />
-    </div>
+    <Router>
+      <Routes>
+        <Route path="/" element={<Home />} />
+        <Route path="/features" element={<Features />} />
+        <Route path="/about" element={<AboutUs />} />
+        <Route path="/signup" element={<SignUp />} />
+        <Route path="/pricing" element={<Pricing />} />
+      </Routes>
+    </Router>
   );
 }
 

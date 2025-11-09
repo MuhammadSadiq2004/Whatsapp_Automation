@@ -1,5 +1,6 @@
 import React from 'react';
 import { motion } from 'framer-motion';
+import { Link } from 'react-router-dom';
 import mockData from '../data/mockData.json';
 import {
   CalendarClock,
@@ -39,9 +40,22 @@ const Services = () => {
               Scale WhatsApp
             </span>
           </h2>
-          <p className="text-lg text-gray-300 max-w-2xl mx-auto">
+          <p className="text-lg text-gray-300 max-w-2xl mx-auto mb-6">
             Powerful features to automate, engage, and grow your business communications
           </p>
+          <motion.div
+            initial={{ opacity: 0, y: 10 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true }}
+            transition={{ duration: 0.5, delay: 0.3 }}
+          >
+            <Link
+              to="/features"
+              className="inline-block px-6 py-3 bg-whatsapp-light-green hover:bg-green-500 text-whatsapp-deep-teal rounded-lg font-semibold transition-all duration-200 focus-ring"
+            >
+              Explore All Features →
+            </Link>
+          </motion.div>
         </motion.div>
 
         {/* Services Grid */}
