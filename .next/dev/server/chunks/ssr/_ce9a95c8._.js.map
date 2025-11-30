@@ -1,7 +1,0 @@
-{
-  "version": 3,
-  "sources": [],
-  "sections": [
-    {"offset": {"line": 4, "column": 0}, "map": {"version":3,"sources":["file:///D:/Semester5/Web%20Engineering/whatsapp-automation-web-eng/src/app/layout.tsx"],"sourcesContent":["import '../index.css'\r\nimport type { Metadata } from 'next'\r\nimport type { ReactNode } from 'react'\r\n\r\nexport const metadata: Metadata = {\r\n  title: 'WhatsApp Media Automation',\r\n  description: 'Automate your WhatsApp communications with campaigns, chatbot, and order management',\r\n}\r\n\r\nexport default function RootLayout({ children }: { children: ReactNode }) {\r\n  return (\r\n    <html lang=\"en\" className=\"dark\">\r\n      <body>{children}</body>\r\n    </html>\r\n  )\r\n}\r\n\r\n"],"names":[],"mappings":";;;;;;;;;AAIO,MAAM,WAAqB;IAChC,OAAO;IACP,aAAa;AACf;AAEe,SAAS,WAAW,EAAE,QAAQ,EAA2B;IACtE,qBACE,8OAAC;QAAK,MAAK;QAAK,WAAU;kBACxB,cAAA,8OAAC;sBAAM;;;;;;;;;;;AAGb"}},
-    {"offset": {"line": 38, "column": 0}, "map": {"version":3,"sources":["file:///D:/Semester5/Web%20Engineering/whatsapp-automation-web-eng/node_modules/next/src/server/route-modules/app-page/vendored/rsc/react-jsx-dev-runtime.ts"],"sourcesContent":["module.exports = (\n  require('../../module.compiled') as typeof import('../../module.compiled')\n).vendored['react-rsc']!.ReactJsxDevRuntime\n"],"names":["module","exports","require","vendored","ReactJsxDevRuntime"],"mappings":"AAAAA,OAAOC,OAAO,GACZC,QAAQ,4HACRC,QAAQ,CAAC,YAAY,CAAEC,kBAAkB","ignoreList":[0]}}]
-}

@@ -1,3 +1,0 @@
-[00:00:01.562] Server  LOG      ✓ Ready in 1052ms
-[00:00:13.180] Server  LOG      ○ Compiling /login ...
-[00:00:25.833] Browser WARN    Detected `scroll-behavior: smooth` on the `<html>` element. To disable smooth scrolling during route transitions, add `data-scroll-behavior="smooth"` to your <html> element. Learn more: https://nextjs.org/docs/messages/missing-data-scroll-behavior
