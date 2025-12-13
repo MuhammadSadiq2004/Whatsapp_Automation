@@ -1,103 +1,341 @@
-# WhatsApp Media Automation Landing Page
+# WhatsApp Automation Platform with RAG Chatbot
 
-A modern, responsive React landing page for a WhatsApp Media Automation platform that enables bulk scheduling, campaigns, chatbots, and order placement at scale.
+## 🎯 New: RAG Implementation
 
-## 🚀 Features
+🤖 **RAG Chatbot:** Upload CSV/JSON files and query products with AI
+📚 **Full Guide:** See [RAG_IMPLEMENTATION.md](RAG_IMPLEMENTATION.md)
+🚀 **Quick Start:** See [QUICK_START_RAG.md](QUICK_START_RAG.md)
+📋 **Summary:** See [IMPLEMENTATION_SUMMARY.md](IMPLEMENTATION_SUMMARY.md)
 
-- **Sticky Header** with smooth scroll transitions
-- **Hero Section** with animated marquee background and floating chips
-- **Services Grid** with 3D hover animations
-- **Campaign Dashboard** preview with live stats
-- **Chatbot & Orders** section with typewriter animation
-- **Smart Templates** carousel with drag-and-drop upload
-- **Analytics Dashboard** with animated charts
-- **About Section** with company mission and pillars
-- **CTA Band** with high-contrast gradient
-- **Footer** with comprehensive links
-- **Fully Responsive** (mobile-first design)
-- **Dark Mode** support (prefers-color-scheme)
-- **Accessibility** (WCAG AA compliant)
-- **Smooth Animations** (Framer Motion)
+## Assignment 3 Documentation
 
-## 🎨 Design
+📄 **Report:** See `ASSIGNMENT_3_REPORT.md` for complete assignment documentation
+📸 **Screenshots:** Follow instructions in `SCREENSHOT_INSTRUCTIONS.md`
 
-The design is inspired by WhatsApp's privacy pages with:
-- **Color Palette**: Deep Teal (#075E54), Teal (#128C7E), Light Green (#25D366), Pale Bubble (#DCF8C6), Off-White (#ECE5DD), Accent Blue (#34B7F1)
-- **Typography**: System font stack with fallbacks
-- **Rounded Corners**: 12-16px border radius
-- **Glassmorphism**: Frosted glass effects with backdrop blur
-- **Micro-interactions**: Hover states, scale transforms, and smooth transitions
+---
 
-## 📦 Tech Stack
+A full-stack WhatsApp automation platform with Next.js frontend, Express.js backend, and AI-powered RAG chatbot capabilities.
 
-- React 18
-- Tailwind CSS 3
-- Framer Motion (animations)
-- PostCSS & Autoprefixer
+## Project Structure
 
-## 🛠️ Installation
+```
+whatsapp-automation-web-eng/
+├── frontend/          # Next.js frontend application
+│   ├── src/
+│   ├── package.json
+│   └── ...
+├── backend/           # Express.js backend server
+│   ├── controllers/
+│   ├── services/
+│   ├── routes/
+│   ├── middleware/
+│   ├── data/
+│   ├── server.js
+│   └── package.json
+└── README.md
+```
 
-1. Install dependencies:
+## Prerequisites
+
+- Node.js (v18 or higher)
+- npm or yarn
+- Supabase account and project
+
+## Setup Instructions
+
+### Backend Setup
+
+1. **Set up Supabase:**
+   - Create a project at https://supabase.com
+   - Go to SQL Editor and run this query to create the users table:
+   ```sql
+   CREATE TABLE users (
+     id BIGSERIAL PRIMARY KEY,
+     email TEXT UNIQUE NOT NULL,
+     password_hash TEXT NOT NULL,
+     display_name TEXT,
+     role TEXT DEFAULT 'owner',
+     created_at TIMESTAMPTZ DEFAULT now(),
+     updated_at TIMESTAMPTZ DEFAULT now()
+   );
+   ```
+   - Go to Project Settings > API and copy your:
+     - Project URL (SUPABASE_URL)
+     - Anon/Public Key (SUPABASE_ANON_KEY)
+
+2. Navigate to the backend directory:
+```bash
+cd backend
+```
+
+3. Create `.env` file:
+```bash
+cp .env.example .env
+```
+
+4. Update `.env` with your Supabase credentials:
+```
+SUPABASE_URL=your_supabase_project_url
+SUPABASE_ANON_KEY=your_supabase_anon_key
+PORT=3001
+```
+
+5. Install dependencies:
 ```bash
 npm install
 ```
 
-2. Start the development server:
+6. Start the backend server:
 ```bash
 npm start
 ```
 
-3. Open [http://localhost:3000](http://localhost:3000) to view it in your browser.
+The backend server will run on `http://localhost:3001`
 
-## 📁 Project Structure
+### Frontend Setup
 
-```
-src/
-├── components/
-│   ├── Header.jsx          # Sticky navigation
-│   ├── Hero.jsx            # Hero with marquee
-│   ├── ClientsStrip.jsx    # Use cases strip
-│   ├── Services.jsx        # Feature cards
-│   ├── CampaignsTeaser.jsx # Campaign dashboard
-│   ├── ChatbotOrders.jsx   # Chat & orders demo
-│   ├── TemplatesUpload.jsx # Templates & upload
-│   ├── Analytics.jsx       # Analytics charts
-│   ├── About.jsx           # About section
-│   ├── CTABand.jsx         # Call-to-action
-│   ├── Footer.jsx          # Footer
-│   └── Icons.jsx           # SVG icon components
-├── data/
-│   └── mockData.json       # Sample data
-├── App.js                  # Main app component
-├── index.js                # Entry point
-└── index.css               # Global styles
+1. Navigate to the frontend directory:
+```bash
+cd frontend
 ```
 
-## 🎯 Available Scripts
+2. Install dependencies:
+```bash
+npm install
+```
 
-- `npm start` - Run development server
-- `npm run build` - Build for production
-- `npm test` - Run tests
-- `npm run eject` - Eject from Create React App
+3. Start the development server:
+```bash
+npm run dev
+```
 
-## ♿ Accessibility
+The frontend will run on `http://localhost:3000`
 
-- Semantic HTML5 landmarks
-- ARIA labels on interactive elements
-- Keyboard navigation support
-- Focus rings visible (2px accent blue)
-- Color contrast meets WCAG AA standards
-- Respects `prefers-reduced-motion`
+## Features
 
-## 🌙 Dark Mode
+### Signup Form Features
 
-The application automatically detects the user's system color scheme preference and applies the appropriate theme.
+- **Form Fields:**
+  - Full Name (required)
+  - Email Address (required, validated)
+  - Phone Number (optional, format validated)
+  - Company Name (optional)
+  - User Type dropdown (required)
+  - Account Type radio buttons (Free, Pro, Enterprise)
+  - Description textarea with character counter (optional, max 200 chars)
+  - Password with show/hide toggle (required, min 8 chars)
+  - Confirm Password with show/hide toggle (required)
+  - Terms and Conditions checkbox (required)
 
-## 📄 License
+- **Interactive Features:**
+  1. **Show/Hide Password Toggle** - Eye icon to toggle password visibility
+  2. **Toast Notifications** - Success/error notifications after form submission
+  3. **Character Counter** - Real-time character count for description field
+  4. **Loading Animation** - Spinner during form submission
+  5. **Tooltip** - Info icon with hover tooltip for phone number format
 
-This project is for demonstration purposes. WhatsApp™ is a trademark of its respective owner.
+- **Validation:**
+  - Client-side validation with real-time feedback
+  - Server-side validation
+  - Email format validation
+  - Phone number format validation
+  - Password strength requirements
+  - Password match validation
 
-## 🚫 Disclaimer
+## API Endpoints
 
-Not affiliated with WhatsApp or Meta. This is an independent automation platform demonstration.
-# whatsapp-automation-web-eng
+### POST /api/register
+
+Register a new user account.
+
+**Request Body:**
+```json
+{
+  "name": "John Doe",
+  "email": "john@example.com",
+  "password": "password123",
+  "confirmPassword": "password123",
+  "phone": "+1234567890",
+  "company": "Acme Inc.",
+  "userType": "Business Owner",
+  "accountType": "Pro",
+  "agreeToTerms": true
+}
+```
+
+**Success Response (201):**
+```json
+{
+  "success": true,
+  "message": "Registration successful",
+  "data": {
+    "id": "1234567890",
+    "email": "john@example.com",
+    "createdAt": "2024-12-07T10:30:00.000Z"
+  }
+}
+```
+
+**Error Response (400):**
+```json
+{
+  "success": false,
+  "errors": ["Name is required", "Email is invalid"]
+}
+```
+
+### GET /api/register
+
+Get all registrations (for testing/admin purposes).
+
+**Success Response (200):**
+```json
+{
+  "success": true,
+  "count": 5,
+  "data": [...]
+}
+```
+
+### POST /api/login
+
+Authenticate user and login.
+
+**Request Body:**
+```json
+{
+  "email": "john@example.com",
+  "password": "password123"
+}
+```
+
+**Success Response (200):**
+```json
+{
+  "success": true,
+  "message": "Login successful",
+  "data": {
+    "id": "1234567890",
+    "name": "John Doe",
+    "email": "john@example.com",
+    "userType": "Business Owner",
+    "accountType": "Pro",
+    "company": "Acme Inc."
+  }
+}
+```
+
+**Error Response (401):**
+```json
+{
+  "success": false,
+  "message": "Invalid email or password"
+}
+```
+
+**Error Response (400):**
+```json
+{
+  "success": false,
+  "errors": ["Email is required", "Password is required"]
+}
+```
+
+## Data Storage
+
+User data is stored in Supabase PostgreSQL database in the `users` table. Passwords are hashed using bcrypt before storage.
+
+**Database Schema:**
+- `id` - BIGSERIAL PRIMARY KEY
+- `email` - TEXT UNIQUE NOT NULL
+- `password_hash` - TEXT NOT NULL (bcrypt hashed)
+- `display_name` - TEXT
+- `role` - TEXT DEFAULT 'owner' (owner | admin | staff)
+- `created_at` - TIMESTAMPTZ DEFAULT now()
+- `updated_at` - TIMESTAMPTZ DEFAULT now()
+
+## Technologies Used
+
+### Frontend
+- Next.js 16
+- React 19
+- TypeScript
+- Tailwind CSS
+- Framer Motion
+- Axios
+
+### Backend
+- Node.js
+- Express.js
+- Supabase (PostgreSQL database)
+- bcrypt (password hashing)
+- CORS
+- Body Parser
+
+## Assignment 3 Requirements
+
+✅ **Form Design & Structure**
+- Proper labels, placeholders, and field naming
+- Dropdown (User Type)
+- Radio buttons (Account Type)
+- Checkbox (Terms and Conditions)
+- Organized layout consistent with design theme
+- Responsive design
+
+✅ **Validation**
+- Required inputs
+- Email format validation
+- Phone format validation
+- Password rules (min 8 characters)
+- Character limits (description field)
+- Clear error and success messages
+
+✅ **User Interaction Features (Minimum 2)**
+1. Show/hide password toggle
+2. Toast/notification messages
+3. Character counter
+4. Loading animation
+5. Tooltip/hover interaction
+
+✅ **Backend Integration**
+- Express.js server with proper structure (controllers, services, routes, middleware)
+- POST endpoint `/api/register`
+- Data saved to JSON file
+- Console logging of submissions
+- CORS configured for frontend communication
+
+## Running Both Servers
+
+To run both frontend and backend simultaneously:
+
+1. Open two terminal windows
+2. In Terminal 1: `cd backend && npm start`
+3. In Terminal 2: `cd frontend && npm run dev`
+
+## Testing
+
+### Testing Registration
+
+1. Fill out the signup form at `http://localhost:3000/signup`
+2. Submit the form
+3. Check the backend console for logged submission
+4. Verify data in `backend/data/submissions.json`
+5. Check toast notification on frontend
+
+### Testing Login
+
+1. First, register a new account using the signup form
+2. Navigate to `http://localhost:3000/login`
+3. Enter the email and password you used during registration
+4. Submit the form
+5. Check the backend console for logged login attempt
+6. Verify toast notification and redirect to dashboard
+7. User data is stored in localStorage/sessionStorage based on "Remember me" checkbox
+
+## Notes
+
+- Backend server must be running before submitting the form
+- Supabase credentials must be configured in `backend/.env`
+- Passwords are hashed using bcrypt before storage
+- CORS is configured to allow requests from `http://localhost:3000`
+- Make sure your Supabase project has the `users` table created with the correct schema

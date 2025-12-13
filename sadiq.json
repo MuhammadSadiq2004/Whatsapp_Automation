@@ -1,0 +1,90 @@
+[
+  {
+    "id": "P001",
+    "name": "Paracetamol 500mg Tablets",
+    "category": "Pain Relief",
+    "price": 3.50,
+    "currency": "USD",
+    "description": "Paracetamol 500mg tablets for relief of mild to moderate pain and fever. Suitable for adults and children over 12.",
+    "quantity_in_stock": 150,
+    "unit": "box",
+    "pack_size": "10 tablets"
+  },
+  {
+    "id": "P002",
+    "name": "Ibuprofen 200mg Tablets",
+    "category": "Pain Relief",
+    "price": 4.20,
+    "currency": "USD",
+    "description": "Non-steroidal anti-inflammatory drug (NSAID) for pain, inflammation, and fever. Use with food.",
+    "quantity_in_stock": 90,
+    "unit": "box",
+    "pack_size": "20 tablets"
+  },
+  {
+    "id": "P003",
+    "name": "Cough Syrup (Adult) 120ml",
+    "category": "Cough & Cold",
+    "price": 5.75,
+    "currency": "USD",
+    "description": "Cough syrup for dry and productive coughs. Sugar-based formulation. Not recommended for children under 12.",
+    "quantity_in_stock": 45,
+    "unit": "bottle",
+    "pack_size": "120 ml"
+  },
+  {
+    "id": "P004",
+    "name": "Vitamin C 500mg Tablets",
+    "category": "Vitamins & Supplements",
+    "price": 6.00,
+    "currency": "USD",
+    "description": "Vitamin C 500mg tablets to support immune function and antioxidant protection.",
+    "quantity_in_stock": 200,
+    "unit": "bottle",
+    "pack_size": "60 tablets"
+  },
+  {
+    "id": "P005",
+    "name": "Loratadine 10mg Tablets",
+    "category": "Allergy",
+    "price": 4.90,
+    "currency": "USD",
+    "description": "Non-drowsy antihistamine for relief of allergy symptoms such as sneezing, runny nose, and itchy eyes.",
+    "quantity_in_stock": 75,
+    "unit": "box",
+    "pack_size": "10 tablets"
+  },
+  {
+    "id": "P006",
+    "name": "Antiseptic Solution 100ml",
+    "category": "First Aid",
+    "price": 2.80,
+    "currency": "USD",
+    "description": "Topical antiseptic solution for minor cuts, scrapes, and insect bites. For external use only.",
+    "quantity_in_stock": 60,
+    "unit": "bottle",
+    "pack_size": "100 ml"
+  },
+  {
+    "id": "P007",
+    "name": "Oral Rehydration Salts (ORS)",
+    "category": "Gastro Care",
+    "price": 1.50,
+    "currency": "USD",
+    "description": "Oral rehydration sachets used to prevent or treat dehydration due to diarrhea.",
+    "quantity_in_stock": 120,
+    "unit": "sachet",
+    "pack_size": "Single-use sachet"
+  },
+  {
+    "id": "P008",
+    "name": "Hand Sanitizer 50ml",
+    "category": "Hygiene",
+    "price": 2.20,
+    "currency": "USD",
+    "description": "Alcohol-based hand sanitizer gel for quick hand disinfection without water.",
+    "quantity_in_stock": 180,
+    "unit": "bottle",
+    "pack_size": "50 ml"
+  }
+]
