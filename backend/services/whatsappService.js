@@ -56,7 +56,6 @@ const MAX_RECONNECTION_ATTEMPTS = 10; // Max reconnection attempts before requir
 // Store processed message IDs to prevent duplicates
 const processedMessages = new Map(); // Map<messageId, timestamp>
 const MESSAGE_EXPIRY_MS = 300000; // 5 minutes
-const RECONNECTION_DELAY_MS = 3000; // Initial delay before reconnection
 const MAX_AUTH_STATE_RETRIES = 3; // Retry count before deleting auth state
 
 /**
