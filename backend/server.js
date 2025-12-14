@@ -130,6 +130,10 @@ app.listen(PORT, async () => {
   console.log(`🤖 Chatbot endpoints: http://localhost:${PORT}/api/chatbots`);
   console.log(`📱 WhatsApp webhook: http://localhost:${PORT}/api/webhook/whatsapp`);
 
+  // Setup message queue processor for quota errors
+  whatsappService.setupQueueProcessor();
+  console.log(`📋 Message queue processor started`);
+
   // Auto-initialize WhatsApp connections after server starts
   await autoInitializeWhatsApp();
 });

@@ -53,10 +53,16 @@ const CONNECTION_TIMEOUT_MS = 90000; // 90 seconds - increased for better stabil
 const KEEPALIVE_INTERVAL_MS = 45000; // 45 seconds - WhatsApp needs longer intervals
 const RECONNECTION_DELAY_MS = 3000; // 3 seconds between reconnection attempts
 const MAX_RECONNECTION_ATTEMPTS = 10; // Max reconnection attempts before requiring new QR
+const AUTH_DELETE_TIMEOUT_MS = 30000; // 30 seconds - only delete auth if init fails for 30+ seconds
 // Store processed message IDs to prevent duplicates
 const processedMessages = new Map(); // Map<messageId, timestamp>
 const MESSAGE_EXPIRY_MS = 300000; // 5 minutes
 const MAX_AUTH_STATE_RETRIES = 3; // Retry count before deleting auth state
+// Store message queue for quota errors
+const messageQueue = new Map(); // Map<userUuid, Array<messages>>
+let quotaResetTime = null; // Track when quota will reset
+// Track when connection initialization started for each user
+const connectionInitStartTime = new Map(); // Map<userUuid, timestamp>
 
 /**
  * Get auth state directory for a user UUID
@@ -265,13 +271,20 @@ const attemptReconnection = async (userUuid) => {
 };
 
 /**
- * Handle connection timeout - reset auth and generate new QR
+ * Handle connection timeout - Only delete auth if it took 30+ seconds to fail
  */
 const handleConnectionTimeout = async (userUuid) => {
-  console.log(`⏱️ Connection timeout for user ${userUuid} - resetting auth state`);
+  console.log(`⏱️ Connection timeout for user ${userUuid}`);
   
   // Clear timeout
   clearConnectionTimeout(userUuid);
+  
+  // Check how long initialization has been running
+  const initStartTime = connectionInitStartTime.get(userUuid);
+  const elapsed = initStartTime ? Date.now() - initStartTime : 0;
+  const shouldDeleteAuth = elapsed >= AUTH_DELETE_TIMEOUT_MS; // Only delete if 30+ seconds elapsed
+  
+  console.log(`📊 Connection init elapsed time: ${elapsed}ms. Should delete auth: ${shouldDeleteAuth}`);
   
   // Close existing socket
   const socket = activeSockets.get(userUuid);
@@ -284,15 +297,22 @@ const handleConnectionTimeout = async (userUuid) => {
     activeSockets.delete(userUuid);
   }
   
-  // Reset auth state
-  await resetAuthState(userUuid);
+  // Only delete auth if it was trying to connect for 30+ seconds
+  if (shouldDeleteAuth) {
+    console.log(`❌ Connection failed after ${elapsed}ms - deleting auth state for user ${userUuid}`);
+    deleteAuthState(userUuid);
+    connectionInitStartTime.delete(userUuid);
+    reconnectionAttempts.delete(userUuid);
+  } else {
+    // Short timeout - preserve auth state for quick reconnection
+    console.log(`✅ Quick timeout after ${elapsed}ms - preserving auth state for user ${userUuid}`);
+    connectionInitStartTime.delete(userUuid);
+  }
   
-  // Update status
-  updateConnectionStatus(userUuid, 'timeout_reset');
+  updateConnectionStatus(userUuid, 'disconnected');
   
-  // Start fresh session with new QR
-  console.log(`🔄 Starting fresh session for user ${userUuid} after timeout`);
-  await initializeWhatsAppClient(userUuid);
+  // Attempt automatic reconnection with existing auth
+  setTimeout(() => attemptReconnection(userUuid), RECONNECTION_DELAY_MS);
 };
 
 /**
@@ -302,12 +322,16 @@ const initializeWhatsAppClient = async (userUuid, startTimeout = true) => {
   try {
     console.log(`\n🚀 Initializing WhatsApp client for user ${userUuid}`);
     
+    // Track initialization start time
+    connectionInitStartTime.set(userUuid, Date.now());
+    
     // Check if already connected
     const existingSocket = activeSockets.get(userUuid);
     const existingStatus = connectionStatus.get(userUuid);
     
     if (existingSocket && existingSocket.user && existingStatus === 'active') {
       console.log(`✅ Client already connected for user ${userUuid}`);
+      connectionInitStartTime.delete(userUuid);
       return existingSocket;
     }
 
@@ -450,8 +474,9 @@ const initializeWhatsAppClient = async (userUuid, startTimeout = true) => {
       if (connection === 'open') {
         console.log(`✅ WhatsApp connection SUCCESSFULLY established for user ${userUuid}`);
 
-        // Clear connection timeout
+        // Clear connection timeout and init tracking
         clearConnectionTimeout(userUuid);
+        connectionInitStartTime.delete(userUuid); // Clear init timer since connection succeeded
 
         if (!socket.user || !socket.user.id) {
           console.error(`❌ Socket user not available after connection open for user ${userUuid}`);
@@ -550,28 +575,33 @@ const getQRCode = async (userUuid, timeout = 30000) => {
     const socket = activeSockets.get(userUuid);
     const status = connectionStatus.get(userUuid);
 
-    // If already connected, return status instead of error
-    if (socket && socket.sock && socket.sock.user) {
+    // If socket exists AND user is authenticated AND connection is active, return existing status
+    if (socket && socket.user && status === 'active') {
+      console.log(`✅ User ${userUuid} already connected - skipping QR generation`);
       return {
         success: true,
         alreadyConnected: true,
-        whatsappNumber: socket.sock.user.id.split(':')[0]
+        whatsappNumber: socket.user.id.split(':')[0],
+        userId: socket.user.id
       };
     }
 
-    // Initialize client if not already initializing
-    if (!socket || status === 'disconnected') {
+    // Only initialize if NOT already active
+    if (status !== 'active') {
+      console.log(`🔄 Starting new connection for user ${userUuid}`);
       await initializeWhatsAppClient(userUuid);
     }
 
-    // Wait for QR code (increased timeout for network delays)
+    // Wait for QR code (20 second timeout for network delays)
     return new Promise((resolve, reject) => {
+      const qrTimeout = Math.max(timeout, 20000); // Minimum 20 seconds
       const timeoutId = setTimeout(() => {
         qrCodeData.delete(userUuid);
-        const timeoutError = new Error('QR code generation timeout - client initialization may have failed');
+        console.warn(`⚠️ QR code timeout after ${qrTimeout}ms for user ${userUuid}`);
+        const timeoutError = new Error(`QR code generation timeout after ${qrTimeout}ms`);
         timeoutError.isTimeoutError = true;
         reject(timeoutError);
-      }, Math.max(timeout, 15000));
+      }, qrTimeout);
 
       qrCodeData.set(userUuid, { resolve, reject, timeoutId });
     });
@@ -709,9 +739,28 @@ const handleIncomingMessage = async (userUuid, { from, body }) => {
     
     // Handle quota errors gracefully
     if (error.isQuotaError) {
-      console.warn(`⏱️ Quota error for user ${userUuid} - will retry on next message`);
+      console.warn(`⏱️ Gemini API quota exceeded for user ${userUuid}`);
+      
+      // Extract retry-after from error if available
+      const retryAfter = error.retryAfter || 60; // Default 60 seconds
+      quotaResetTime = new Date(Date.now() + retryAfter * 1000);
+      
+      // Queue the message for later processing
+      if (!messageQueue.has(userUuid)) {
+        messageQueue.set(userUuid, []);
+      }
+      messageQueue.get(userUuid).push({
+        from,
+        body,
+        timestamp: new Date(),
+        contactPhone
+      });
+      
+      console.log(`📋 Message queued for user ${userUuid}. Queue size: ${messageQueue.get(userUuid).length}`);
+      
       try {
-        await sendMessage(userUuid, from.split('@')[0], "I'm processing many requests right now. Your message will be answered when available!");
+        await sendMessage(userUuid, from.split('@')[0], 
+          `⏳ I'm currently at my request limit. Your message has been saved and I'll respond as soon as my quota resets (in ~${retryAfter} seconds).`);
       } catch (sendError) {
         console.error(`❌ Failed to send quota message for user ${userUuid}:`, sendError);
       }
@@ -1049,6 +1098,49 @@ const sendMessage = async (userUuid, to, message, retryCount = 0) => {
 };
 
 /**
+ * Process queued messages when quota resets
+ */
+const processQueuedMessages = async () => {
+  if (messageQueue.size === 0 || !quotaResetTime) {
+    return;
+  }
+
+  const now = new Date();
+  if (now < quotaResetTime) {
+    console.log(`⏳ Quota still on cooldown. Retry in ${Math.ceil((quotaResetTime - now) / 1000)}s`);
+    return;
+  }
+
+  console.log(`✅ Quota reset! Processing ${Array.from(messageQueue.values()).reduce((sum, arr) => sum + arr.length, 0)} queued messages...`);
+  quotaResetTime = null;
+
+  for (const [userUuid, messages] of messageQueue.entries()) {
+    for (const msg of messages) {
+      try {
+        console.log(`📨 Processing queued message for user ${userUuid}: "${msg.body.substring(0, 50)}..."`);
+        await handleIncomingMessage(userUuid, msg.from, msg.body, msg.contactPhone);
+      } catch (error) {
+        if (error.isQuotaError) {
+          console.warn(`⏱️ Quota hit again during queue processing`);
+          return; // Stop processing, quota hit again
+        }
+        console.error(`❌ Error processing queued message:`, error.message);
+      }
+    }
+    messageQueue.delete(userUuid);
+  }
+
+  console.log(`✅ Finished processing queued messages`);
+};
+
+/**
+ * Setup periodic queue processor
+ */
+const setupQueueProcessor = () => {
+  setInterval(processQueuedMessages, 10000); // Check every 10 seconds
+};
+
+/**
  * Get user UUID by WhatsApp number
  */
 const getUserUuidByWhatsAppNumber = (whatsappNumber) => {
@@ -1067,5 +1159,6 @@ module.exports = {
   resetAuthState,
   authStateExists,
   resetAuthStateRetries,
+  setupQueueProcessor, // Export queue processor
   activeSockets  // Export the Map so controller can access it
 };
