@@ -4,12 +4,12 @@ import { useState, useRef } from 'react';
 import { uploadFile } from '@/lib/whatsappApi';
 
 interface FileUploaderProps {
-  chatbotId: string;
+  userUuid: string;
   onUploadSuccess?: (data: any) => void;
   onUploadError?: (error: string) => void;
 }
 
-export default function FileUploader({ chatbotId, onUploadSuccess, onUploadError }: FileUploaderProps) {
+export default function FileUploader({ userUuid, onUploadSuccess, onUploadError }: FileUploaderProps) {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -82,7 +82,7 @@ export default function FileUploader({ chatbotId, onUploadSuccess, onUploadError
     setProgress(0);
 
     try {
-      const result = await uploadFile(chatbotId, selectedFile, (progressValue) => {
+      const result = await uploadFile(userUuid, selectedFile, (progressValue) => {
         setProgress(progressValue);
       });
 

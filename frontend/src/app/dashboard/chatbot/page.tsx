@@ -4,15 +4,7 @@ import { useState, useEffect } from 'react'
 import { motion } from 'framer-motion'
 import { Bot, Plus, Settings, MessageCircle } from '@/components/Icons'
 import WhatsAppConnection from '@/components/WhatsAppConnection'
-import { getChatbots, createChatbot, type Chatbot } from '@/lib/whatsappApi'
-
-interface Product {
-  id: number
-  name: string
-  price: string
-  stock: number
-  description: string
-}
+import { getProducts, createProduct, type Product } from '@/lib/whatsappApi'
 
 interface Response {
   trigger: string
@@ -20,17 +12,30 @@ interface Response {
 }
 
 export default function ChatbotPage() {
-  const [chatbots, setChatbots] = useState<Chatbot[]>([])
-  const [selectedChatbotId, setSelectedChatbotId] = useState<string | null>(null)
+  // Get user ID from login session
+  const [userUuid] = useState<string>(() => {
+    if (typeof window !== 'undefined') {
+      // Get from login session or generate for demo
+      const userData = localStorage.getItem('user')
+      if (userData) {
+        const user = JSON.parse(userData)
+        return user.id
+      }
+      // Fallback for testing without login
+      let uuid = localStorage.getItem('demo_user_id')
+      if (!uuid) {
+        uuid = crypto.randomUUID()
+        localStorage.setItem('demo_user_id', uuid)
+      }
+      return uuid
+    }
+    return 'user-default'
+  })
+
+  const [products, setProducts] = useState<Product[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [isCreating, setIsCreating] = useState(false)
-
-  const [products] = useState<Product[]>([
-    { id: 1, name: 'T-Shirt', price: '$29.99', stock: 50, description: 'Cotton t-shirt in various colors' },
-    { id: 2, name: 'Jeans', price: '$49.99', stock: 30, description: 'Classic blue jeans' },
-    { id: 3, name: 'Sneakers', price: '$79.99', stock: 25, description: 'Comfortable running shoes' },
-  ])
 
   const [responses] = useState<Response[]>([
     { trigger: 'hello', response: 'Hello! How can I help you today?' },
@@ -38,58 +43,53 @@ export default function ChatbotPage() {
     { trigger: 'order', response: 'I can help you place an order! What would you like to buy?' },
   ])
 
-  // Fetch chatbots on mount
+  // Fetch products on mount
   useEffect(() => {
-    loadChatbots()
-  }, [])
+    loadProducts()
+  }, [userUuid])
 
-  const loadChatbots = async () => {
+  const loadProducts = async () => {
     try {
       setLoading(true)
       setError(null)
-      // TODO: Get user_id from auth context or localStorage
-      const userId = 1 // Replace with actual user ID
-      const response = await getChatbots(userId)
+      const response = await getProducts(userUuid)
       if (response.success) {
-        setChatbots(response.data)
-        // Auto-select first chatbot if available
-        if (response.data.length > 0 && !selectedChatbotId) {
-          setSelectedChatbotId(response.data[0].id)
-        }
+        setProducts(response.data)
       }
     } catch (err: any) {
-      console.error('Error loading chatbots:', err)
-      setError(err.message || 'Failed to load chatbots')
+      console.error('Error loading products:', err)
+      setError(err.message || 'Failed to load products')
     } finally {
       setLoading(false)
     }
   }
 
-  const handleCreateChatbot = async () => {
+  const handleCreateProduct = async () => {
     try {
       setIsCreating(true)
       setError(null)
-      const userId = 1 // Replace with actual user ID
-      const response = await createChatbot('My Chatbot', userId)
+      const response = await createProduct(userUuid, {
+        name: 'New Product',
+        price: 29.99,
+        description: 'Product description',
+        stock: 10
+      })
       if (response.success) {
-        await loadChatbots()
-        setSelectedChatbotId(response.data.id)
+        await loadProducts()
       }
     } catch (err: any) {
-      console.error('Error creating chatbot:', err)
-      setError(err.message || 'Failed to create chatbot')
+      console.error('Error creating product:', err)
+      setError(err.message || 'Failed to create product')
     } finally {
       setIsCreating(false)
     }
   }
 
-  const selectedChatbot = chatbots.find(c => c.id === selectedChatbotId)
-
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-bold text-white mb-2">Chatbot Assistant</h1>
+          <h1 className="text-3xl font-bold text-white mb-2">WhatsApp Business Assistant</h1>
           <p className="text-gray-400">Configure automated responses and product recommendations</p>
         </div>
         <div className="flex gap-3">
@@ -104,90 +104,63 @@ export default function ChatbotPage() {
         </div>
       </div>
 
-      {/* Chatbot Selection */}
-      {chatbots.length > 0 && (
-        <div className="bg-gray-800 rounded-xl p-4 border border-gray-700">
-          <label className="block text-sm font-medium text-gray-300 mb-2">
-            Select Chatbot
-          </label>
-          <select
-            value={selectedChatbotId || ''}
-            onChange={(e) => setSelectedChatbotId(e.target.value)}
-            className="w-full px-4 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-whatsapp-teal"
-          >
-            {chatbots.map((chatbot) => (
-              <option key={chatbot.id} value={chatbot.id}>
-                {chatbot.name} {chatbot.whatsapp_number ? `(${chatbot.whatsapp_number})` : ''}
-              </option>
-            ))}
-          </select>
-            </div>
-      )}
-
       {/* Error Message */}
       {error && (
         <div className="bg-red-500/10 border border-red-500/20 rounded-lg p-4">
           <p className="text-red-400 text-sm">{error}</p>
-            </div>
+        </div>
       )}
 
       {/* WhatsApp Connection */}
-      {selectedChatbotId ? (
-        <WhatsAppConnection
-          chatbotId={selectedChatbotId}
-          onConnected={() => {
-            loadChatbots() // Refresh chatbot list to show updated status
-          }}
-          onDisconnected={() => {
-            loadChatbots() // Refresh chatbot list
-          }}
-        />
-      ) : (
-        <div className="bg-gray-800 rounded-xl p-6 border border-gray-700">
-          <div className="text-center py-8">
-            <Bot className="w-16 h-16 text-gray-600 mx-auto mb-4" />
-            <h3 className="text-xl font-bold text-white mb-2">No Chatbot Selected</h3>
-            <p className="text-gray-400 mb-6">
-              {chatbots.length === 0
-                ? 'Create your first chatbot to get started'
-                : 'Please select a chatbot from the dropdown above'}
-            </p>
-            {chatbots.length === 0 && (
-              <button
-                onClick={handleCreateChatbot}
-                disabled={isCreating}
-                className="px-6 py-3 bg-gradient-to-r from-whatsapp-teal to-whatsapp-light-green text-white rounded-lg font-semibold hover:shadow-lg transition-all flex items-center gap-2 mx-auto disabled:opacity-50"
-              >
-                <Plus className="w-5 h-5" />
-                {isCreating ? 'Creating...' : 'Create Chatbot'}
-              </button>
-            )}
-          </div>
-        </div>
-      )}
+      <WhatsAppConnection userUuid={userUuid} />
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Product Catalog */}
         <div className="bg-gray-800 rounded-xl p-6 border border-gray-700">
           <h2 className="text-xl font-bold text-white mb-4">Product Catalog</h2>
-          <div className="space-y-3">
-            {products.map((product) => (
-              <div key={product.id} className="p-4 bg-gray-900 rounded-lg flex items-center justify-between">
-                <div>
-                  <p className="text-white font-medium">{product.name}</p>
-                  <p className="text-sm text-gray-400">{product.description}</p>
-                  <p className="text-sm text-whatsapp-light-green mt-1">{product.price} • Stock: {product.stock}</p>
-                </div>
-                <button className="px-4 py-2 bg-gray-700 text-white rounded-lg hover:bg-gray-600 transition-colors text-sm">
-                  Edit
-                </button>
+          {loading ? (
+            <div className="text-center py-8">
+              <p className="text-gray-400">Loading products...</p>
+            </div>
+          ) : products.length === 0 ? (
+            <div className="text-center py-8">
+              <p className="text-gray-400 mb-4">No products yet</p>
+              <button
+                onClick={handleCreateProduct}
+                disabled={isCreating}
+                className="px-4 py-2 bg-whatsapp-teal text-white rounded-lg hover:bg-whatsapp-teal/80 transition-colors disabled:opacity-50"
+              >
+                {isCreating ? 'Creating...' : 'Add Your First Product'}
+              </button>
+            </div>
+          ) : (
+            <>
+              <div className="space-y-3">
+                {products.map((product) => (
+                  <div key={product.id} className="p-4 bg-gray-900 rounded-lg flex items-center justify-between">
+                    <div>
+                      <p className="text-white font-medium">{product.name}</p>
+                      <p className="text-sm text-gray-400">{product.description}</p>
+                      <p className="text-sm text-whatsapp-light-green mt-1">
+                        ${product.price.toFixed(2)} • Stock: {product.stock || 0}
+                      </p>
+                    </div>
+                    <button className="px-4 py-2 bg-gray-700 text-white rounded-lg hover:bg-gray-600 transition-colors text-sm">
+                      Edit
+                    </button>
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
-          <button className="w-full mt-4 px-4 py-3 bg-gray-700 text-white rounded-lg hover:bg-gray-600 transition-colors flex items-center justify-center gap-2">
-            <Plus className="w-5 h-5" />
-            Add Product
-          </button>
+              <button 
+                onClick={handleCreateProduct}
+                disabled={isCreating}
+                className="w-full mt-4 px-4 py-3 bg-gray-700 text-white rounded-lg hover:bg-gray-600 transition-colors flex items-center justify-center gap-2 disabled:opacity-50"
+              >
+                <Plus className="w-5 h-5" />
+                {isCreating ? 'Adding...' : 'Add Product'}
+              </button>
+            </>
+          )}
         </div>
 
         {/* Automated Responses */}

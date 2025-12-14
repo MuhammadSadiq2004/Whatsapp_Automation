@@ -33,7 +33,7 @@ const generateResponse = async (prompt, options = {}) => {
       temperature: options.temperature || 0.7,
       topP: options.topP || 0.95,
       topK: options.topK || 40,
-      maxOutputTokens: options.maxTokens || 1024,
+      maxOutputTokens: options.maxTokens || 2048,
     };
 
     const result = await geminiModel.generateContent({
@@ -49,7 +49,26 @@ const generateResponse = async (prompt, options = {}) => {
       fullResponse: response
     };
   } catch (error) {
-    console.error('Error generating Gemini response:', error);
+    console.error('Error generating Gemini response:', error.message);
+    
+    // Handle quota errors specifically
+    if (error.status === 429 || error.message?.includes('quota') || error.message?.includes('Too Many Requests')) {
+      console.warn('⚠️ Gemini API quota exceeded - waiting before retry');
+      const quotaError = new Error('API quota exceeded - please try again in a few moments');
+      quotaError.isQuotaError = true;
+      quotaError.status = 429;
+      throw quotaError;
+    }
+    
+    // Handle service unavailable
+    if (error.status === 503 || error.message?.includes('unavailable')) {
+      console.warn('⚠️ Gemini API temporarily unavailable');
+      const serviceError = new Error('Service temporarily unavailable - please try again');
+      serviceError.isServiceError = true;
+      serviceError.status = 503;
+      throw serviceError;
+    }
+    
     throw new Error(`Failed to generate response: ${error.message}`);
   }
 };

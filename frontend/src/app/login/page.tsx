@@ -95,11 +95,19 @@ export default function LoginPage() {
       if (response.data.success) {
         showToast('Login successful! Redirecting...', 'success')
         
+        // Store user data including email as user_uuid for data isolation
+        const userData = {
+          ...response.data.data,
+          user_uuid: response.data.data.email // Use email as unique user identifier
+        }
+        
         // Store user data in localStorage if remember me is checked
         if (formData.rememberMe) {
-          localStorage.setItem('user', JSON.stringify(response.data.data))
+          localStorage.setItem('user', JSON.stringify(userData))
+          localStorage.setItem('user_uuid', userData.user_uuid) // Store user_uuid separately
         } else {
-          sessionStorage.setItem('user', JSON.stringify(response.data.data))
+          sessionStorage.setItem('user', JSON.stringify(userData))
+          sessionStorage.setItem('user_uuid', userData.user_uuid) // Store user_uuid separately
         }
 
         // Redirect to dashboard after a short delay

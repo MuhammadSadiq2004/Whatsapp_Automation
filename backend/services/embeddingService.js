@@ -70,7 +70,7 @@ const generateEmbeddings = async (chunks) => {
 /**
  * Save embeddings to database
  */
-const saveEmbeddings = async (chatbotId, documentId, chunks, embeddings, metadata = {}) => {
+const saveEmbeddings = async (userUuid, documentId, chunks, embeddings, metadata = {}) => {
   try {
     // Insert embeddings one by one to handle vector type properly
     const savedEmbeddings = [];
@@ -87,7 +87,7 @@ const saveEmbeddings = async (chatbotId, documentId, chunks, embeddings, metadat
         .from('embeddings')
         .insert([
           {
-            chatbot_id: chatbotId,
+            user_uuid: userUuid,
             document_id: documentId,
             content: chunk,
             chunk_index: index,

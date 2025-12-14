@@ -150,7 +150,7 @@ const deleteChatbot = async (req, res) => {
  */
 const uploadFile = async (req, res) => {
   try {
-    const { chatbot_id } = req.body;
+    const { user_uuid } = req.body;
     const file = req.files?.file || req.file;
 
     if (!file) {
@@ -160,19 +160,10 @@ const uploadFile = async (req, res) => {
       });
     }
 
-    if (!chatbot_id) {
+    if (!user_uuid) {
       return res.status(400).json({
         success: false,
-        message: 'chatbot_id is required'
-      });
-    }
-
-    // Verify chatbot exists
-    const chatbot = await chatbotService.getChatbotById(chatbot_id);
-    if (!chatbot) {
-      return res.status(404).json({
-        success: false,
-        message: 'Chatbot not found'
+        message: 'user_uuid is required'
       });
     }
 
@@ -191,7 +182,7 @@ const uploadFile = async (req, res) => {
 
     // Save document
     const document = await fileProcessingService.saveDocument(
-      chatbot_id,
+      user_uuid,
       fileName,
       fileType,
       fileBuffer.length
@@ -203,7 +194,7 @@ const uploadFile = async (req, res) => {
 
     // Save embeddings
     await embeddingService.saveEmbeddings(
-      chatbot_id,
+      user_uuid,
       document.id,
       chunks,
       embeddings
@@ -232,26 +223,30 @@ const uploadFile = async (req, res) => {
 };
 
 /**
- * Get WhatsApp QR code for chatbot
+ * Get WhatsApp QR code for user
  */
 const getQRCode = async (req, res) => {
   try {
-    const { id } = req.params;
+    const { user_uuid } = req.params;
 
-    const chatbot = await chatbotService.getChatbotById(id);
-    if (!chatbot) {
-      return res.status(404).json({
-        success: false,
-        message: 'Chatbot not found'
+    const result = await whatsappService.getQRCode(user_uuid);
+
+    // Check if already connected
+    if (result.alreadyConnected) {
+      return res.status(200).json({
+        success: true,
+        alreadyConnected: true,
+        data: {
+          whatsapp_number: result.whatsappNumber,
+          message: 'WhatsApp already connected'
+        }
       });
     }
-
-    const qrCode = await whatsappService.getQRCode(id);
 
     res.status(200).json({
       success: true,
       data: {
-        qr_code: qrCode
+        qr_code: result
       }
     });
   } catch (error) {
@@ -269,17 +264,9 @@ const getQRCode = async (req, res) => {
  */
 const initializeWhatsApp = async (req, res) => {
   try {
-    const { id } = req.params;
+    const { user_uuid } = req.params;
 
-    const chatbot = await chatbotService.getChatbotById(id);
-    if (!chatbot) {
-      return res.status(404).json({
-        success: false,
-        message: 'Chatbot not found'
-      });
-    }
-
-    await whatsappService.initializeWhatsAppClient(id);
+    await whatsappService.initializeWhatsAppClient(user_uuid);
 
     res.status(200).json({
       success: true,
@@ -296,12 +283,59 @@ const initializeWhatsApp = async (req, res) => {
 };
 
 /**
- * Get products for chatbot
+ * Get WhatsApp session status
+ */
+const getSessionStatus = async (req, res) => {
+  try {
+    const { user_uuid } = req.params;
+
+    // Use the getConnectionStatus helper from whatsappService
+    const connectionStatus = whatsappService.getConnectionStatus(user_uuid);
+    const socketData = whatsappService.activeSockets.get(user_uuid);
+    
+    // Get WhatsApp number from socket user property
+    const whatsappNumber = socketData?.user?.id?.split('@')[0];
+    
+    // Socket is connected if:
+    // 1. Socket exists
+    // 2. Socket has user property
+    // 3. User has an ID
+    // 4. Connection status is 'active'
+    const isConnected = !!(
+      socketData && 
+      socketData.user && 
+      socketData.user.id && 
+      connectionStatus.status === 'active'
+    );
+
+    res.status(200).json({
+      success: true,
+      data: {
+        user_uuid: user_uuid,
+        whatsapp_number: whatsappNumber || null,
+        status: isConnected ? 'connected' : 'disconnected',
+        isConnected: isConnected,
+        connectionStatus: connectionStatus.status
+      }
+    });
+  } catch (error) {
+    console.error('Error getting session status:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Failed to get session status',
+      error: error.message
+    });
+  }
+};
+
+
+/**
+ * Get products for user
  */
 const getProducts = async (req, res) => {
   try {
-    const { chatbot_id } = req.params;
-    const products = await orderService.getProductsByChatbotId(chatbot_id);
+    const { user_uuid } = req.params;
+    const products = await orderService.getProductsByUserUuid(user_uuid);
 
     res.status(200).json({
       success: true,
@@ -323,10 +357,10 @@ const getProducts = async (req, res) => {
  */
 const createProduct = async (req, res) => {
   try {
-    const { chatbot_id } = req.params;
+    const { user_uuid } = req.params;
     const productData = req.body;
 
-    const product = await orderService.createProduct(chatbot_id, productData);
+    const product = await orderService.createProduct(user_uuid, productData);
 
     res.status(201).json({
       success: true,
@@ -344,12 +378,12 @@ const createProduct = async (req, res) => {
 };
 
 /**
- * Get orders for chatbot
+ * Get orders for user
  */
 const getOrders = async (req, res) => {
   try {
-    const { chatbot_id } = req.params;
-    const orders = await orderService.getOrdersByChatbotId(chatbot_id);
+    const { user_uuid } = req.params;
+    const orders = await orderService.getOrdersByUserUuid(user_uuid);
 
     res.status(200).json({
       success: true,
@@ -361,6 +395,38 @@ const getOrders = async (req, res) => {
     res.status(500).json({
       success: false,
       message: 'Failed to fetch orders',
+      error: error.message
+    });
+  }
+};
+
+/**
+ * Update order status
+ */
+const updateOrderStatus = async (req, res) => {
+  try {
+    const { order_id } = req.params;
+    const { status } = req.body;
+
+    if (!status) {
+      return res.status(400).json({
+        success: false,
+        message: 'Status is required'
+      });
+    }
+
+    const updatedOrder = await orderService.updateOrderStatus(order_id, status);
+
+    res.status(200).json({
+      success: true,
+      message: 'Order status updated successfully',
+      data: updatedOrder
+    });
+  } catch (error) {
+    console.error('Error updating order status:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Failed to update order status',
       error: error.message
     });
   }
@@ -441,7 +507,7 @@ const queryChatbot = async (req, res) => {
  */
 const sendMessage = async (req, res) => {
   try {
-    const { chatbot_id } = req.params;
+    const { user_uuid } = req.params;
     const { message, user_phone = 'web_user' } = req.body;
 
     if (!message) {
@@ -451,12 +517,10 @@ const sendMessage = async (req, res) => {
       });
     }
 
-    // Verify chatbot exists
-    const chatbot = await chatbotService.getChatbotById(chatbot_id);
-    if (!chatbot) {
-      return res.status(404).json({
+    if (!user_uuid) {
+      return res.status(400).json({
         success: false,
-        message: 'Chatbot not found'
+        message: 'user_uuid is required'
       });
     }
 
@@ -466,17 +530,16 @@ const sendMessage = async (req, res) => {
     let response;
     if (intent === 'question') {
       // Use RAG for questions
-      const { context, found } = await ragService.retrieveContext(chatbot_id, message, 5);
+      const { context, found } = await ragService.retrieveContext(message, user_uuid, 5);
 
       if (found) {
-        const prompt = ragService.buildRAGPrompt(message, context);
-        response = await geminiService.generateResponse(prompt);
+        response = await geminiService.generateResponse(message, context);
       } else {
         response = "I don't have information about that. Please ask about our products or upload relevant knowledge base documents.";
       }
     } else if (intent === 'order') {
       // Get products for ordering
-      const products = await orderService.getProductsByChatbotId(chatbot_id);
+      const products = await orderService.getProductsByUserUuid(user_uuid);
       if (products.length > 0) {
         response = orderService.formatProductList(products);
       } else {
@@ -511,9 +574,9 @@ const sendMessage = async (req, res) => {
  */
 const getDocuments = async (req, res) => {
   try {
-    const { chatbot_id } = req.params;
+    const { user_uuid } = req.params;
 
-    const documents = await chatbotService.getDocuments(chatbot_id);
+    const documents = await chatbotService.getDocuments(user_uuid);
 
     res.status(200).json({
       success: true,
@@ -601,9 +664,11 @@ module.exports = {
   uploadFile,
   getQRCode,
   initializeWhatsApp,
+  getSessionStatus,
   getProducts,
   createProduct,
   getOrders,
+  updateOrderStatus,
   queryChatbot,
   sendMessage,
   getDocuments,

@@ -213,14 +213,14 @@ const deleteChatbot = async (chatbotId) => {
 };
 
 /**
- * Get documents for a chatbot
+ * Get documents for a user
  */
-const getDocuments = async (chatbotId) => {
+const getDocuments = async (userUuid) => {
   try {
     const { data, error } = await supabase
       .from('documents')
       .select('*')
-      .eq('chatbot_id', chatbotId)
+      .eq('user_uuid', userUuid)
       .order('created_at', { ascending: false });
 
     if (error) {

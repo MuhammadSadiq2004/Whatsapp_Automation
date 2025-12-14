@@ -3,13 +3,13 @@ const supabase = require('../config/supabase');
 /**
  * Create a product
  */
-const createProduct = async (chatbotId, productData) => {
+const createProduct = async (userUuid, productData) => {
   try {
     const { data, error } = await supabase
       .from('products')
       .insert([
         {
-          chatbot_id: chatbotId,
+          user_uuid: userUuid,
           name: productData.name,
           description: productData.description,
           price: productData.price,
@@ -34,24 +34,35 @@ const createProduct = async (chatbotId, productData) => {
 };
 
 /**
- * Get products by chatbot ID
+ * Get products by user UUID
  */
-const getProductsByChatbotId = async (chatbotId) => {
+const getProductsByUserUuid = async (userUuid) => {
   try {
+    // If no userUuid provided, return empty array
+    if (!userUuid) {
+      console.log('No user_uuid provided, returning empty products');
+      return [];
+    }
+
     const { data, error } = await supabase
       .from('products')
       .select('*')
-      .eq('chatbot_id', chatbotId)
+      .eq('user_uuid', userUuid)
       .order('created_at', { ascending: false });
 
     if (error) {
       console.error('Error fetching products:', error);
+      // Return empty array instead of throwing for 'column not found'
+      if (error.code === '42703') {
+        console.log('user_uuid column not found, returning empty array');
+        return [];
+      }
       throw new Error(error.message || 'Failed to fetch products');
     }
 
     return data || [];
   } catch (error) {
-    console.error('Error in getProductsByChatbotId:', error);
+    console.error('Error in getProductsByUserUuid:', error);
     throw error;
   }
 };
@@ -134,26 +145,24 @@ const deleteProduct = async (productId) => {
 /**
  * Create an order
  */
-const createOrder = async (chatbotId, contactPhone, orderData) => {
+const createOrder = async (userUuid, contactPhone, orderData) => {
   try {
-    // Calculate total amount
-    const totalAmount = orderData.items.reduce((sum, item) => {
-      return sum + (parseFloat(item.price) * parseInt(item.quantity));
-    }, 0);
+    if (!userUuid) {
+      throw new Error('user UUID is required');
+    }
 
-    // Create order
+    console.log(`🛒 Creating order for user ${userUuid}, contact ${contactPhone}`);
+
     const { data: order, error: orderError } = await supabase
       .from('orders')
       .insert([
         {
-          chatbot_id: chatbotId,
-          contact_phone: contactPhone,
-          status: 'pending',
-          total_amount: totalAmount,
-          customer_name: orderData.customer?.name,
-          customer_address: orderData.customer?.address,
-          customer_phone: orderData.customer?.phone,
-          metadata: orderData
+          user_uuid: userUuid,
+          contact: contactPhone,
+          quantity: orderData.quantity || 1,
+          description: orderData.description || 'No description',
+          total_price: orderData.total_price || 0,
+          status: 'pending'
         }
       ])
       .select()
@@ -164,26 +173,7 @@ const createOrder = async (chatbotId, contactPhone, orderData) => {
       throw new Error(orderError.message || 'Failed to create order');
     }
 
-    // Create order items
-    const orderItems = orderData.items.map(item => ({
-      order_id: order.id,
-      product_id: item.product_id,
-      product_name: item.product_name,
-      quantity: item.quantity,
-      price: item.price
-    }));
-
-    const { error: itemsError } = await supabase
-      .from('order_items')
-      .insert(orderItems);
-
-    if (itemsError) {
-      console.error('Error creating order items:', itemsError);
-      // Try to delete the order if items creation fails
-      await supabase.from('orders').delete().eq('id', order.id);
-      throw new Error(itemsError.message || 'Failed to create order items');
-    }
-
+    console.log(`✅ Order created successfully: ${order.id}`);
     return order;
   } catch (error) {
     console.error('Error in createOrder:', error);
@@ -192,17 +182,23 @@ const createOrder = async (chatbotId, contactPhone, orderData) => {
 };
 
 /**
- * Get orders by chatbot ID
+ * Get orders by user UUID/Email
+ * Uses email as the user identifier for querying
  */
-const getOrdersByChatbotId = async (chatbotId) => {
+const getOrdersByUserUuid = async (userUuid) => {
   try {
+    // Validate input
+    if (!userUuid) {
+      console.error('❌ user_uuid is required');
+      throw new Error('user_uuid is required');
+    }
+
+    console.log(`📋 Fetching orders for user ${userUuid}`);
+
+    // Get all orders and filter by user_uuid in order_data JSONB
     const { data, error } = await supabase
       .from('orders')
-      .select(`
-        *,
-        order_items (*)
-      `)
-      .eq('chatbot_id', chatbotId)
+      .select('*')
       .order('created_at', { ascending: false });
 
     if (error) {
@@ -210,9 +206,16 @@ const getOrdersByChatbotId = async (chatbotId) => {
       throw new Error(error.message || 'Failed to fetch orders');
     }
 
-    return data || [];
+    // Filter by user_uuid stored in order_data JSONB
+    const userOrders = (data || []).filter(order => {
+      const orderData = order.order_data;
+      return orderData && orderData.user_uuid === userUuid;
+    });
+
+    console.log(`✅ Found ${userOrders.length} orders for user ${userUuid}`);
+    return userOrders;
   } catch (error) {
-    console.error('Error in getOrdersByChatbotId:', error);
+    console.error('Error in getOrdersByUserUuid:', error);
     throw error;
   }
 };
@@ -224,10 +227,7 @@ const getOrderById = async (orderId) => {
   try {
     const { data, error } = await supabase
       .from('orders')
-      .select(`
-        *,
-        order_items (*)
-      `)
+      .select('*')
       .eq('id', orderId)
       .single();
 
@@ -278,40 +278,60 @@ const updateOrderStatus = async (orderId, status) => {
  */
 const formatOrderSummary = async (orderData) => {
   try {
-    const items = orderData.items || [];
-    const customer = orderData.customer || {};
-
-    const itemsText = items.map(item => 
-      `- ${item.product_name} x${item.quantity} = Rs. ${(parseFloat(item.price) * parseInt(item.quantity)).toFixed(2)}`
-    ).join('\n');
-
-    const total = items.reduce((sum, item) => 
-      sum + (parseFloat(item.price) * parseInt(item.quantity)), 0
-    );
-
-    return `👤 Name: ${customer.name || 'N/A'}
-📞 Phone: ${customer.phone || 'N/A'}
-📍 Address: ${customer.address || 'N/A'}
-
-🛒 Items:
-${itemsText}
-
-💰 Total: Rs. ${total.toFixed(2)}`;
+    return `📦 Order Details:\n${orderData.description}\n\n📊 Quantity: ${orderData.quantity}\n💰 Total: Rs. ${orderData.total_price.toFixed(2)}`;
   } catch (error) {
     console.error('Error formatting order summary:', error);
     return 'Order summary unavailable';
   }
 };
 
+/**
+ * Check if a message is order/product related (not just a question)
+ * Distinguishes between "Is X available?" (info question) vs "I want to order X" (order intent)
+ */
+const isOrderIntent = (message) => {
+  const lowerMessage = message.toLowerCase();
+  
+  // Strong order intent keywords - these clearly indicate ordering
+  const orderKeywords = ['order', 'buy', 'purchase', 'want', 'need to order', 'send me', 'give me', 'can i get', 'i want', 'add to cart', 'checkout'];
+  
+  // Check for strong order keywords
+  const hasOrderKeyword = orderKeywords.some(keyword => lowerMessage.includes(keyword));
+  if (hasOrderKeyword) {
+    return true;
+  }
+  
+  // Info question patterns - these are clearly questions
+  const questionPatterns = ['what', 'how', 'tell me', 'can you', 'do you', 'is'];
+  const isInfoQuestion = questionPatterns.some(pattern => lowerMessage.startsWith(pattern) || lowerMessage.includes(' ' + pattern + ' '));
+  
+  // If it starts with a question word AND has a question mark, it's definitely a question
+  if (isInfoQuestion && lowerMessage.includes('?')) {
+    return false; // Use RAG for questions
+  }
+  
+  // If it's asking about availability/stock/price (info questions)
+  const infoKeywords = ['available', 'stock', 'price', 'cost', 'how much', 'what', 'do you have'];
+  const isInfoKeyword = infoKeywords.some(keyword => lowerMessage.includes(keyword));
+  
+  if (isInfoKeyword && lowerMessage.includes('?')) {
+    return false; // Use RAG for product info questions
+  }
+  
+  // Default: use RAG for product names and unknown queries
+  return false;
+};
+
 module.exports = {
   createProduct,
-  getProductsByChatbotId,
+  getProductsByUserUuid,
   getProductById,
   updateProduct,
   deleteProduct,
   createOrder,
-  getOrdersByChatbotId,
+  getOrdersByUserUuid,
   getOrderById,
   updateOrderStatus,
-  formatOrderSummary
+  formatOrderSummary,
+  isOrderIntent
 };

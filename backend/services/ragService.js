@@ -4,7 +4,7 @@ const embeddingService = require('./embeddingService');
 /**
  * Search for relevant chunks using cosine similarity
  */
-const searchSimilarChunks = async (chatbotId, queryEmbedding, topK = 5) => {
+const searchSimilarChunks = async (userUuid, queryEmbedding, topK = 5) => {
   try {
     // Convert embedding array to PostgreSQL vector format
     const embeddingString = `[${queryEmbedding.join(',')}]`;
@@ -13,11 +13,11 @@ const searchSimilarChunks = async (chatbotId, queryEmbedding, topK = 5) => {
     // Note: This requires a PostgreSQL function to be created in Supabase
     // For now, we'll use a workaround with filtering and manual similarity calculation
     
-    // Get all embeddings for this chatbot
+    // Get all embeddings for this user
     const { data: allEmbeddings, error } = await supabase
       .from('embeddings')
-      .select('id, chatbot_id, document_id, content, embedding, metadata')
-      .eq('chatbot_id', chatbotId);
+      .select('id, user_uuid, document_id, content, embedding, metadata')
+      .eq('user_uuid', userUuid);
 
     if (error) {
       console.error('Error fetching embeddings:', error);
@@ -90,13 +90,13 @@ const cosineSimilarity = (vecA, vecB) => {
 /**
  * Retrieve context for a query using RAG
  */
-const retrieveContext = async (chatbotId, query, topK = 5) => {
+const retrieveContext = async (query, userUuid, topK = 5) => {
   try {
     // Generate query embedding
     const queryEmbedding = await embeddingService.generateQueryEmbedding(query);
 
     // Search for similar chunks
-    const similarChunks = await searchSimilarChunks(chatbotId, queryEmbedding, topK);
+    const similarChunks = await searchSimilarChunks(userUuid, queryEmbedding, topK);
 
     // Format context
     const context = similarChunks.map((chunk, index) => {
@@ -118,19 +118,25 @@ const retrieveContext = async (chatbotId, query, topK = 5) => {
  * Build RAG prompt with context
  */
 const buildRAGPrompt = (query, context, systemPrompt = null) => {
-  const defaultSystemPrompt = `You are a helpful product support assistant. Use the provided context to answer questions accurately. If the context doesn't contain relevant information, politely say you don't have that information.`;
+  const defaultSystemPrompt = `You are a helpful product support assistant for our store. IMPORTANT: ONLY answer questions using the products and information provided in the context below. Do NOT use general knowledge about products. If the user asks about something not in the context, say you only have information about the products listed.`;
 
   const system = systemPrompt || defaultSystemPrompt;
 
   return `${system}
 
-Context:
+=== PRODUCT INFORMATION (ONLY USE THIS) ===
 ${context}
+=== END PRODUCT INFORMATION ===
 
 User Question:
 ${query}
 
-Please provide a clear, helpful answer based on the context above. Use bullet points and emojis where appropriate to make the response WhatsApp-friendly.`;
+Rules:
+1. ONLY answer based on the products shown above
+2. Include specific prices, quantities, and descriptions from above
+3. Do NOT add information not in the context
+4. Use bullet points and emojis for WhatsApp format
+5. If asking about products not listed, say you only stock the items shown above`;
 };
 
 module.exports = {

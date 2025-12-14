@@ -5,13 +5,13 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { 
   getQRCode, 
   initializeWhatsApp, 
-  getChatbot,
-  type Chatbot 
+  getSessionStatus,
+  type WhatsAppSession 
 } from '@/lib/whatsappApi'
 import { QrCode, CheckCircle, XCircle, Loader, RefreshCw } from './Icons'
 
 interface WhatsAppConnectionProps {
-  chatbotId: string
+  userUuid: string
   onConnected?: () => void
   onDisconnected?: () => void
 }
@@ -19,23 +19,23 @@ interface WhatsAppConnectionProps {
 type ConnectionStatus = 'disconnected' | 'initializing' | 'connecting' | 'connected' | 'error'
 
 export default function WhatsAppConnection({ 
-  chatbotId, 
+  userUuid, 
   onConnected,
   onDisconnected 
 }: WhatsAppConnectionProps) {
   const [status, setStatus] = useState<ConnectionStatus>('disconnected')
   const [qrCode, setQrCode] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [chatbot, setChatbot] = useState<Chatbot | null>(null)
+  const [session, setSession] = useState<WhatsAppSession | null>(null)
   const pollingIntervalRef = useRef<NodeJS.Timeout | null>(null)
   const statusCheckIntervalRef = useRef<NodeJS.Timeout | null>(null)
 
-  // Check chatbot status
-  const checkChatbotStatus = async () => {
+  // Check session status
+  const checkSessionStatus = async () => {
     try {
-      const response = await getChatbot(chatbotId)
+      const response = await getSessionStatus(userUuid)
       if (response.success && response.data) {
-        setChatbot(response.data)
+        setSession(response.data)
         
         // Update status based on WhatsApp number presence
         if (response.data.whatsapp_number) {
@@ -58,14 +58,34 @@ export default function WhatsAppConnection({
         }
       }
     } catch (err) {
-      console.error('Error checking chatbot status:', err)
+      console.error('Error checking session status:', err)
     }
   }
 
   // Poll for QR code
   const pollQRCode = async () => {
     try {
-      const response = await getQRCode(chatbotId)
+      const response = await getQRCode(userUuid)
+      
+      // Check if already connected
+      if (response.alreadyConnected && response.data?.whatsapp_number) {
+        setSession({
+          user_uuid: userUuid,
+          whatsapp_number: response.data.whatsapp_number,
+          status: 'connected'
+        })
+        setStatus('connected')
+        setQrCode(null)
+        if (onConnected) onConnected()
+        
+        // Stop polling
+        if (pollingIntervalRef.current) {
+          clearInterval(pollingIntervalRef.current)
+          pollingIntervalRef.current = null
+        }
+        return
+      }
+      
       if (response.success && response.data?.qr_code) {
         setQrCode(response.data.qr_code)
         setStatus('connecting')
@@ -102,13 +122,13 @@ export default function WhatsAppConnection({
       setQrCode(null)
 
       // Initialize WhatsApp client
-      await initializeWhatsApp(chatbotId)
+      await initializeWhatsApp(userUuid)
 
       // Check if already connected after initialization
-      const statusResponse = await getChatbot(chatbotId)
+      const statusResponse = await getSessionStatus(userUuid)
       if (statusResponse.success && statusResponse.data?.whatsapp_number) {
         // Already connected
-        setChatbot(statusResponse.data)
+        setSession(statusResponse.data)
         setStatus('connected')
         if (onConnected) onConnected()
         return
@@ -133,7 +153,7 @@ export default function WhatsAppConnection({
       }, 10000)
 
       // Check status periodically
-      statusCheckIntervalRef.current = setInterval(checkChatbotStatus, 5000)
+      statusCheckIntervalRef.current = setInterval(checkSessionStatus, 5000)
       
     } catch (err: any) {
       console.error('Error initializing WhatsApp:', err)
@@ -149,12 +169,58 @@ export default function WhatsAppConnection({
     await pollQRCode()
   }
 
-  // Check initial status
+  // Check initial status and auto-initialize if needed
   useEffect(() => {
-    checkChatbotStatus()
+    // Immediately check if already connected
+    const checkInitialConnection = async () => {
+      try {
+        console.log(`🔍 [${userUuid}] Checking initial connection status...`);
+        const response = await getSessionStatus(userUuid)
+        if (response.success && response.data?.whatsapp_number) {
+          console.log(`✅ [${userUuid}] Already connected!`);
+          setSession(response.data)
+          setStatus('connected')
+          setQrCode(null)
+          if (onConnected) onConnected()
+          return
+        }
+      } catch (err) {
+        console.log(`ℹ️ [${userUuid}] Not connected yet, initializing...`)
+      }
+      
+      // Try to auto-initialize if auth state exists
+      try {
+        console.log(`🔄 [${userUuid}] Auto-initializing WhatsApp...`);
+        await initializeWhatsApp(userUuid)
+        
+        // After initialization, check status
+        await new Promise(resolve => setTimeout(resolve, 2000))
+        const statusResponse = await getSessionStatus(userUuid)
+        if (statusResponse.success && statusResponse.data?.whatsapp_number) {
+          console.log(`✅ [${userUuid}] Auto-init successful, already connected!`);
+          setSession(statusResponse.data)
+          setStatus('connected')
+          setQrCode(null)
+          if (onConnected) onConnected()
+          return
+        }
+        
+        // Not connected, start polling for QR code
+        console.log(`📱 [${userUuid}] Waiting for QR code...`);
+        setStatus('initializing')
+        pollingIntervalRef.current = setInterval(pollQRCode, 2000)
+        await pollQRCode()
+        
+      } catch (err) {
+        console.warn(`⚠️ [${userUuid}] Auto-init failed, will wait for manual init`);
+        setStatus('disconnected')
+      }
+    }
+    
+    checkInitialConnection()
     
     // Set up periodic status check
-    statusCheckIntervalRef.current = setInterval(checkChatbotStatus, 10000)
+    statusCheckIntervalRef.current = setInterval(checkSessionStatus, 8000)
 
     return () => {
       if (pollingIntervalRef.current) {
@@ -164,7 +230,7 @@ export default function WhatsAppConnection({
         clearInterval(statusCheckIntervalRef.current)
       }
     }
-  }, [chatbotId])
+  }, [userUuid])
 
   // Cleanup on unmount
   useEffect(() => {
@@ -313,7 +379,7 @@ export default function WhatsAppConnection({
         )}
       </AnimatePresence>
 
-      {status === 'connected' && chatbot?.whatsapp_number && (
+      {status === 'connected' && session?.whatsapp_number && (
         <motion.div
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
@@ -322,7 +388,7 @@ export default function WhatsAppConnection({
           <CheckCircle className="w-16 h-16 text-green-400 mx-auto mb-4" />
           <p className="text-white font-medium mb-2">WhatsApp Connected Successfully!</p>
           <p className="text-sm text-gray-400">
-            Connected to: {chatbot.whatsapp_number}
+            Connected to: {session.whatsapp_number}
           </p>
         </motion.div>
       )}

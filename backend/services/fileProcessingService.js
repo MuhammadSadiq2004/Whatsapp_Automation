@@ -99,14 +99,15 @@ const extractTextFromCSV = async (fileBuffer) => {
 };
 
 /**
- * Parse JSON and convert to text
+ * Parse JSON and convert to intelligent chunks
+ * Returns array of chunks instead of single text, so each item gets its own chunk
  */
 const extractTextFromJSON = async (fileBuffer) => {
   try {
     const jsonData = JSON.parse(fileBuffer.toString('utf-8'));
 
-    // Convert JSON to readable text format with enhanced product support
-    const formatObject = (obj, indent = 0, label = '') => {
+    // Convert JSON object to readable text format
+    const formatObject = (obj, indent = 0) => {
       let text = '';
       const indentStr = '  '.repeat(indent);
 
@@ -131,35 +132,42 @@ const extractTextFromJSON = async (fileBuffer) => {
       return text;
     };
 
-    // Handle different JSON structures
-    let formattedText = 'Knowledge Base\n' + '='.repeat(50) + '\n\n';
+    // Extract individual items as chunks for better semantic search
+    const chunks = [];
 
     if (Array.isArray(jsonData)) {
-      // Array of items (e.g., products)
-      formattedText += `Total Items: ${jsonData.length}\n\n`;
+      // Array of items (e.g., products) - create one chunk per item
       jsonData.forEach((item, idx) => {
-        formattedText += `Item ${idx + 1}:\n`;
-        formattedText += formatObject(item, 1);
-        formattedText += '\n';
+        let itemText = `Item ${idx + 1}:\n`;
+        itemText += formatObject(item, 1);
+        chunks.push(itemText.trim());
       });
     } else if (typeof jsonData === 'object') {
       // Check if it's a products structure
       if (jsonData.products && Array.isArray(jsonData.products)) {
-        formattedText += `Total Products: ${jsonData.products.length}\n\n`;
         jsonData.products.forEach((product, idx) => {
-          formattedText += `Product ${idx + 1}:\n`;
-          formattedText += formatObject(product, 1);
-          formattedText += '\n';
+          let productText = `Product ${idx + 1}:\n`;
+          productText += formatObject(product, 1);
+          chunks.push(productText.trim());
+        });
+      } else if (jsonData.items && Array.isArray(jsonData.items)) {
+        jsonData.items.forEach((item, idx) => {
+          let itemText = `Item ${idx + 1}:\n`;
+          itemText += formatObject(item, 1);
+          chunks.push(itemText.trim());
         });
       } else {
-        // General object
-        formattedText += formatObject(jsonData);
+        // General object - treat as single chunk
+        chunks.push(formatObject(jsonData).trim());
       }
     } else {
-      formattedText += String(jsonData);
+      chunks.push(String(jsonData));
     }
 
-    return formattedText;
+    // Create full text from all chunks for processing
+    const fullText = chunks.join('\n\n');
+
+    return { text: fullText, chunks: chunks };
   } catch (error) {
     console.error('Error extracting text from JSON:', error);
     throw new Error('Failed to extract text from JSON');
@@ -221,24 +229,32 @@ const chunkText = (text, chunkSize = 500, overlap = 100) => {
 const processFile = async (fileBuffer, fileName, fileType) => {
   try {
     let text = '';
+    let chunks = [];
 
     switch (fileType.toLowerCase()) {
       case 'pdf':
         text = await extractTextFromPDF(fileBuffer);
+        chunks = chunkText(text, 500, 100);
         break;
       case 'docx':
       case 'doc':
         text = await extractTextFromDOCX(fileBuffer);
+        chunks = chunkText(text, 500, 100);
         break;
       case 'txt':
       case 'text':
         text = await extractTextFromTXT(fileBuffer);
+        chunks = chunkText(text, 500, 100);
         break;
       case 'csv':
         text = await extractTextFromCSV(fileBuffer);
+        chunks = chunkText(text, 500, 100);
         break;
       case 'json':
-        text = await extractTextFromJSON(fileBuffer);
+        // JSON gets intelligent item-based chunking
+        const jsonResult = await extractTextFromJSON(fileBuffer);
+        text = jsonResult.text;
+        chunks = jsonResult.chunks;
         break;
       default:
         throw new Error(`Unsupported file type: ${fileType}`);
@@ -247,8 +263,10 @@ const processFile = async (fileBuffer, fileName, fileType) => {
     // Clean text
     const cleanedText = cleanText(text);
 
-    // Chunk text
-    const chunks = chunkText(cleanedText, 500, 100);
+    // For non-JSON files, apply word-based chunking if not already chunked
+    if (chunks.length === 0) {
+      chunks = chunkText(cleanedText, 500, 100);
+    }
 
     return {
       text: cleanedText,
@@ -264,13 +282,13 @@ const processFile = async (fileBuffer, fileName, fileType) => {
 /**
  * Save document to database
  */
-const saveDocument = async (chatbotId, fileName, fileType, fileSize, fileUrl = null) => {
+const saveDocument = async (userUuid, fileName, fileType, fileSize, fileUrl = null) => {
   try {
     const { data, error } = await supabase
       .from('documents')
       .insert([
         {
-          chatbot_id: chatbotId,
+          user_uuid: userUuid,
           file_name: fileName,
           file_type: fileType,
           file_size: fileSize,

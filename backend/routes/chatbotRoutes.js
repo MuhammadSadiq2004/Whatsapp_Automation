@@ -9,32 +9,25 @@ router.use(fileUpload({
   createParentPath: true
 }));
 
-// Chatbot CRUD routes
-router.post('/chatbots', chatbotController.createChatbot);
-router.get('/chatbots', chatbotController.getChatbots);
-router.get('/chatbots/:id', chatbotController.getChatbot);
-router.put('/chatbots/:id', chatbotController.updateChatbot);
-router.delete('/chatbots/:id', chatbotController.deleteChatbot);
+// WhatsApp connection routes (UUID-based)
+router.post('/whatsapp/:user_uuid/initialize', chatbotController.initializeWhatsApp);
+router.get('/whatsapp/:user_uuid/qr-code', chatbotController.getQRCode);
+router.get('/whatsapp/:user_uuid/status', chatbotController.getSessionStatus);
 
 // File upload route
-router.post('/chatbots/:id/upload', chatbotController.uploadFile);
-
-// WhatsApp routes
-router.get('/chatbots/:id/qr-code', chatbotController.getQRCode);
-router.post('/chatbots/:id/whatsapp/initialize', chatbotController.initializeWhatsApp);
-router.get('/chatbots/:id/whatsapp/status', chatbotController.getConnectionStatus);
-router.post('/chatbots/:id/whatsapp/reconnect', chatbotController.forceReconnect);
+router.post('/upload', chatbotController.uploadFile);
 
 // Product routes
-router.get('/chatbots/:chatbot_id/products', chatbotController.getProducts);
-router.post('/chatbots/:chatbot_id/products', chatbotController.createProduct);
+router.get('/products/:user_uuid', chatbotController.getProducts);
+router.post('/products/:user_uuid', chatbotController.createProduct);
 
 // Order routes
-router.get('/chatbots/:chatbot_id/orders', chatbotController.getOrders);
+router.get('/orders/:user_uuid', chatbotController.getOrders);
+router.patch('/orders/:order_id/status', chatbotController.updateOrderStatus);
 
 // RAG and chat routes
-router.post('/chatbots/:chatbot_id/query', chatbotController.queryChatbot);
-router.post('/chatbots/:chatbot_id/chat', chatbotController.sendMessage);
-router.get('/chatbots/:chatbot_id/documents', chatbotController.getDocuments);
+router.post('/chat/:user_uuid', chatbotController.sendMessage);
+router.get('/documents/:user_uuid', chatbotController.getDocuments);
 
 module.exports = router;
+

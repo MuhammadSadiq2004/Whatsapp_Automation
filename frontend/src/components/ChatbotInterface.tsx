@@ -11,11 +11,12 @@ interface Message {
 }
 
 interface ChatbotInterfaceProps {
-  chatbotId: string;
+  userUuid: string;
+  recipientPhone?: string;
   onClose?: () => void;
 }
 
-export default function ChatbotInterface({ chatbotId, onClose }: ChatbotInterfaceProps) {
+export default function ChatbotInterface({ userUuid, recipientPhone = '', onClose }: ChatbotInterfaceProps) {
   const [messages, setMessages] = useState<Message[]>([
     {
       id: '1',
@@ -57,12 +58,12 @@ export default function ChatbotInterface({ chatbotId, onClose }: ChatbotInterfac
 
     try {
       const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api';
-      const response = await fetch(`${apiUrl}/chatbots/${chatbotId}/chat`, {
+      const response = await fetch(`${apiUrl}/chat/${userUuid}`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json'
         },
-        body: JSON.stringify({ message: inputMessage })
+        body: JSON.stringify({ message: inputMessage, to: recipientPhone })
       });
 
       const data = await response.json();
@@ -119,7 +120,7 @@ export default function ChatbotInterface({ chatbotId, onClose }: ChatbotInterfac
     try {
       const formData = new FormData();
       formData.append('file', selectedFile);
-      formData.append('chatbot_id', chatbotId);
+      formData.append('user_uuid', userUuid);
 
       const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api';
 
@@ -128,7 +129,7 @@ export default function ChatbotInterface({ chatbotId, onClose }: ChatbotInterfac
         setUploadProgress(prev => Math.min(prev + 10, 90));
       }, 200);
 
-      const response = await fetch(`${apiUrl}/chatbots/${chatbotId}/upload`, {
+      const response = await fetch(`${apiUrl}/upload`, {
         method: 'POST',
         body: formData
       });

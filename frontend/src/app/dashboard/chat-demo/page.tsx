@@ -4,15 +4,26 @@ import { useState } from 'react';
 import ChatbotInterface from '@/components/ChatbotInterface';
 
 export default function ChatDemoPage() {
-  const [chatbotId, setChatbotId] = useState('');
+  const [userUuid] = useState(() => {
+    if (typeof window !== 'undefined') {
+      const userData = localStorage.getItem('user')
+      if (userData) {
+        return JSON.parse(userData).id
+      }
+      let uuid = localStorage.getItem('demo_user_id')
+      if (!uuid) {
+        uuid = crypto.randomUUID()
+        localStorage.setItem('demo_user_id', uuid)
+      }
+      return uuid
+    }
+    return 'user-default';
+  });
+  const [recipientPhone, setRecipientPhone] = useState('');
   const [showChat, setShowChat] = useState(false);
 
   const handleStartChat = () => {
-    if (chatbotId.trim()) {
-      setShowChat(true);
-    } else {
-      alert('Please enter a chatbot ID');
-    }
+    setShowChat(true);
   };
 
   return (
@@ -39,17 +50,32 @@ export default function ChatDemoPage() {
               <div className="space-y-6">
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Chatbot ID
+                    Session ID
                   </label>
                   <input
                     type="text"
-                    value={chatbotId}
-                    onChange={(e) => setChatbotId(e.target.value)}
-                    placeholder="Enter your chatbot ID"
+                    value={userUuid}
+                    disabled
+                    className="w-full px-4 py-3 border border-gray-300 rounded-lg bg-gray-50 text-gray-600 font-mono text-sm"
+                  />
+                  <p className="mt-2 text-sm text-gray-500">
+                    Your unique session identifier
+                  </p>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    Recipient Phone (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    value={recipientPhone}
+                    onChange={(e) => setRecipientPhone(e.target.value)}
+                    placeholder="+1234567890"
                     className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent outline-none"
                   />
                   <p className="mt-2 text-sm text-gray-500">
-                    You can find your chatbot ID in the dashboard
+                    Phone number to send WhatsApp messages (with country code)
                   </p>
                 </div>
 
@@ -67,9 +93,9 @@ export default function ChatDemoPage() {
                   📋 Quick Instructions:
                 </h3>
                 <ol className="text-sm text-blue-800 space-y-1 list-decimal list-inside">
-                  <li>Create a chatbot in the dashboard</li>
-                  <li>Copy the chatbot ID</li>
-                  <li>Upload product files (CSV/JSON)</li>
+                  <li>Connect WhatsApp in the Chatbot page</li>
+                  <li>Upload product files (CSV/JSON/PDF/TXT/DOCX)</li>
+                  <li>Add products to your catalog</li>
                   <li>Start chatting!</li>
                 </ol>
               </div>
@@ -91,20 +117,18 @@ export default function ChatDemoPage() {
         ) : (
           /* Chat Interface */
           <div className="max-w-4xl mx-auto">
-            <div className="mb-4 flex justify-between items-center">
-              <div className="text-sm text-gray-600">
-                Chatbot ID: <span className="font-mono font-semibold">{chatbotId}</span>
-              </div>
+            <div className="mb-4 flex justify-end items-center">
               <button
                 onClick={() => setShowChat(false)}
                 className="text-sm text-gray-600 hover:text-gray-900 underline"
               >
-                ← Change Chatbot
+                ← Back to Setup
               </button>
             </div>
 
             <ChatbotInterface
-              chatbotId={chatbotId}
+              userUuid={userUuid}
+              recipientPhone={recipientPhone}
               onClose={() => setShowChat(false)}
             />
 
