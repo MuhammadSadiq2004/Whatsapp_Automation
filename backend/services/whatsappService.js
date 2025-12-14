@@ -49,9 +49,10 @@ const reconnectionAttempts = new Map();
 // Store auth state retry attempts
 const authStateRetries = new Map();
 
-const CONNECTION_TIMEOUT_MS = 60000; // 60 seconds - increased for better stability
-const KEEPALIVE_INTERVAL_MS = 25000; // 25 seconds
-const MAX_RECONNECTION_ATTEMPTS = 5; // Max reconnection attempts before requiring new QR
+const CONNECTION_TIMEOUT_MS = 90000; // 90 seconds - increased for better stability
+const KEEPALIVE_INTERVAL_MS = 45000; // 45 seconds - WhatsApp needs longer intervals
+const RECONNECTION_DELAY_MS = 3000; // 3 seconds between reconnection attempts
+const MAX_RECONNECTION_ATTEMPTS = 10; // Max reconnection attempts before requiring new QR
 // Store processed message IDs to prevent duplicates
 const processedMessages = new Map(); // Map<messageId, timestamp>
 const MESSAGE_EXPIRY_MS = 300000; // 5 minutes
@@ -181,7 +182,7 @@ const clearKeepalive = (userUuid) => {
 const setupKeepalive = (userUuid, socket) => {
   clearKeepalive(userUuid);
 
-  console.log(`🔄 Setting up keepalive for user ${userUuid}`);
+  console.log(`🔄 Setting up keepalive for user ${userUuid} (every ${KEEPALIVE_INTERVAL_MS / 1000}s)`);
 
   const interval = setInterval(async () => {
     try {
@@ -191,25 +192,30 @@ const setupKeepalive = (userUuid, socket) => {
         try {
           const presencePromise = socket.sendPresenceUpdate('available');
           const timeoutPromise = new Promise((_, reject) => 
-            setTimeout(() => reject(new Error('Presence update timeout')), 15000)
+            setTimeout(() => reject(new Error('Presence update timeout')), 20000)
           );
           
           await Promise.race([presencePromise, timeoutPromise]);
           console.log(`✓ Keepalive ping sent for user ${userUuid}`);
           // Reset reconnection attempts on successful keepalive
+          if (reconnectionAttempts.get(userUuid) > 0) {
+            console.log(`✅ Reconnection successful for user ${userUuid}`);
+          }
           reconnectionAttempts.delete(userUuid);
         } catch (pingError) {
           if (pingError.message === 'Timed Out' || pingError.message === 'Presence update timeout' || pingError.output?.statusCode === 408) {
-            console.warn(`⚠️ Keepalive timeout for user ${userUuid} - connection may be slow, continuing...`);
+            console.warn(`⚠️ Keepalive slow for user ${userUuid} - will retry in next interval`);
           } else {
             console.error(`❌ Keepalive error for user ${userUuid}:`, pingError.message);
-            // Connection issue detected, may need reconnection
           }
         }
-      } else if (status !== 'active' && authStateExists(userUuid)) {
+      } else if (!socket?.user && status !== 'active' && authStateExists(userUuid)) {
         // Connection lost but auth state exists - try to reconnect
-        console.log(`🔄 Connection lost for user ${userUuid}, attempting auto-reconnect...`);
-        await attemptReconnection(userUuid);
+        const attempts = reconnectionAttempts.get(userUuid) || 0;
+        if (attempts < MAX_RECONNECTION_ATTEMPTS) {
+          console.log(`🔄 Auto-reconnect: Attempt ${attempts + 1}/${MAX_RECONNECTION_ATTEMPTS} for user ${userUuid}`);
+          await attemptReconnection(userUuid);
+        }
       }
     } catch (error) {
       console.error(`❌ Keepalive error for user ${userUuid}:`, error.message);
@@ -426,10 +432,10 @@ const initializeWhatsAppClient = async (userUuid, startTimeout = true) => {
           authStateRetries.delete(userUuid);
           reconnectionAttempts.delete(userUuid);
         } else if (shouldReconnect) {
-          console.log(`🔄 Connection lost for user ${userUuid} - will auto-reconnect`);
-          // Don't clear keepalive - it will handle reconnection
-          // Attempt immediate reconnection
-          setTimeout(() => attemptReconnection(userUuid), 2000);
+          console.log(`🔄 Connection lost for user ${userUuid} - preserving auth state and attempting reconnect`);
+          // Preserve auth state - only delete on explicit logout
+          // Don't clear keepalive - let it handle reconnection
+          setTimeout(() => attemptReconnection(userUuid), RECONNECTION_DELAY_MS);
         } else {
           clearKeepalive(userUuid);
         }
