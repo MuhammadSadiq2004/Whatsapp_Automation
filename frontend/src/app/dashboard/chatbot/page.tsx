@@ -12,24 +12,31 @@ interface Response {
 }
 
 export default function ChatbotPage() {
-  // Get user ID from login session
+  // Get user email from login session (used as user identifier)
   const [userUuid] = useState<string>(() => {
     if (typeof window !== 'undefined') {
-      // Get from login session or generate for demo
-      const userData = localStorage.getItem('user')
-      if (userData) {
-        const user = JSON.parse(userData)
-        return user.id
+      // Try localStorage first
+      const localUser = localStorage.getItem('user');
+      if (localUser) {
+        try {
+          const user = JSON.parse(localUser);
+          return user.email || '';
+        } catch (e) {
+          console.error('Error parsing user data:', e);
+        }
       }
-      // Fallback for testing without login
-      let uuid = localStorage.getItem('demo_user_id')
-      if (!uuid) {
-        uuid = crypto.randomUUID()
-        localStorage.setItem('demo_user_id', uuid)
+      // Try sessionStorage
+      const sessionUser = sessionStorage.getItem('user');
+      if (sessionUser) {
+        try {
+          const user = JSON.parse(sessionUser);
+          return user.email || '';
+        } catch (e) {
+          console.error('Error parsing user data:', e);
+        }
       }
-      return uuid
     }
-    return 'user-default'
+    return '';
   })
 
   const [products, setProducts] = useState<Product[]>([])

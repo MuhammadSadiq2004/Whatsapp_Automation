@@ -22,25 +22,32 @@ export default function OrdersPage() {
   const [error, setError] = useState<string | null>(null)
   const [updatingOrderId, setUpdatingOrderId] = useState<string | null>(null)
 
-  // Get user UUID from localStorage or sessionStorage
-  const getUserUuid = () => {
+  // Get user email from localStorage or sessionStorage (used as user identifier)
+  const getUserEmail = () => {
     if (typeof window !== 'undefined') {
-      // Try to get user_uuid directly first
-      const userUuid = localStorage.getItem('user_uuid') || sessionStorage.getItem('user_uuid')
-      if (userUuid) return userUuid
-      
-      // Fallback: try to get from user object
-      const userStr = localStorage.getItem('user') || sessionStorage.getItem('user')
-      if (userStr) {
+      // Try to get from user object in localStorage
+      const localUser = localStorage.getItem('user');
+      if (localUser) {
         try {
-          const user = JSON.parse(userStr)
-          return user.user_uuid || user.email || ''
+          const user = JSON.parse(localUser);
+          return user.email || '';
         } catch (e) {
-          console.error('Error parsing user data:', e)
+          console.error('Error parsing user data from localStorage:', e);
+        }
+      }
+
+      // Try to get from user object in sessionStorage
+      const sessionUser = sessionStorage.getItem('user');
+      if (sessionUser) {
+        try {
+          const user = JSON.parse(sessionUser);
+          return user.email || '';
+        } catch (e) {
+          console.error('Error parsing user data from sessionStorage:', e);
         }
       }
     }
-    return ''
+    return '';
   }
 
   // Fetch orders
@@ -48,19 +55,19 @@ export default function OrdersPage() {
     try {
       setLoading(true)
       setError(null)
-      const userUuid = getUserUuid()
-      
-      console.log('User UUID from storage:', userUuid)
-      
-      if (!userUuid) {
-        console.error('No user UUID found in storage')
+      const userEmail = getUserEmail()
+
+      console.log('User email from storage:', userEmail)
+
+      if (!userEmail) {
+        console.error('No user email found in storage')
         setError('User not authenticated. Please login again.')
         setLoading(false)
         return
       }
 
-      console.log('Fetching orders for user:', userUuid)
-      const response = await fetch(`http://localhost:3001/api/orders/${userUuid}`)
+      console.log('Fetching orders for user:', userEmail)
+      const response = await fetch(`http://localhost:3001/api/orders/${userEmail}`)
       
       if (!response.ok) {
         let errorMessage = `HTTP error! status: ${response.status}`

@@ -6,18 +6,28 @@ import ChatbotInterface from '@/components/ChatbotInterface';
 export default function ChatDemoPage() {
   const [userUuid] = useState(() => {
     if (typeof window !== 'undefined') {
-      const userData = localStorage.getItem('user')
-      if (userData) {
-        return JSON.parse(userData).id
+      // Try localStorage first
+      const localUser = localStorage.getItem('user');
+      if (localUser) {
+        try {
+          const user = JSON.parse(localUser);
+          return user.email || '';
+        } catch (e) {
+          console.error('Error parsing user data:', e);
+        }
       }
-      let uuid = localStorage.getItem('demo_user_id')
-      if (!uuid) {
-        uuid = crypto.randomUUID()
-        localStorage.setItem('demo_user_id', uuid)
+      // Try sessionStorage
+      const sessionUser = sessionStorage.getItem('user');
+      if (sessionUser) {
+        try {
+          const user = JSON.parse(sessionUser);
+          return user.email || '';
+        } catch (e) {
+          console.error('Error parsing user data:', e);
+        }
       }
-      return uuid
     }
-    return 'user-default';
+    return '';
   });
   const [recipientPhone, setRecipientPhone] = useState('');
   const [showChat, setShowChat] = useState(false);

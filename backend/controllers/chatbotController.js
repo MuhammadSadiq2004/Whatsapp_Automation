@@ -291,31 +291,26 @@ const getSessionStatus = async (req, res) => {
 
     // Use the getConnectionStatus helper from whatsappService
     const connectionStatus = whatsappService.getConnectionStatus(user_uuid);
-    const socketData = whatsappService.activeSockets.get(user_uuid);
-    
-    // Get WhatsApp number from socket user property
-    const whatsappNumber = socketData?.user?.id?.split('@')[0];
-    
-    // Socket is connected if:
-    // 1. Socket exists
-    // 2. Socket has user property
-    // 3. User has an ID
-    // 4. Connection status is 'active'
-    const isConnected = !!(
-      socketData && 
-      socketData.user && 
-      socketData.user.id && 
-      connectionStatus.status === 'active'
-    );
+
+    // connectionStatus already contains isConnected status
+    // Get WhatsApp number if connected
+    let whatsappNumber = null;
+
+    // Only try to get whatsapp number if we have an active connection
+    if (connectionStatus.isConnected && whatsappService.activeSockets) {
+      const socketData = whatsappService.activeSockets.get(user_uuid);
+      whatsappNumber = socketData?.user?.id?.split('@')[0] || null;
+    }
 
     res.status(200).json({
       success: true,
       data: {
         user_uuid: user_uuid,
-        whatsapp_number: whatsappNumber || null,
-        status: isConnected ? 'connected' : 'disconnected',
-        isConnected: isConnected,
-        connectionStatus: connectionStatus.status
+        whatsapp_number: whatsappNumber,
+        status: connectionStatus.isConnected ? 'connected' : 'disconnected',
+        isConnected: connectionStatus.isConnected,
+        connectionStatus: connectionStatus.status,
+        hasAuthState: connectionStatus.hasAuthState
       }
     });
   } catch (error) {
@@ -383,15 +378,18 @@ const createProduct = async (req, res) => {
 const getOrders = async (req, res) => {
   try {
     const { user_uuid } = req.params;
+    console.log(`📋 GET /api/orders/${user_uuid} - Fetching orders...`);
+
     const orders = await orderService.getOrdersByUserUuid(user_uuid);
 
+    console.log(`✅ Returning ${orders.length} orders for user: ${user_uuid}`);
     res.status(200).json({
       success: true,
       count: orders.length,
       data: orders
     });
   } catch (error) {
-    console.error('Error fetching orders:', error);
+    console.error(`❌ Error fetching orders for ${req.params.user_uuid}:`, error);
     res.status(500).json({
       success: false,
       message: 'Failed to fetch orders',

@@ -185,20 +185,21 @@ const createOrder = async (userUuid, contactPhone, orderData) => {
  * Get orders by user UUID/Email
  * Uses email as the user identifier for querying
  */
-const getOrdersByUserUuid = async (userUuid) => {
+const getOrdersByUserUuid = async (userEmail) => {
   try {
     // Validate input
-    if (!userUuid) {
-      console.error('❌ user_uuid is required');
-      throw new Error('user_uuid is required');
+    if (!userEmail) {
+      console.error('❌ user email is required');
+      throw new Error('user email is required');
     }
 
-    console.log(`📋 Fetching orders for user ${userUuid}`);
+    console.log(`📋 Fetching orders for user ${userEmail}`);
 
-    // Get all orders and filter by user_uuid in order_data JSONB
+    // Query orders directly by user_uuid column (which stores email)
     const { data, error } = await supabase
       .from('orders')
       .select('*')
+      .eq('user_uuid', userEmail)
       .order('created_at', { ascending: false });
 
     if (error) {
@@ -206,14 +207,8 @@ const getOrdersByUserUuid = async (userUuid) => {
       throw new Error(error.message || 'Failed to fetch orders');
     }
 
-    // Filter by user_uuid stored in order_data JSONB
-    const userOrders = (data || []).filter(order => {
-      const orderData = order.order_data;
-      return orderData && orderData.user_uuid === userUuid;
-    });
-
-    console.log(`✅ Found ${userOrders.length} orders for user ${userUuid}`);
-    return userOrders;
+    console.log(`✅ Found ${data?.length || 0} orders for user ${userEmail}`);
+    return data || [];
   } catch (error) {
     console.error('Error in getOrdersByUserUuid:', error);
     throw error;

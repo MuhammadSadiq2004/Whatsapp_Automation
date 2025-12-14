@@ -818,35 +818,33 @@ const tryParseOrderJSON = (responseText) => {
 /**
  * Save order from JSON data
  */
-const saveOrderFromJSON = async (userUuid, contactPhone, orderData) => {
+const saveOrderFromJSON = async (userEmail, contactPhone, orderData) => {
   try {
-    if (!userUuid) {
-      throw new Error('user UUID is required');
+    if (!userEmail) {
+      throw new Error('user email is required');
     }
 
-    // Store all data in order_data JSONB including user_uuid
-    const fullOrderData = {
-      user_uuid: userUuid,
-      quantity: orderData.quantity || 1,
-      description: orderData.description || 'No description',
-      total_price: orderData.total_price || 0
-    };
+    console.log(`💾 Saving order for user email: ${userEmail}`);
 
+    // Store order with user_uuid (email) in the main column for easy querying
     const { data: order, error } = await supabase
       .from('orders')
       .insert([
         {
+          user_uuid: userEmail,  // Store email in user_uuid column
           contact: contactPhone,
-          status: 'pending',
-          order_data: fullOrderData
+          quantity: orderData.quantity || 1,
+          description: orderData.description || 'No description',
+          total_price: orderData.total_price || 0,
+          status: 'pending'
         }
       ])
       .select()
       .single();
 
     if (error) throw error;
-    
-    console.log(`✅ Order saved: ${order.id}`);
+
+    console.log(`✅ Order saved: ${order.id} for user: ${userEmail}`);
     return order;
   } catch (error) {
     console.error('Error saving order:', error);
@@ -957,8 +955,36 @@ const sendMessage = async (userUuid, to, message, retryCount = 0) => {
   const RETRY_DELAY = 2000;
 
   try {
+    // First try exact match
     let socket = activeSockets.get(userUuid);
-    const status = connectionStatus.get(userUuid);
+    let status = connectionStatus.get(userUuid);
+
+    // If not found, try to find socket by checking all keys
+    if (!socket) {
+      console.log(`🔍 Socket not found for ${userUuid}, checking all active sockets...`);
+      console.log(`🔑 Available socket keys:`, Array.from(activeSockets.keys()));
+
+      // Try to find socket by WhatsApp number mapping
+      for (const [key, sock] of activeSockets.entries()) {
+        if (sock && sock.user) {
+          const whatsappNumber = sock.user.id?.split('@')[0];
+          if (whatsappToUuidMap.get(whatsappNumber) === userUuid) {
+            console.log(`✅ Found socket by WhatsApp mapping: ${key} -> ${userUuid}`);
+            socket = sock;
+            status = connectionStatus.get(key);
+            break;
+          }
+        }
+      }
+
+      // Last resort: if only one socket exists, use it
+      if (!socket && activeSockets.size === 1) {
+        const [firstKey, firstSocket] = Array.from(activeSockets.entries())[0];
+        console.log(`⚠️ Using single available socket (key: ${firstKey}) for user: ${userUuid}`);
+        socket = firstSocket;
+        status = connectionStatus.get(firstKey);
+      }
+    }
 
     console.log(`🔍 Socket check for user ${userUuid}:`, {
       hasSocket: !!socket,

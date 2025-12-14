@@ -11,19 +11,29 @@ export default function UploadPage() {
   const [uploadedFiles, setUploadedFiles] = useState(0);
 
   useEffect(() => {
-    let uuid;
-    const userData = localStorage.getItem('user')
-    if (userData) {
-      uuid = JSON.parse(userData).id
-    } else {
-      uuid = localStorage.getItem('demo_user_id')
-      if (!uuid) {
-        uuid = crypto.randomUUID()
-        localStorage.setItem('demo_user_id', uuid)
+    // Get user email from localStorage or sessionStorage (used as user identifier)
+    let userEmail = '';
+    const localUser = localStorage.getItem('user');
+    const sessionUser = sessionStorage.getItem('user');
+
+    if (localUser) {
+      try {
+        userEmail = JSON.parse(localUser).email;
+      } catch (e) {
+        console.error('Error parsing user data:', e);
+      }
+    } else if (sessionUser) {
+      try {
+        userEmail = JSON.parse(sessionUser).email;
+      } catch (e) {
+        console.error('Error parsing user data:', e);
       }
     }
-    setUserUuid(uuid);
-    loadDocuments(uuid);
+
+    setUserUuid(userEmail);
+    if (userEmail) {
+      loadDocuments(userEmail);
+    }
   }, []);
 
   const loadDocuments = async (uuid: string) => {
