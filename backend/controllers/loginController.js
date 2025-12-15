@@ -35,6 +35,7 @@ const loginUser = async (req, res) => {
         name: user.display_name,
         email: user.email,
         role: user.role,
+        moduleType: user.module_type || 'chatbot',
         createdAt: user.created_at
       }
     });

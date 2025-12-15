@@ -129,10 +129,34 @@ const generateQueryEmbedding = async (query) => {
   }
 };
 
+/**
+ * Delete all embeddings for a user
+ */
+const deleteAllEmbeddings = async (userUuid) => {
+  try {
+    const { data, error } = await supabase
+      .from('embeddings')
+      .delete()
+      .eq('user_uuid', userUuid);
+
+    if (error) {
+      console.error('Error deleting embeddings:', error);
+      throw new Error(error.message || 'Failed to delete embeddings');
+    }
+
+    console.log(`Deleted all embeddings for user: ${userUuid}`);
+    return { success: true, message: 'All embeddings deleted successfully' };
+  } catch (error) {
+    console.error('Error in deleteAllEmbeddings:', error);
+    throw error;
+  }
+};
+
 module.exports = {
   initializeEmbedder,
   generateEmbedding,
   generateEmbeddings,
   saveEmbeddings,
-  generateQueryEmbedding
+  generateQueryEmbedding,
+  deleteAllEmbeddings
 };

@@ -235,6 +235,41 @@ const getDocuments = async (userUuid) => {
   }
 };
 
+/**
+ * Delete all embeddings and documents for a user
+ */
+const deleteAllEmbeddings = async (userUuid) => {
+  try {
+    // Delete embeddings first (due to foreign key constraint)
+    const { error: embeddingsError } = await supabase
+      .from('embeddings')
+      .delete()
+      .eq('user_uuid', userUuid);
+
+    if (embeddingsError) {
+      console.error('Error deleting embeddings:', embeddingsError);
+      throw new Error(embeddingsError.message || 'Failed to delete embeddings');
+    }
+
+    // Delete documents
+    const { error: documentsError } = await supabase
+      .from('documents')
+      .delete()
+      .eq('user_uuid', userUuid);
+
+    if (documentsError) {
+      console.error('Error deleting documents:', documentsError);
+      throw new Error(documentsError.message || 'Failed to delete documents');
+    }
+
+    console.log(`Deleted all embeddings and documents for user: ${userUuid}`);
+    return { success: true, message: 'All embeddings and documents deleted successfully' };
+  } catch (error) {
+    console.error('Error in deleteAllEmbeddings:', error);
+    throw error;
+  }
+};
+
 module.exports = {
   createChatbot,
   getChatbotsByUserId,
@@ -243,5 +278,6 @@ module.exports = {
   linkWhatsAppNumber,
   getChatbotByWhatsAppNumber,
   deleteChatbot,
-  getDocuments
+  getDocuments,
+  deleteAllEmbeddings
 };

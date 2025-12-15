@@ -316,6 +316,23 @@ export async function getDocuments(userUuid: string): Promise<DocumentListRespon
 }
 
 /**
+ * Delete all embeddings and documents for user
+ */
+export async function deleteAllEmbeddings(userUuid: string): Promise<{ success: boolean; message: string }> {
+  try {
+    const response = await axios.delete<{ success: boolean; message: string }>(
+      `${API_BASE_URL}/embeddings/${userUuid}`
+    );
+    return response.data;
+  } catch (error: any) {
+    console.error('Error deleting embeddings:', error);
+    throw new Error(
+      error.response?.data?.message || 'Failed to delete embeddings'
+    );
+  }
+}
+
+/**
  * Get products for user
  */
 export async function getProducts(userUuid: string): Promise<ProductListResponse> {

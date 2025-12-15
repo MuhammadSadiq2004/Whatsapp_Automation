@@ -3,6 +3,9 @@ const { GoogleGenerativeAI } = require('@google/generative-ai');
 let genAI = null;
 let model = null;
 
+// Model to use
+const MODEL_NAME = 'gemini-2.5-flash';
+
 /**
  * Initialize Gemini AI
  */
@@ -17,7 +20,8 @@ const initializeGemini = () => {
   }
 
   genAI = new GoogleGenerativeAI(apiKey);
-  model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash' }); // Using latest available model
+  model = genAI.getGenerativeModel({ model: MODEL_NAME });
+  console.log(`🤖 Gemini initialized with model: ${MODEL_NAME}`);
 
   return model;
 };

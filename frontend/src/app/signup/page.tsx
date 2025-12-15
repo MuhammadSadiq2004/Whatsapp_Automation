@@ -18,6 +18,7 @@ interface FormData {
   company: string
   userType: string
   accountType: string
+  moduleType: string
   description: string
   agreeToTerms: boolean
 }
@@ -50,6 +51,7 @@ export default function SignUpPage() {
     company: '',
     userType: '',
     accountType: '',
+    moduleType: '',
     description: '',
     agreeToTerms: false,
   });
@@ -173,6 +175,7 @@ export default function SignUpPage() {
         email: formData.email,
         userType: formData.userType,
         accountType: formData.accountType,
+        moduleType: formData.moduleType,
         hasUserType: !!formData.userType,
         hasAccountType: !!formData.accountType,
       });
@@ -186,6 +189,7 @@ export default function SignUpPage() {
         company: formData.company || null,
         userType: formData.userType || '',
         accountType: formData.accountType || '',
+        moduleType: formData.moduleType || 'chatbot',
         description: formData.description || null,
         agreeToTerms: formData.agreeToTerms,
       });
@@ -202,6 +206,7 @@ export default function SignUpPage() {
           company: '',
           userType: '',
           accountType: '',
+          moduleType: '',
           description: '',
           agreeToTerms: false,
         });
@@ -487,6 +492,57 @@ export default function SignUpPage() {
                     {errors.accountType && (
                       <p className="mt-1 text-sm text-red-500">{errors.accountType}</p>
                     )}
+                  </div>
+
+                  {/* Module Type Selection - Chatbot or Scheduler */}
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-3">
+                      What do you want to use? <span className="text-red-500">*</span>
+                    </label>
+                    <div className="grid grid-cols-2 gap-4">
+                      <label
+                        className={`flex flex-col items-center p-6 border-2 rounded-xl cursor-pointer transition-all ${
+                          formData.moduleType === 'chatbot'
+                            ? 'border-whatsapp-teal bg-whatsapp-teal/10 shadow-lg'
+                            : 'border-gray-300 dark:border-gray-600 hover:border-whatsapp-teal/50'
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name="moduleType"
+                          value="chatbot"
+                          checked={formData.moduleType === 'chatbot'}
+                          onChange={handleChange}
+                          className="sr-only"
+                        />
+                        <svg className="w-12 h-12 mb-3 text-whatsapp-teal" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
+                        </svg>
+                        <span className="text-lg font-semibold text-gray-900 dark:text-white">Chatbot</span>
+                        <span className="text-xs text-gray-500 dark:text-gray-400 text-center mt-1">Automated responses & product catalog</span>
+                      </label>
+                      <label
+                        className={`flex flex-col items-center p-6 border-2 rounded-xl cursor-pointer transition-all ${
+                          formData.moduleType === 'scheduler'
+                            ? 'border-whatsapp-teal bg-whatsapp-teal/10 shadow-lg'
+                            : 'border-gray-300 dark:border-gray-600 hover:border-whatsapp-teal/50'
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name="moduleType"
+                          value="scheduler"
+                          checked={formData.moduleType === 'scheduler'}
+                          onChange={handleChange}
+                          className="sr-only"
+                        />
+                        <svg className="w-12 h-12 mb-3 text-whatsapp-teal" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                        </svg>
+                        <span className="text-lg font-semibold text-gray-900 dark:text-white">Scheduler</span>
+                        <span className="text-xs text-gray-500 dark:text-gray-400 text-center mt-1">Schedule messages to groups & individuals</span>
+                      </label>
+                    </div>
                   </div>
 
                   {/* Description with Character Counter */}

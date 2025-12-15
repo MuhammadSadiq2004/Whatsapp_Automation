@@ -5,7 +5,7 @@ const registerService = require('../services/registerService');
  */
 const registerUser = async (req, res) => {
   try {
-    const { name, email, password, confirmPassword, phone, company, userType, accountType, description, agreeToTerms } = req.body;
+    const { name, email, password, confirmPassword, phone, company, userType, accountType, description, agreeToTerms, moduleType } = req.body;
 
     // Debug: Log received data
     console.log('Received registration data:', {
@@ -13,6 +13,7 @@ const registerUser = async (req, res) => {
       email,
       userType: userType,
       accountType: accountType,
+      moduleType: moduleType,
       userTypeType: typeof userType,
       accountTypeType: typeof accountType,
       hasPhone: !!phone,
@@ -64,6 +65,9 @@ const registerUser = async (req, res) => {
       });
     }
 
+    // Validate moduleType (must be 'chatbot' or 'scheduler')
+    const moduleTypeValue = moduleType && ['chatbot', 'scheduler'].includes(moduleType) ? moduleType : 'chatbot';
+
     // Save user to Supabase
     const userData = {
       email: email.trim(),
@@ -75,12 +79,14 @@ const registerUser = async (req, res) => {
       accountType: accountTypeValue,
       description: description ? description.trim() : null,
       role: role,
-      agreeToTerms: agreeToTerms === true || agreeToTerms === 'true' || agreeToTerms === 1
+      agreeToTerms: agreeToTerms === true || agreeToTerms === 'true' || agreeToTerms === 1,
+      moduleType: moduleTypeValue
     };
 
     console.log('Controller - Prepared userData:', {
       userType: userData.userType,
       accountType: userData.accountType,
+      moduleType: userData.moduleType,
       hasUserType: !!userData.userType,
       hasAccountType: !!userData.accountType
     });
@@ -98,6 +104,7 @@ const registerUser = async (req, res) => {
     console.log(`Company: ${company || 'Not provided'}`);
     console.log(`User Type: ${userType}`);
     console.log(`Account Type: ${accountType}`);
+    console.log(`Module Type: ${savedUser.module_type}`);
     console.log(`Created At: ${savedUser.created_at}`);
     console.log('================================\n');
 
@@ -109,6 +116,7 @@ const registerUser = async (req, res) => {
         email: savedUser.email,
         display_name: savedUser.display_name,
         role: savedUser.role,
+        moduleType: savedUser.module_type,
         createdAt: savedUser.created_at
       }
     });

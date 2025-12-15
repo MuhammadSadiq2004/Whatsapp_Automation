@@ -107,9 +107,14 @@ export default function LoginPage() {
           sessionStorage.setItem('user', JSON.stringify(userData))
         }
 
-        // Redirect to dashboard after a short delay
+        // Redirect based on module type
+        // If user signed up as 'chatbot' → show chatbot dashboard
+        // If user signed up as 'scheduler' → show scheduler dashboard
+        const moduleType = userData.moduleType || 'chatbot'
+        const redirectPath = moduleType === 'scheduler' ? '/dashboard/scheduler' : '/dashboard'
+
         setTimeout(() => {
-          router.push('/dashboard')
+          router.push(redirectPath)
         }, 1000)
       }
     } catch (error: any) {

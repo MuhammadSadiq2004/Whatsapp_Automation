@@ -8,7 +8,9 @@ const registerRoutes = require('./routes/registerRoutes');
 const loginRoutes = require('./routes/loginRoutes');
 const chatbotRoutes = require('./routes/chatbotRoutes');
 const whatsappWebhookRoutes = require('./routes/whatsappWebhookRoutes');
+const schedulerRoutes = require('./routes/schedulerRoutes');
 const whatsappService = require('./services/whatsappService');
+const schedulerService = require('./services/schedulerService');
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -41,11 +43,15 @@ app.use(cors({
 app.use(bodyParser.json());
 app.use(bodyParser.urlencoded({ extended: true }));
 
+// Serve uploaded files statically
+app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+
 // Routes
 app.use('/api', registerRoutes);
 app.use('/api', loginRoutes);
 app.use('/api', chatbotRoutes);
 app.use('/api', whatsappWebhookRoutes);
+app.use('/api', schedulerRoutes);
 
 // Health check endpoint
 app.get('/health', (req, res) => {
@@ -89,27 +95,11 @@ const autoInitializeWhatsApp = async () => {
         
         // Try to initialize with existing auth_state
         try {
-          // Set a timeout for connection - if it takes too long, delete auth and require new QR
-          const connectionTimeout = new Promise((_, reject) => 
-            setTimeout(() => reject(new Error('Connection timeout')), 15000)
-          );
-          
           const initPromise = whatsappService.initializeWhatsAppClient(userUuid, false);
-          
-          await Promise.race([initPromise, connectionTimeout]);
-          
+          await initPromise;
           console.log(`✅ User ${userUuid}: Successfully reconnected!`);
         } catch (error) {
-          console.warn(`⚠️ User ${userUuid}: Failed to reconnect - ${error.message}`);
-          console.log(`🗑️ User ${userUuid}: Deleting old auth_state, will require new QR code on next connection`);
-          
-          // Delete the old auth state
-          try {
-            whatsappService.deleteAuthState(userUuid);
-            console.log(`✅ User ${userUuid}: Old auth_state deleted. New QR will be generated on request.`);
-          } catch (deleteError) {
-            console.error(`❌ User ${userUuid}: Failed to delete auth_state:`, deleteError.message);
-          }
+          console.warn(`⚠️ User ${userUuid}: Failed to reconnect with existing auth - ${error.message}. Auth state preserved; user will need to rescan QR if session is invalid.`);
         }
       } catch (error) {
         console.error(`❌ Error processing user ${userUuid}:`, error.message);
@@ -129,10 +119,22 @@ app.listen(PORT, async () => {
   console.log(`🔐 Login endpoint: http://localhost:${PORT}/api/login`);
   console.log(`🤖 Chatbot endpoints: http://localhost:${PORT}/api/chatbots`);
   console.log(`📱 WhatsApp webhook: http://localhost:${PORT}/api/webhook/whatsapp`);
+  console.log(`📅 Scheduler endpoints: http://localhost:${PORT}/api/schedules`);
+
+  // Ensure uploads directory exists
+  const uploadsDir = path.join(__dirname, 'uploads', 'attachments');
+  if (!fs.existsSync(uploadsDir)) {
+    fs.mkdirSync(uploadsDir, { recursive: true });
+    console.log(`📁 Created uploads directory: ${uploadsDir}`);
+  }
 
   // Setup message queue processor for quota errors
   whatsappService.setupQueueProcessor();
   console.log(`📋 Message queue processor started`);
+
+  // Start the scheduler job (processes pending messages every minute)
+  schedulerService.startSchedulerJob();
+  console.log(`⏰ Scheduler job started`);
 
   // Auto-initialize WhatsApp connections after server starts
   await autoInitializeWhatsApp();

@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import {
@@ -15,9 +15,12 @@ import {
   LogOut,
   Menu,
   X,
+  MessageCircle,
+  Users,
+  Clock,
 } from '../Icons'
 
-const navigation = [
+const chatbotNavigation = [
   { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
   { name: 'Campaigns', href: '/dashboard/campaigns', icon: CalendarClock },
   { name: 'Chatbot', href: '/dashboard/chatbot', icon: Bot },
@@ -28,6 +31,12 @@ const navigation = [
   { name: 'Bulk Upload', href: '/dashboard/bulk-upload', icon: Upload },
 ]
 
+const schedulerNavigation = [
+  { name: 'Dashboard', href: '/dashboard/scheduler', icon: LayoutDashboard },
+  { name: 'Create Schedule', href: '/dashboard/scheduler/create', icon: CalendarClock },
+  { name: 'Scheduled Messages', href: '/dashboard/scheduler/messages', icon: MessageCircle },
+]
+
 interface DashboardLayoutProps {
   children: React.ReactNode
 }
@@ -36,9 +45,27 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
   const pathname = usePathname()
   const router = useRouter()
   const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [moduleType, setModuleType] = useState<'chatbot' | 'scheduler'>('chatbot')
+  const [userName, setUserName] = useState('User')
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const localUser = localStorage.getItem('user')
+      const sessionUser = sessionStorage.getItem('user')
+      const userData = localUser ? JSON.parse(localUser) : (sessionUser ? JSON.parse(sessionUser) : null)
+      
+      if (userData) {
+        setModuleType(userData.moduleType || 'chatbot')
+        setUserName(userData.name || 'User')
+      }
+    }
+  }, [])
+
+  const navigation = moduleType === 'scheduler' ? schedulerNavigation : chatbotNavigation
 
   const handleLogout = () => {
-    // Handle logout logic
+    localStorage.removeItem('user')
+    sessionStorage.removeItem('user')
     router.push('/login')
   }
 
@@ -132,11 +159,11 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
           </button>
           <div className="flex items-center gap-4">
             <div className="text-right">
-              <p className="text-sm font-medium text-white">Muhammad Sadiq</p>
-              <p className="text-xs text-gray-400">Business Account</p>
+              <p className="text-sm font-medium text-white">{userName}</p>
+              <p className="text-xs text-gray-400">{moduleType === 'scheduler' ? 'Scheduler Account' : 'Business Account'}</p>
             </div>
             <div className="w-10 h-10 bg-whatsapp-light-green rounded-full flex items-center justify-center text-white font-bold">
-              MS
+              {userName.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2)}
             </div>
           </div>
         </header>

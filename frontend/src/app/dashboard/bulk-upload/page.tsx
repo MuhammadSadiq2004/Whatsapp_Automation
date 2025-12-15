@@ -1,144 +1,283 @@
-'use client'
+'use client';
 
-import { useState } from 'react'
-import { motion } from 'framer-motion'
-import { Upload, ExternalLink, FileSpreadsheet } from '@/components/Icons'
+import { useState, useEffect } from 'react';
+import { motion } from 'framer-motion';
+import FileUploader from '@/components/FileUploader';
+import { getDocuments, deleteAllEmbeddings, type Document } from '@/lib/whatsappApi';
+import { Trash2 } from '@/components/Icons';
 
-export default function BulkUploadPage() {
-  const [isDragging, setIsDragging] = useState(false)
+export default function UploadPage() {
+  const [userUuid, setUserUuid] = useState<string>('');
+  const [documents, setDocuments] = useState<Document[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [uploadedFiles, setUploadedFiles] = useState(0);
+  const [deleting, setDeleting] = useState(false);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
 
-  const handleDragOver = (e: React.DragEvent<HTMLDivElement>) => {
-    e.preventDefault()
-    setIsDragging(true)
-  }
+  useEffect(() => {
+    // Get user email from localStorage or sessionStorage (used as user identifier)
+    let userEmail = '';
+    const localUser = localStorage.getItem('user');
+    const sessionUser = sessionStorage.getItem('user');
 
-  const handleDragLeave = () => {
-    setIsDragging(false)
-  }
+    if (localUser) {
+      try {
+        userEmail = JSON.parse(localUser).email;
+      } catch (e) {
+        console.error('Error parsing user data:', e);
+      }
+    } else if (sessionUser) {
+      try {
+        userEmail = JSON.parse(sessionUser).email;
+      } catch (e) {
+        console.error('Error parsing user data:', e);
+      }
+    }
 
-  const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
-    e.preventDefault()
-    setIsDragging(false)
-    // Handle file upload
+    setUserUuid(userEmail);
+    if (userEmail) {
+      loadDocuments(userEmail);
+    }
+  }, []);
+
+  const loadDocuments = async (uuid: string) => {
+    try {
+      setLoading(true);
+      const response = await getDocuments(uuid);
+      if (response.success) {
+        setDocuments(response.data);
+      }
+    } catch (error) {
+      console.error('Error loading documents:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleUploadSuccess = (data: any) => {
+    console.log('Upload successful:', data);
+    setUploadedFiles(prev => prev + 1);
+    loadDocuments(userUuid); // Refresh document list
+  };
+
+  const handleUploadError = (error: string) => {
+    console.error('Upload error:', error);
+  };
+
+  const handleDeleteAll = async () => {
+    try {
+      setDeleting(true);
+      const response = await deleteAllEmbeddings(userUuid);
+      if (response.success) {
+        setDocuments([]);
+        setShowDeleteConfirm(false);
+        alert('All embeddings and documents deleted successfully!');
+      }
+    } catch (error: any) {
+      console.error('Error deleting embeddings:', error);
+      alert('Failed to delete embeddings: ' + error.message);
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const formatFileSize = (bytes: number): string => {
+    if (bytes < 1024) return bytes + ' B';
+    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+    return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+  };
+
+  const formatDate = (dateString: string): string => {
+    return new Date(dateString).toLocaleString();
+  };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-gray-900 flex items-center justify-center">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-whatsapp-teal mx-auto mb-4"></div>
+          <p className="text-gray-400">Loading...</p>
+        </div>
+      </div>
+    );
   }
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-3xl font-bold text-white mb-2">Bulk Contact Upload</h1>
-        <p className="text-gray-400">Import groups and contacts via Excel or Google Sheets</p>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* File Upload */}
-        <div className="bg-gray-800 rounded-xl p-6 border border-gray-700">
-          <h2 className="text-xl font-bold text-white mb-4">Upload Excel/CSV File</h2>
-          <div
-            className={`border-2 border-dashed rounded-xl p-12 text-center transition-all ${
-              isDragging
-                ? 'border-whatsapp-light-green bg-whatsapp-light-green/10'
-                : 'border-gray-600 hover:border-whatsapp-teal'
-            }`}
-            onDragOver={handleDragOver}
-            onDragLeave={handleDragLeave}
-            onDrop={handleDrop}
+      {/* Header with Delete Button */}
+      <div className="flex items-start justify-between">
+        <div>
+          <h1 className="text-3xl font-bold text-white mb-2">
+            📚 Knowledge Base Upload
+          </h1>
+          <p className="text-gray-400">
+            Upload CSV, JSON, PDF, TXT, or DOCX files to train your chatbot with product information
+          </p>
+        </div>
+        {documents.length > 0 && (
+          <button
+            onClick={() => setShowDeleteConfirm(true)}
+            disabled={deleting}
+            className="flex items-center gap-2 px-4 py-2 bg-[#800000] hover:bg-[#600000] text-white rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            <div className="w-16 h-16 mx-auto mb-4 bg-gradient-to-br from-whatsapp-teal to-whatsapp-light-green rounded-2xl flex items-center justify-center">
-              <Upload className="w-8 h-8 text-white" />
+            <Trash2 className="w-5 h-5" />
+            Delete All
+          </button>
+        )}
+      </div>
+
+      {/* File Uploader */}
+      {userUuid && (
+        <div className="mb-6">
+          <FileUploader
+            userUuid={userUuid}
+            onUploadSuccess={handleUploadSuccess}
+            onUploadError={handleUploadError}
+          />
+        </div>
+      )}
+
+      {/* Uploaded Documents List */}
+      {documents.length > 0 && (
+        <div className="mb-6">
+          <h2 className="text-2xl font-bold text-white mb-4">
+            📋 Uploaded Documents ({documents.length})
+          </h2>
+          <div className="bg-gray-800 rounded-xl shadow-lg overflow-hidden border border-gray-700">
+            <div className="overflow-x-auto">
+              <table className="min-w-full divide-y divide-gray-700">
+                <thead className="bg-gray-700">
+                  <tr>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-300 uppercase tracking-wider">
+                      File Name
+                    </th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-300 uppercase tracking-wider">
+                      Type
+                    </th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-300 uppercase tracking-wider">
+                      Size
+                    </th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-300 uppercase tracking-wider">
+                      Status
+                    </th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-300 uppercase tracking-wider">
+                      Uploaded
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-700">
+                  {documents.map((doc) => (
+                    <tr key={doc.id} className="hover:bg-gray-700 transition-colors">
+                      <td className="px-6 py-4">
+                        <div className="flex items-center gap-2">
+                          <span className="text-xl">
+                            {doc.file_type === 'csv' ? '📊' :
+                             doc.file_type === 'json' ? '📋' :
+                             doc.file_type === 'pdf' ? '📕' : '📄'}
+                          </span>
+                          <span className="font-medium text-white">
+                            {doc.file_name}
+                          </span>
+                        </div>
+                      </td>
+                      <td className="px-6 py-4">
+                        <span className="px-2 py-1 text-xs font-medium bg-blue-500/20 text-blue-400 rounded border border-blue-500/30">
+                          {doc.file_type.toUpperCase()}
+                        </span>
+                      </td>
+                      <td className="px-6 py-4 text-sm text-gray-400">
+                        {formatFileSize(doc.file_size)}
+                      </td>
+                      <td className="px-6 py-4">
+                        <span
+                          className={`px-2 py-1 text-xs font-medium rounded border ${
+                            doc.status === 'completed'
+                              ? 'bg-green-500/20 text-green-400 border-green-500/30'
+                              : doc.status === 'processing'
+                              ? 'bg-yellow-500/20 text-yellow-400 border-yellow-500/30'
+                              : 'bg-red-500/20 text-red-400 border-red-500/30'
+                          }`}
+                        >
+                          {doc.status === 'completed' ? '✓ Completed' :
+                           doc.status === 'processing' ? '⏳ Processing' :
+                           '✗ Failed'}
+                        </span>
+                      </td>
+                      <td className="px-6 py-4 text-sm text-gray-400">
+                        {formatDate(doc.created_at)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
-            <p className="text-lg font-semibold text-white mb-2">Drop your file here</p>
-            <p className="text-sm text-gray-400 mb-4">or click to browse</p>
-            <button className="px-6 py-3 bg-whatsapp-teal hover:bg-whatsapp-deep-teal text-white rounded-lg font-semibold transition-colors">
-              Choose File
-            </button>
-            <p className="text-xs text-gray-500 mt-4">Supports: XLSX, CSV (max 10MB)</p>
           </div>
         </div>
+      )}
 
-        {/* Google Sheets Integration */}
-        <div className="bg-gray-800 rounded-xl p-6 border border-gray-700">
-          <h2 className="text-xl font-bold text-white mb-4">Import from Google Sheets</h2>
-          <div className="space-y-4">
-            <div>
-              <label className="block text-sm font-medium text-gray-300 mb-2">Google Sheets URL</label>
-              <div className="flex gap-2">
-                <input
-                  type="url"
-                  placeholder="Paste Google Sheets URL"
-                  className="flex-1 px-4 py-3 bg-gray-700 border border-gray-600 rounded-lg focus:ring-2 focus:ring-whatsapp-teal focus:border-transparent outline-none text-white"
-                />
-                <button className="px-6 py-3 bg-whatsapp-accent-blue hover:bg-blue-600 text-white rounded-lg font-semibold transition-colors flex items-center gap-2">
-                  <ExternalLink className="w-4 h-4" />
-                  Import
-                </button>
-              </div>
-            </div>
+      {/* Sample Files Info */}
+      <div className="bg-gray-800 p-6 rounded-xl border border-gray-700">
+        <h3 className="font-semibold text-white mb-3">📦 Supported File Formats</h3>
+        <p className="text-sm text-gray-400 mb-3">
+          Upload your knowledge base in any of these formats:
+        </p>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div className="bg-gray-700 p-3 rounded-lg border border-gray-600">
+            <p className="font-medium text-white">CSV</p>
+            <p className="text-xs text-gray-400">Comma-separated values</p>
+          </div>
+          <div className="bg-gray-700 p-3 rounded-lg border border-gray-600">
+            <p className="font-medium text-white">JSON</p>
+            <p className="text-xs text-gray-400">JavaScript Object Notation</p>
+          </div>
+          <div className="bg-gray-700 p-3 rounded-lg border border-gray-600">
+            <p className="font-medium text-white">PDF / TXT / DOCX</p>
+            <p className="text-xs text-gray-400">Documents & text files</p>
+          </div>
+        </div>
+      </div>
 
-            <div className="p-4 bg-gray-900 rounded-lg">
-              <div className="flex items-center gap-3 mb-3">
-                <FileSpreadsheet className="w-6 h-6 text-whatsapp-light-green" />
-                <span className="text-white font-medium">Sample Format</span>
-              </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-xs">
-                  <thead>
-                    <tr className="border-b border-gray-700">
-                      <th className="text-left py-2 px-2 text-gray-400">Name</th>
-                      <th className="text-left py-2 px-2 text-gray-400">Phone</th>
-                      <th className="text-left py-2 px-2 text-gray-400">Group</th>
-                    </tr>
-                  </thead>
-                  <tbody className="text-gray-300">
-                    <tr className="border-b border-gray-700">
-                      <td className="py-2 px-2">John Doe</td>
-                      <td className="py-2 px-2">+1234567890</td>
-                      <td className="py-2 px-2">Customers</td>
-                    </tr>
-                    <tr>
-                      <td className="py-2 px-2">Jane Smith</td>
-                      <td className="py-2 px-2">+0987654321</td>
-                      <td className="py-2 px-2">VIP</td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-              <a
-                href="#"
-                className="inline-flex items-center gap-1 mt-3 text-xs text-whatsapp-accent-blue hover:underline"
+      {/* Delete Confirmation Modal */}
+      {showDeleteConfirm && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+          <motion.div
+            initial={{ opacity: 0, scale: 0.95 }}
+            animate={{ opacity: 1, scale: 1 }}
+            className="bg-gray-800 p-6 rounded-xl border border-gray-700 max-w-md w-full mx-4"
+          >
+            <h3 className="text-xl font-bold text-white mb-4">Confirm Delete</h3>
+            <p className="text-gray-400 mb-6">
+              Are you sure you want to delete all embeddings and documents? This action cannot be undone.
+            </p>
+            <div className="flex gap-3 justify-end">
+              <button
+                onClick={() => setShowDeleteConfirm(false)}
+                disabled={deleting}
+                className="px-4 py-2 bg-gray-700 hover:bg-gray-600 text-white rounded-lg transition-colors disabled:opacity-50"
               >
-                Download sample file
-                <ExternalLink className="w-3 h-3" />
-              </a>
+                Cancel
+              </button>
+              <button
+                onClick={handleDeleteAll}
+                disabled={deleting}
+                className="px-4 py-2 bg-[#800000] hover:bg-[#600000] text-white rounded-lg transition-colors disabled:opacity-50 flex items-center gap-2"
+              >
+                {deleting ? (
+                  <>
+                    <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
+                    Deleting...
+                  </>
+                ) : (
+                  <>
+                    <Trash2 className="w-4 h-4" />
+                    Delete All
+                  </>
+                )}
+              </button>
             </div>
-          </div>
+          </motion.div>
         </div>
-      </div>
-
-      {/* Recent Imports */}
-      <div className="bg-gray-800 rounded-xl p-6 border border-gray-700">
-        <h2 className="text-xl font-bold text-white mb-4">Recent Imports</h2>
-        <div className="space-y-3">
-          {[
-            { file: 'contacts_dec_2024.xlsx', contacts: 250, date: '2024-12-07', status: 'Success' },
-            { file: 'groups_list.csv', contacts: 45, date: '2024-12-05', status: 'Success' },
-            { file: 'customers.xlsx', contacts: 180, date: '2024-12-03', status: 'Success' },
-          ].map((import_, index) => (
-            <div key={index} className="p-4 bg-gray-900 rounded-lg flex items-center justify-between">
-              <div className="flex items-center gap-4">
-                <FileSpreadsheet className="w-6 h-6 text-whatsapp-teal" />
-                <div>
-                  <p className="text-white font-medium">{import_.file}</p>
-                  <p className="text-sm text-gray-400">{import_.contacts} contacts • {import_.date}</p>
-                </div>
-              </div>
-              <span className="px-3 py-1 bg-green-500/20 text-green-400 rounded-full text-xs font-medium">
-                {import_.status}
-              </span>
-            </div>
-          ))}
-        </div>
-      </div>
+      )}
     </div>
-  )
+  );
 }
-

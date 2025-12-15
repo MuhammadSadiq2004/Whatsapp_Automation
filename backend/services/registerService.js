@@ -81,6 +81,7 @@ const saveUser = async (userData) => {
           description: userData.description && userData.description.trim() ? userData.description.trim() : null,
           role: userData.role || 'owner',
           agreed_to_terms: userData.agreeToTerms === true || userData.agreeToTerms === 'true' || userData.agreeToTerms === 1,
+          module_type: userData.moduleType || 'chatbot'
         }
       ])
       .select()

@@ -7,6 +7,7 @@ const supabase = require('../config/supabase');
 const ragService = require('./ragService');
 const geminiService = require('./geminiService');
 const orderService = require('./orderService');
+// Note: sharedState is used for noting mode to avoid circular dependency with schedulerService
 
 // Retry handler for quota errors with exponential backoff
 const retryWithBackoff = async (fn, maxRetries = 3, initialDelayMs = 1000) => {
@@ -44,6 +45,8 @@ const connectionTimeouts = new Map();
 const keepaliveTimers = new Map();
 // Map WhatsApp numbers to user UUIDs
 const whatsappToUuidMap = new Map();
+// Map user UUIDs to their WhatsApp numbers (reverse lookup)
+const uuidToWhatsappMap = new Map();
 // Store reconnection attempts
 const reconnectionAttempts = new Map();
 // Store auth state retry attempts
@@ -63,6 +66,27 @@ const messageQueue = new Map(); // Map<userUuid, Array<messages>>
 let quotaResetTime = null; // Track when quota will reset
 // Track when connection initialization started for each user
 const connectionInitStartTime = new Map(); // Map<userUuid, timestamp>
+
+// Simple log level control for WhatsApp service
+// Levels: none < error < warn < info < debug
+const LOG_LEVELS = { none: 0, error: 1, warn: 2, info: 3, debug: 4 };
+const CURRENT_LOG_LEVEL = LOG_LEVELS[(process.env.WHATSAPP_LOG_LEVEL || 'warn').toLowerCase()] ?? LOG_LEVELS.warn;
+
+const logDebug = (...args) => {
+  if (CURRENT_LOG_LEVEL >= LOG_LEVELS.debug) console.log(...args);
+};
+
+const logInfo = (...args) => {
+  if (CURRENT_LOG_LEVEL >= LOG_LEVELS.info) console.log(...args);
+};
+
+const logWarn = (...args) => {
+  if (CURRENT_LOG_LEVEL >= LOG_LEVELS.warn) console.warn(...args);
+};
+
+const logError = (...args) => {
+  if (CURRENT_LOG_LEVEL >= LOG_LEVELS.error) console.error(...args);
+};
 
 /**
  * Get auth state directory for a user UUID
@@ -102,22 +126,22 @@ const deleteAuthState = (userUuid, retryCount = 0) => {
       const currentRetries = authStateRetries.get(userUuid) || 0;
       
       if (currentRetries < MAX_AUTH_STATE_RETRIES) {
-        console.log(`⚠️ Connection issue for user ${userUuid}. Retry ${currentRetries + 1}/${MAX_AUTH_STATE_RETRIES} - keeping auth state`);
+        logWarn(`⚠️ Connection issue for user ${userUuid}. Retry ${currentRetries + 1}/${MAX_AUTH_STATE_RETRIES} - keeping auth state`);
         authStateRetries.set(userUuid, currentRetries + 1);
         return false; // Don't delete yet
       }
       
-      console.log(`🗑️ Max retries reached. Deleting auth state for user ${userUuid}`);
+      logWarn(`🗑️ Max retries reached. Deleting auth state for user ${userUuid}`);
       fs.rmSync(authDir, { recursive: true, force: true });
       authStateRetries.delete(userUuid);
-      console.log(`✅ Auth state deleted for user ${userUuid}`);
+      logInfo(`✅ Auth state deleted for user ${userUuid}`);
       return true;
     }
     return false;
   } catch (error) {
-    console.error(`❌ Error deleting auth state for user ${userUuid}:`, error);
+    logError(`❌ Error deleting auth state for user ${userUuid}:`, error);
     if (retryCount < 2) {
-      console.log(`Retrying auth state deletion...`);
+      logWarn('Retrying auth state deletion...');
       setTimeout(() => deleteAuthState(userUuid, retryCount + 1), 1000);
       return false;
     }
@@ -130,14 +154,14 @@ const deleteAuthState = (userUuid, retryCount = 0) => {
  */
 const resetAuthStateRetries = (userUuid) => {
   authStateRetries.delete(userUuid);
-  console.log(`✅ Reset auth state retry counter for user ${userUuid}`);
+  logDebug(`✅ Reset auth state retry counter for user ${userUuid}`);
 };
 
 /**
  * Reset auth state (delete and recreate)
  */
 const resetAuthState = async (userUuid, forceDelete = false) => {
-  console.log(`🔄 Resetting auth state for user ${userUuid}`);
+  logInfo(`🔄 Resetting auth state for user ${userUuid}`);
   if (forceDelete) {
     const authDir = getAuthStateDir(userUuid);
     if (fs.existsSync(authDir)) {
@@ -148,7 +172,7 @@ const resetAuthState = async (userUuid, forceDelete = false) => {
     deleteAuthState(userUuid);
   }
   createAuthStateDir(userUuid);
-  console.log(`✅ Auth state reset complete for user ${userUuid}`);
+  logInfo(`✅ Auth state reset complete for user ${userUuid}`);
 };
 
 /**
@@ -156,7 +180,7 @@ const resetAuthState = async (userUuid, forceDelete = false) => {
  */
 const updateConnectionStatus = (userUuid, status) => {
   connectionStatus.set(userUuid, status);
-  console.log(`📊 Connection status for user ${userUuid}: ${status}`);
+  logInfo(`📊 Connection status for user ${userUuid}: ${status}`);
 };
 
 /**
@@ -166,7 +190,7 @@ const clearConnectionTimeout = (userUuid) => {
   if (connectionTimeouts.has(userUuid)) {
     clearTimeout(connectionTimeouts.get(userUuid));
     connectionTimeouts.delete(userUuid);
-    console.log(`⏰ Cleared connection timeout for user ${userUuid}`);
+    logDebug(`⏰ Cleared connection timeout for user ${userUuid}`);
   }
 };
 
@@ -177,7 +201,7 @@ const clearKeepalive = (userUuid) => {
   if (keepaliveTimers.has(userUuid)) {
     clearInterval(keepaliveTimers.get(userUuid));
     keepaliveTimers.delete(userUuid);
-    console.log(`🔄 Cleared keepalive for user ${userUuid}`);
+    logDebug(`🔄 Cleared keepalive for user ${userUuid}`);
   }
 };
 
@@ -187,7 +211,7 @@ const clearKeepalive = (userUuid) => {
 const setupKeepalive = (userUuid, socket) => {
   clearKeepalive(userUuid);
 
-  console.log(`🔄 Setting up keepalive for user ${userUuid} (every ${KEEPALIVE_INTERVAL_MS / 1000}s)`);
+  logInfo(`🔄 Setting up keepalive for user ${userUuid} (every ${KEEPALIVE_INTERVAL_MS / 1000}s)`);
 
   const interval = setInterval(async () => {
     try {
@@ -201,34 +225,33 @@ const setupKeepalive = (userUuid, socket) => {
           );
           
           await Promise.race([presencePromise, timeoutPromise]);
-          console.log(`✓ Keepalive ping sent for user ${userUuid}`);
           // Reset reconnection attempts on successful keepalive
           if (reconnectionAttempts.get(userUuid) > 0) {
-            console.log(`✅ Reconnection successful for user ${userUuid}`);
+            logInfo(`✅ Reconnection successful for user ${userUuid}`);
           }
           reconnectionAttempts.delete(userUuid);
         } catch (pingError) {
           if (pingError.message === 'Timed Out' || pingError.message === 'Presence update timeout' || pingError.output?.statusCode === 408) {
-            console.warn(`⚠️ Keepalive slow for user ${userUuid} - will retry in next interval`);
+            logWarn(`⚠️ Keepalive slow for user ${userUuid} - will retry in next interval`);
           } else {
-            console.error(`❌ Keepalive error for user ${userUuid}:`, pingError.message);
+            logError(`❌ Keepalive error for user ${userUuid}: ${pingError.message}`);
           }
         }
       } else if (!socket?.user && status !== 'active' && authStateExists(userUuid)) {
         // Connection lost but auth state exists - try to reconnect
         const attempts = reconnectionAttempts.get(userUuid) || 0;
         if (attempts < MAX_RECONNECTION_ATTEMPTS) {
-          console.log(`🔄 Auto-reconnect: Attempt ${attempts + 1}/${MAX_RECONNECTION_ATTEMPTS} for user ${userUuid}`);
+          logInfo(`🔄 Auto-reconnect: Attempt ${attempts + 1}/${MAX_RECONNECTION_ATTEMPTS} for user ${userUuid}`);
           await attemptReconnection(userUuid);
         }
       }
     } catch (error) {
-      console.error(`❌ Keepalive error for user ${userUuid}:`, error.message);
+      logError(`❌ Keepalive error for user ${userUuid}: ${error.message}`);
     }
   }, KEEPALIVE_INTERVAL_MS);
 
   keepaliveTimers.set(userUuid, interval);
-  console.log(`✓ Keepalive interval set for user ${userUuid} (every ${KEEPALIVE_INTERVAL_MS / 1000} seconds)`);
+  logDebug(`✓ Keepalive interval set for user ${userUuid} (every ${KEEPALIVE_INTERVAL_MS / 1000} seconds)`);
 };
 
 /**
@@ -239,16 +262,13 @@ const attemptReconnection = async (userUuid) => {
     const attempts = reconnectionAttempts.get(userUuid) || 0;
     
     if (attempts >= MAX_RECONNECTION_ATTEMPTS) {
-      console.log(`❌ Max reconnection attempts reached for user ${userUuid}. Requiring new QR code.`);
-      const deleted = deleteAuthState(userUuid);
-      if (deleted) {
-        reconnectionAttempts.delete(userUuid);
-      }
+      logWarn(`❌ Max reconnection attempts reached for user ${userUuid}. Keeping auth state for manual recovery.`);
+      reconnectionAttempts.delete(userUuid);
       return;
     }
     
     const delay = RECONNECTION_DELAY_MS * Math.pow(2, attempts); // Exponential backoff
-    console.log(`🔄 Reconnection attempt ${attempts + 1}/${MAX_RECONNECTION_ATTEMPTS} for user ${userUuid} in ${delay}ms...`);
+    logInfo(`🔄 Reconnection attempt ${attempts + 1}/${MAX_RECONNECTION_ATTEMPTS} for user ${userUuid} in ${delay}ms...`);
     
     reconnectionAttempts.set(userUuid, attempts + 1);
     
@@ -257,16 +277,16 @@ const attemptReconnection = async (userUuid) => {
     // Check if already reconnected
     const status = connectionStatus.get(userUuid);
     if (status === 'active') {
-      console.log(`✅ User ${userUuid} already reconnected`);
+      logInfo(`✅ User ${userUuid} already reconnected`);
       reconnectionAttempts.delete(userUuid);
       return;
     }
     
     // Try to initialize connection
-    console.log(`📡 Attempting to restore connection for user ${userUuid}...`);
+    logInfo(`📡 Attempting to restore connection for user ${userUuid}...`);
     await initializeWhatsAppClient(userUuid, false);
   } catch (error) {
-    console.error(`❌ Reconnection failed for user ${userUuid}:`, error.message);
+    logError(`❌ Reconnection failed for user ${userUuid}: ${error.message}`);
   }
 };
 
@@ -274,7 +294,7 @@ const attemptReconnection = async (userUuid) => {
  * Handle connection timeout - Only delete auth if it took 30+ seconds to fail
  */
 const handleConnectionTimeout = async (userUuid) => {
-  console.log(`⏱️ Connection timeout for user ${userUuid}`);
+  logWarn(`⏱️ Connection timeout for user ${userUuid}`);
   
   // Clear timeout
   clearConnectionTimeout(userUuid);
@@ -282,9 +302,8 @@ const handleConnectionTimeout = async (userUuid) => {
   // Check how long initialization has been running
   const initStartTime = connectionInitStartTime.get(userUuid);
   const elapsed = initStartTime ? Date.now() - initStartTime : 0;
-  const shouldDeleteAuth = elapsed >= AUTH_DELETE_TIMEOUT_MS; // Only delete if 30+ seconds elapsed
   
-  console.log(`📊 Connection init elapsed time: ${elapsed}ms. Should delete auth: ${shouldDeleteAuth}`);
+  logInfo(`📊 Connection init elapsed time: ${elapsed}ms. Preserving auth state on timeout.`);
   
   // Close existing socket
   const socket = activeSockets.get(userUuid);
@@ -292,22 +311,13 @@ const handleConnectionTimeout = async (userUuid) => {
     try {
       await socket.logout();
     } catch (error) {
-      console.log(`ℹ️ Socket already closed for user ${userUuid}`);
+      logDebug(`ℹ️ Socket already closed for user ${userUuid}`);
     }
     activeSockets.delete(userUuid);
   }
   
-  // Only delete auth if it was trying to connect for 30+ seconds
-  if (shouldDeleteAuth) {
-    console.log(`❌ Connection failed after ${elapsed}ms - deleting auth state for user ${userUuid}`);
-    deleteAuthState(userUuid);
-    connectionInitStartTime.delete(userUuid);
-    reconnectionAttempts.delete(userUuid);
-  } else {
-    // Short timeout - preserve auth state for quick reconnection
-    console.log(`✅ Quick timeout after ${elapsed}ms - preserving auth state for user ${userUuid}`);
-    connectionInitStartTime.delete(userUuid);
-  }
+  // Preserve auth state on timeout; rely on explicit logged-out events to clear invalid sessions
+  connectionInitStartTime.delete(userUuid);
   
   updateConnectionStatus(userUuid, 'disconnected');
   
@@ -320,7 +330,7 @@ const handleConnectionTimeout = async (userUuid) => {
  */
 const initializeWhatsAppClient = async (userUuid, startTimeout = true) => {
   try {
-    console.log(`\n🚀 Initializing WhatsApp client for user ${userUuid}`);
+    logInfo(`\n🚀 Initializing WhatsApp client for user ${userUuid}`);
     
     // Track initialization start time
     connectionInitStartTime.set(userUuid, Date.now());
@@ -330,14 +340,14 @@ const initializeWhatsAppClient = async (userUuid, startTimeout = true) => {
     const existingStatus = connectionStatus.get(userUuid);
     
     if (existingSocket && existingSocket.user && existingStatus === 'active') {
-      console.log(`✅ Client already connected for user ${userUuid}`);
+      logInfo(`✅ Client already connected for user ${userUuid}`);
       connectionInitStartTime.delete(userUuid);
       return existingSocket;
     }
 
     // Check if auth state exists
     const hasAuthState = authStateExists(userUuid);
-    console.log(`📂 Auth state exists for user ${userUuid}: ${hasAuthState}`);
+    logInfo(`📂 Auth state exists for user ${userUuid}: ${hasAuthState}`);
 
     // Create or use existing auth dir
     const authDir = createAuthStateDir(userUuid);
@@ -370,10 +380,10 @@ const initializeWhatsAppClient = async (userUuid, startTimeout = true) => {
 
     // Global error handler
     socket.ev.on('error', (error) => {
-      console.error(`❌ Socket error for user ${userUuid}:`, error.message || error);
+      logError(`❌ Socket error for user ${userUuid}: ${error.message || error}`);
       
       if (error.message === 'Timed Out' || error.output?.statusCode === 408) {
-        console.warn(`⚠️ Timeout error for user ${userUuid} - connection may be slow`);
+        logWarn(`⚠️ Timeout error for user ${userUuid} - connection may be slow`);
         return;
       }
     });
@@ -387,18 +397,18 @@ const initializeWhatsAppClient = async (userUuid, startTimeout = true) => {
       }, CONNECTION_TIMEOUT_MS);
       
       connectionTimeouts.set(userUuid, timeoutId);
-      console.log(`⏰ Connection timeout started (${CONNECTION_TIMEOUT_MS / 1000}s) for user ${userUuid}`);
+      logDebug(`⏰ Connection timeout started (${CONNECTION_TIMEOUT_MS / 1000}s) for user ${userUuid}`);
     }
 
     // Connection update handler
     socket.ev.on('connection.update', async (update) => {
       const { connection, lastDisconnect, qr } = update;
 
-      console.log(`🔔 Connection update for user ${userUuid}:`, { connection, hasQR: !!qr });
+      logDebug(`🔔 Connection update for user ${userUuid}:`, { connection, hasQR: !!qr });
 
       // Handle QR code
       if (qr) {
-        console.log(`📱 QR Code generated for user ${userUuid}`);
+        logInfo(`📱 QR Code generated for user ${userUuid}`);
         try {
           const qrCodeDataURL = await qrcode.toDataURL(qr);
 
@@ -410,7 +420,7 @@ const initializeWhatsAppClient = async (userUuid, startTimeout = true) => {
             qrCodeData.delete(userUuid);
           }
         } catch (error) {
-          console.error('Error generating QR code:', error);
+          logError('Error generating QR code:', error);
           if (qrCodeData.has(userUuid)) {
             const { reject, timeoutId } = qrCodeData.get(userUuid);
             if (timeoutId) clearTimeout(timeoutId);
@@ -423,21 +433,45 @@ const initializeWhatsAppClient = async (userUuid, startTimeout = true) => {
       // Handle connection close
       if (connection === 'close') {
         const statusCode = lastDisconnect?.error?.output?.statusCode;
-        const shouldReconnect = statusCode !== DisconnectReason.loggedOut;
+        const reasonKey = Object.keys(DisconnectReason).find(key => DisconnectReason[key] === statusCode) || 'unknown';
+        let shouldReconnect = statusCode !== DisconnectReason.loggedOut;
 
-        console.log(`❌ Connection closed for user ${userUuid}:`, {
+        // Avoid noisy auto-reconnect loops for QR timeouts
+        if (
+          statusCode === DisconnectReason.connectionLost &&
+          lastDisconnect?.error?.message === 'QR refs attempts ended'
+        ) {
+          shouldReconnect = false;
+        }
+
+        // Do not auto-reconnect when another instance took over
+        if (statusCode === DisconnectReason.connectionReplaced) {
+          shouldReconnect = false;
+        }
+
+        const closeInfo = {
           statusCode,
-          reason: Object.keys(DisconnectReason).find(key => DisconnectReason[key] === statusCode) || 'unknown',
+          reason: reasonKey,
           shouldReconnect,
           errorMessage: lastDisconnect?.error?.message
-        });
+        };
+
+        if (
+          statusCode === DisconnectReason.connectionLost &&
+          lastDisconnect?.error?.message === 'QR refs attempts ended'
+        ) {
+          // QR not scanned in time – noisy but not critical
+          logDebug('❌ Connection closed after QR timeout:', closeInfo);
+        } else {
+          logWarn(`❌ Connection closed for user ${userUuid}:`, closeInfo);
+        }
 
         clearConnectionTimeout(userUuid);
         updateConnectionStatus(userUuid, 'disconnected');
         activeSockets.delete(userUuid);
 
         if (statusCode === DisconnectReason.loggedOut) {
-          console.log(`🚪 User ${userUuid} logged out - deleting auth state`);
+          logInfo(`🚪 User ${userUuid} logged out - deleting auth state`);
           clearKeepalive(userUuid);
           const authDir = getAuthStateDir(userUuid);
           if (fs.existsSync(authDir)) {
@@ -446,16 +480,13 @@ const initializeWhatsAppClient = async (userUuid, startTimeout = true) => {
           authStateRetries.delete(userUuid);
           reconnectionAttempts.delete(userUuid);
         } else if (statusCode === DisconnectReason.connectionReplaced) {
-          console.log(`🚫 Connection replaced for user ${userUuid} - another instance connected`);
+          // Another Baileys instance took over; keep auth on disk so we can recover later
+          logWarn(`🚫 Connection replaced for user ${userUuid} - another instance connected`);
           clearKeepalive(userUuid);
-          const authDir = getAuthStateDir(userUuid);
-          if (fs.existsSync(authDir)) {
-            fs.rmSync(authDir, { recursive: true, force: true });
-          }
           authStateRetries.delete(userUuid);
           reconnectionAttempts.delete(userUuid);
         } else if (shouldReconnect) {
-          console.log(`🔄 Connection lost for user ${userUuid} - preserving auth state and attempting reconnect`);
+          logInfo(`🔄 Connection lost for user ${userUuid} - preserving auth state and attempting reconnect`);
           // Preserve auth state - only delete on explicit logout
           // Don't clear keepalive - let it handle reconnection
           setTimeout(() => attemptReconnection(userUuid), RECONNECTION_DELAY_MS);
@@ -466,29 +497,32 @@ const initializeWhatsAppClient = async (userUuid, startTimeout = true) => {
 
       // Handle connecting state
       if (connection === 'connecting') {
-        console.log(`🔄 User ${userUuid} is connecting...`);
+        logInfo(`🔄 User ${userUuid} is connecting...`);
         updateConnectionStatus(userUuid, 'connecting');
       }
 
       // Handle connection open
       if (connection === 'open') {
-        console.log(`✅ WhatsApp connection SUCCESSFULLY established for user ${userUuid}`);
+        logInfo(`✅ WhatsApp connection SUCCESSFULLY established for user ${userUuid}`);
 
         // Clear connection timeout and init tracking
         clearConnectionTimeout(userUuid);
         connectionInitStartTime.delete(userUuid); // Clear init timer since connection succeeded
 
         if (!socket.user || !socket.user.id) {
-          console.error(`❌ Socket user not available after connection open for user ${userUuid}`);
+          logError(`❌ Socket user not available after connection open for user ${userUuid}`);
           return;
         }
 
         const jid = socket.user.id;
-        const whatsappNumber = jid.split('@')[0];
+        const rawWhatsappNumber = jid.split('@')[0];
+        // Clean the number - remove any suffix like :16, :17 etc
+        const whatsappNumber = rawWhatsappNumber.split(':')[0];
 
-        console.log(`📱 WhatsApp details:`, {
+        logDebug(`📱 WhatsApp details:`, {
           userUuid,
           jid,
+          rawWhatsappNumber,
           whatsappNumber,
           userInfo: socket.user
         });
@@ -496,8 +530,11 @@ const initializeWhatsAppClient = async (userUuid, startTimeout = true) => {
         // Update socket in activeSockets
         activeSockets.set(userUuid, socket);
         
-        // Map WhatsApp number to user UUID
+        // Map WhatsApp number to user UUID (both directions for quick lookup)
         whatsappToUuidMap.set(whatsappNumber, userUuid);
+        uuidToWhatsappMap.set(userUuid, whatsappNumber);
+        
+        logInfo(`📱 WhatsApp connected: ${whatsappNumber} for user ${userUuid}`);
 
         // Update status
         updateConnectionStatus(userUuid, 'active');
@@ -509,7 +546,7 @@ const initializeWhatsAppClient = async (userUuid, startTimeout = true) => {
         // Setup keepalive
         setupKeepalive(userUuid, socket);
 
-        console.log(`✅ Connection setup complete for user ${userUuid}. Ready to send/receive messages.`);
+        logInfo(`✅ Connection setup complete for user ${userUuid}. Ready to send/receive messages.`);
       }
     });
 
@@ -522,16 +559,17 @@ const initializeWhatsAppClient = async (userUuid, startTimeout = true) => {
           continue;
         }
 
-        // Create unique message ID
-        const messageId = `${message.key.remoteJid}_${message.key.id}`;
+        // Create unique message ID PER USER to handle multi-user scenarios
+        // This ensures each user processes messages on their own connection independently
+        const messageId = `${userUuid}_${message.key.remoteJid}_${message.key.id}`;
         
-        // Check if already processed
+        // Check if already processed by THIS user
         if (processedMessages.has(messageId)) {
-          console.log(`⏭️ Skipping duplicate message: ${messageId}`);
+          logDebug(`⏭️ Skipping duplicate message for ${userUuid}: ${messageId}`);
           continue;
         }
         
-        // Mark as processed
+        // Mark as processed by THIS user
         processedMessages.set(messageId, Date.now());
         
         // Clean up old processed messages (older than 5 minutes)
@@ -548,6 +586,7 @@ const initializeWhatsAppClient = async (userUuid, startTimeout = true) => {
                      '';
 
         if (from && body) {
+          console.log(`📩 [${userUuid}] Processing message from ${from}: "${body.substring(0, 50)}..."`);
           await handleIncomingMessage(userUuid, { from, body });
         }
       }
@@ -569,7 +608,7 @@ const initializeWhatsAppClient = async (userUuid, startTimeout = true) => {
  */
 const getQRCode = async (userUuid, timeout = 30000) => {
   try {
-    console.log(`📱 Getting QR code for user ${userUuid}`);
+    logInfo(`📱 Getting QR code for user ${userUuid}`);
 
     // Check if already connected
     const socket = activeSockets.get(userUuid);
@@ -577,7 +616,7 @@ const getQRCode = async (userUuid, timeout = 30000) => {
 
     // If socket exists AND user is authenticated AND connection is active, return existing status
     if (socket && socket.user && status === 'active') {
-      console.log(`✅ User ${userUuid} already connected - skipping QR generation`);
+      logInfo(`✅ User ${userUuid} already connected - skipping QR generation`);
       return {
         success: true,
         alreadyConnected: true,
@@ -588,7 +627,7 @@ const getQRCode = async (userUuid, timeout = 30000) => {
 
     // Only initialize if NOT already active
     if (status !== 'active') {
-      console.log(`🔄 Starting new connection for user ${userUuid}`);
+      logInfo(`🔄 Starting new connection for user ${userUuid}`);
       await initializeWhatsAppClient(userUuid);
     }
 
@@ -597,7 +636,7 @@ const getQRCode = async (userUuid, timeout = 30000) => {
       const qrTimeout = Math.max(timeout, 20000); // Minimum 20 seconds
       const timeoutId = setTimeout(() => {
         qrCodeData.delete(userUuid);
-        console.warn(`⚠️ QR code timeout after ${qrTimeout}ms for user ${userUuid}`);
+        logWarn(`⚠️ QR code timeout after ${qrTimeout}ms for user ${userUuid}`);
         const timeoutError = new Error(`QR code generation timeout after ${qrTimeout}ms`);
         timeoutError.isTimeoutError = true;
         reject(timeoutError);
@@ -606,7 +645,7 @@ const getQRCode = async (userUuid, timeout = 30000) => {
       qrCodeData.set(userUuid, { resolve, reject, timeoutId });
     });
   } catch (error) {
-    console.error(`❌ Error getting QR code for user ${userUuid}:`, error);
+    logError(`❌ Error getting QR code for user ${userUuid}:`, error);
     throw error;
   }
 };
@@ -616,7 +655,7 @@ const getQRCode = async (userUuid, timeout = 30000) => {
  */
 const disconnectWhatsApp = async (userUuid) => {
   try {
-    console.log(`🔌 Disconnecting WhatsApp for user ${userUuid}`);
+    logInfo(`🔌 Disconnecting WhatsApp for user ${userUuid}`);
 
     const socket = activeSockets.get(userUuid);
     if (socket) {
@@ -646,9 +685,9 @@ const disconnectWhatsApp = async (userUuid) => {
       }
     }
 
-    console.log(`✅ WhatsApp disconnected for user ${userUuid}`);
+    logInfo(`✅ WhatsApp disconnected for user ${userUuid}`);
   } catch (error) {
-    console.error(`❌ Error disconnecting WhatsApp for user ${userUuid}:`, error);
+    logError(`❌ Error disconnecting WhatsApp for user ${userUuid}:`, error);
     throw error;
   }
 };
@@ -669,109 +708,148 @@ const getConnectionStatus = (userUuid) => {
 };
 
 /**
+ * Clean WhatsApp number - remove device suffix like :16, :17
+ */
+const cleanWhatsappNumber = (rawNumber) => {
+  if (!rawNumber) return null;
+  // Remove @s.whatsapp.net or @g.us suffix first
+  let number = rawNumber.split('@')[0];
+  // Remove device suffix like :16, :17
+  number = number.split(':')[0];
+  return number;
+};
+
+/**
  * Handle incoming WhatsApp message - SIMPLIFIED FLOW
- * All messages go through RAG + Gemini
- * Gemini decides if it's an order (returns JSON) or answer (returns text)
+ * Uses stored WhatsApp number from connection to lookup user by phone
  */
 const handleIncomingMessage = async (userUuid, { from, body }) => {
   try {
-    console.log(`📨 Received message for user ${userUuid} from ${from}: "${body}"`);
+    // Get the WhatsApp number that received this message (stored when connection opened)
+    const receivingNumber = uuidToWhatsappMap.get(userUuid);
+    
+    console.log(`📨 Message received | WhatsApp: ${receivingNumber} | From: ${from} | Body: "${body.substring(0, 50)}"`);
 
+    if (!receivingNumber) {
+      console.log(`❌ Could not determine receiving WhatsApp number for ${userUuid}, skipping`);
+      return;
+    }
+
+    // LOOKUP: Find user by their WhatsApp number (phone column)
+    const { data: userData, error: userError } = await supabase
+      .from('users')
+      .select('email, module_type, phone')
+      .eq('phone', receivingNumber)
+      .single();
+
+    if (userError || !userData) {
+      console.log(`⚠️ No user found for WhatsApp number ${receivingNumber}: ${userError?.message}`);
+      return;
+    }
+
+    const ownerEmail = userData.email;
+    const moduleType = userData.module_type || 'chatbot';
+    
+    console.log(`✅ Found user: ${ownerEmail} | phone: ${receivingNumber} | module: ${moduleType}`);
+
+    // SCHEDULER USER: Skip all processing (scheduler sends messages, doesn't reply)
+    if (moduleType === 'scheduler') {
+      console.log(`📅 SKIP: ${receivingNumber} is scheduler - no auto-reply`);
+      
+      // Only handle "get jid" command for capturing groups
+      const sharedState = require('./sharedState');
+      if (body.toLowerCase().trim() === 'get jid' && from.endsWith('@g.us')) {
+        if (sharedState.isInNotingMode(ownerEmail)) {
+          let groupName = from;
+          try {
+            if (socket) {
+              const groupMetadata = await socket.groupMetadata(from);
+              if (groupMetadata?.subject) groupName = groupMetadata.subject;
+            }
+          } catch (err) {
+            logWarn(`⚠️ Could not get group metadata: ${err.message}`);
+          }
+          const result = sharedState.addCapturedGroupJid(ownerEmail, from, groupName);
+          if (result.success) {
+            await sendMessage(ownerEmail, from, `✅ Group JID captured!\n\nName: ${groupName}\nJID: ${from}`);
+          }
+        }
+      }
+      return; // EXIT - scheduler doesn't auto-reply
+    }
+
+    // CHATBOT USER: Process with AI
+    console.log(`🤖 CHATBOT: Processing message for ${receivingNumber} (${ownerEmail})`);
+    
     const contactPhone = from.split('@')[0];
+    const sharedState = require('./sharedState');
+
+    // Handle "get jid" command
+    if (body.toLowerCase().trim() === 'get jid' && from.endsWith('@g.us')) {
+      if (sharedState.isInNotingMode(ownerEmail)) {
+        let groupName = from;
+        try {
+          if (socket) {
+            const groupMetadata = await socket.groupMetadata(from);
+            if (groupMetadata?.subject) groupName = groupMetadata.subject;
+          }
+        } catch (err) {
+          logWarn(`⚠️ Could not get group metadata: ${err.message}`);
+        }
+        const result = sharedState.addCapturedGroupJid(ownerEmail, from, groupName);
+        if (result.success) {
+          await sendMessage(ownerEmail, from, `✅ Group JID captured!\n\nName: ${groupName}\nJID: ${from}`);
+        }
+        return;
+      }
+    }
 
     // Get or create conversation
-    const conversation = await getOrCreateConversation(userUuid, contactPhone);
+    const conversation = await getOrCreateConversation(ownerEmail, contactPhone);
 
     // Log the incoming message
-    await logMessage(userUuid, conversation.id, from, body, 'incoming', null);
+    await logMessage(ownerEmail, conversation.id, from, body, 'incoming', null);
 
-    // Step 1: Get RAG context
-    const ragResult = await ragService.retrieveContext(body, userUuid);
+    // Get RAG context
+    const ragResult = await ragService.retrieveContext(body, ownerEmail);
     
-    // Step 2: Build prompt that tells Gemini to detect orders
+    // Build prompt
     const prompt = buildOrderDetectionPrompt(body, ragResult.context);
     
-    // Step 3: Get response from Gemini (with quota retry)
+    // Get response from Gemini
     let geminiResult;
     try {
       geminiResult = await retryWithBackoff(
         () => geminiService.generateResponse(prompt, { maxTokens: 2048 }),
-        3,  // max retries
-        2000 // initial delay 2s
+        3, 2000
       );
     } catch (error) {
       if (error.isQuotaError) {
-        console.warn(`❌ Gemini quota still exceeded after retries for user ${userUuid}`);
-        throw new Error('API temporarily overloaded - your message will be processed soon');
+        console.warn(`❌ Gemini quota exceeded for ${ownerEmail}`);
+        await sendMessage(ownerEmail, contactPhone, `⏳ I'm temporarily unavailable. Please try again in a few minutes.`);
+        return;
       }
       throw error;
     }
+    
     let responseText = geminiResult.text;
-    
-    console.log(`🤖 Gemini response length: ${responseText.length} characters`);
-    console.log(`🤖 Full Gemini response: ${responseText}`);
 
-    // Step 4: Check if response is an order JSON
+    // Check if response is an order
     const orderData = tryParseOrderJSON(responseText);
-    
     if (orderData) {
-      // It's an order - save to database
-      console.log(`🛒 Order detected! Processing order...`);
-      await saveOrderFromJSON(userUuid, contactPhone, orderData);
-      responseText = `✅ Order placed successfully!\n\n${formatOrderMessage(orderData)}\n\nWe'll process your order shortly!`;
-    } else {
-      // It's a regular response
-      console.log(`💬 Regular answer from Gemini`);
+      logInfo('🛒 Order detected!');
+      await saveOrderFromJSON(ownerEmail, contactPhone, orderData);
+      responseText = `✅ Order placed successfully!\n\n${formatOrderMessage(orderData)}`;
     }
 
-    // Ensure response is a string
-    if (typeof responseText !== 'string') {
-      responseText = String(responseText);
-    }
-
-    // Log and send response
-    await logMessage(userUuid, conversation.id, from, responseText, 'outgoing', 'general');
-    console.log(`📤 Sending response (${responseText.length} chars): "${responseText.substring(0, 100)}${responseText.length > 100 ? '...' : ''}"`);
+    // Send response
+    await logMessage(ownerEmail, conversation.id, from, responseText, 'outgoing', 'general');
+    await sendMessage(ownerEmail, contactPhone, responseText);
     
-    await sendMessage(userUuid, contactPhone, responseText);
+    console.log(`✅ Response sent to ${contactPhone}`);
+    
   } catch (error) {
-    console.error(`❌ Error handling incoming message for user ${userUuid}:`, error);
-    
-    // Handle quota errors gracefully
-    if (error.isQuotaError) {
-      console.warn(`⏱️ Gemini API quota exceeded for user ${userUuid}`);
-      
-      // Extract retry-after from error if available
-      const retryAfter = error.retryAfter || 60; // Default 60 seconds
-      quotaResetTime = new Date(Date.now() + retryAfter * 1000);
-      
-      // Queue the message for later processing
-      if (!messageQueue.has(userUuid)) {
-        messageQueue.set(userUuid, []);
-      }
-      messageQueue.get(userUuid).push({
-        from,
-        body,
-        timestamp: new Date(),
-        contactPhone
-      });
-      
-      console.log(`📋 Message queued for user ${userUuid}. Queue size: ${messageQueue.get(userUuid).length}`);
-      
-      try {
-        await sendMessage(userUuid, from.split('@')[0], 
-          `⏳ I'm currently at my request limit. Your message has been saved and I'll respond as soon as my quota resets (in ~${retryAfter} seconds).`);
-      } catch (sendError) {
-        console.error(`❌ Failed to send quota message for user ${userUuid}:`, sendError);
-      }
-    } else {
-      // Other errors
-      try {
-        await sendMessage(userUuid, from.split('@')[0], "I'm having trouble processing your message right now. Please try again later.");
-      } catch (sendError) {
-        console.error(`❌ Failed to send error message for user ${userUuid}:`, sendError);
-      }
-    }
+    logError(`❌ Error handling message:`, error);
   }
 };
 
@@ -791,9 +869,11 @@ User message: "${userMessage}"
 
 2. If the user is asking a QUESTION or wants INFO about products, respond with helpful text (no JSON).
 
-3. For orders: 
-   - Calculate total_price as quantity * unit price
-   - Include product name and specific details in description
+3. For orders - CRITICAL RULES: 
+   - **QUANTITY**: Extract from user message. If user says "3 paracetamol" then quantity=3. If not specified, use quantity=1
+   - **PRICE**: Extract ONLY from the product information above (RAG context). DO NOT make up prices. Use the exact price shown.
+   - **TOTAL_PRICE**: Calculate as quantity * unit price from RAG context
+   - **DESCRIPTION**: Include quantity, product name and specific details from RAG context
    - Return ONLY the JSON object, nothing else
    - Do not wrap in markdown code blocks or backticks
 
@@ -807,22 +887,22 @@ Answer based only on the products shown above.`;
  */
 const tryParseOrderJSON = (responseText) => {
   try {
-    console.log(`🔍 Attempting to parse order JSON from response...`);
-    console.log(`📄 Response length: ${responseText.length} chars`);
+    logDebug('🔍 Attempting to parse order JSON from response...');
+    logDebug(`📄 Response length: ${responseText.length} chars`);
     
     let cleanText = responseText.trim();
     
     // Remove markdown code blocks if present (```json ... ``` or ``` ... ```)
     const markdownJsonMatch = cleanText.match(/```(?:json)?\s*([\s\S]*?)```/);
     if (markdownJsonMatch) {
-      console.log(`📋 Found markdown code block, extracting JSON...`);
+      logDebug('📋 Found markdown code block, extracting JSON...');
       cleanText = markdownJsonMatch[1].trim();
     }
     
     // Find the first { and properly match its closing }
     const jsonStartIndex = cleanText.indexOf('{');
     if (jsonStartIndex === -1) {
-      console.log(`📝 No JSON object found in response`);
+      logDebug('📝 No JSON object found in response');
       return null;
     }
     
@@ -841,30 +921,30 @@ const tryParseOrderJSON = (responseText) => {
     }
     
     if (jsonEndIndex === -1) {
-      console.log(`❌ No valid JSON structure found - unmatched braces (braceCount: ${braceCount})`);
-      console.log(`📄 Partial text: ${cleanText}`);
-      console.warn(`⚠️ Response may be truncated - try increasing maxOutputTokens`);
+      logDebug(`❌ No valid JSON structure found - unmatched braces (braceCount: ${braceCount})`);
+      logDebug(`📄 Partial text: ${cleanText}`);
+      logWarn('⚠️ Response may be truncated - try increasing maxOutputTokens');
       return null;
     }
     
     // Extract the JSON string
     const jsonString = cleanText.substring(jsonStartIndex, jsonEndIndex + 1);
-    console.log(`🔎 Extracted JSON (${jsonString.length} chars)`);
+    logDebug(`🔎 Extracted JSON (${jsonString.length} chars)`);
     
     // Try to parse it
     const parsed = JSON.parse(jsonString);
     
     // Check if it has 'order' key
     if (parsed.order) {
-      console.log(`✅ Valid order JSON detected with ${parsed.order.items?.length || 0} items!`);
+      logInfo(`✅ Valid order JSON detected with ${parsed.order.items?.length || 0} items!`);
       return parsed.order;
     }
     
-    console.log(`📝 JSON parsed but no 'order' key found. Keys: ${Object.keys(parsed).join(', ')}`);
+    logDebug(`📝 JSON parsed but no 'order' key found. Keys: ${Object.keys(parsed).join(', ')}`);
     return null;
   } catch (error) {
     // Not JSON, regular response
-    console.log(`❌ Failed to parse JSON: ${error.message}`);
+    logDebug(`❌ Failed to parse JSON: ${error.message}`);
     return null;
   }
 };
@@ -878,7 +958,7 @@ const saveOrderFromJSON = async (userEmail, contactPhone, orderData) => {
       throw new Error('user email is required');
     }
 
-    console.log(`💾 Saving order for user email: ${userEmail}`);
+    logInfo(`💾 Saving order for user email: ${userEmail}`);
 
     // Store order with user_uuid (email) in the main column for easy querying
     const { data: order, error } = await supabase
@@ -898,10 +978,10 @@ const saveOrderFromJSON = async (userEmail, contactPhone, orderData) => {
 
     if (error) throw error;
 
-    console.log(`✅ Order saved: ${order.id} for user: ${userEmail}`);
+    logInfo(`✅ Order saved: ${order.id} for user: ${userEmail}`);
     return order;
   } catch (error) {
-    console.error('Error saving order:', error);
+    logError('Error saving order:', error);
     throw error;
   }
 };
@@ -957,7 +1037,7 @@ const getOrCreateConversation = async (userUuid, contactPhone) => {
     if (error) throw error;
     return newConversation;
   } catch (error) {
-    console.error(`❌ Error getting/creating conversation for user ${userUuid}:`, error);
+    logError(`❌ Error getting/creating conversation for user ${userUuid}:`, error);
     throw error;
   }
 };
@@ -976,7 +1056,7 @@ const updateConversationState = async (conversationId, state, orderData) => {
       })
       .eq('id', conversationId);
   } catch (error) {
-    console.error('❌ Error updating conversation state:', error);
+    logError('❌ Error updating conversation state:', error);
   }
 };
 
@@ -997,7 +1077,7 @@ const logMessage = async (userUuid, conversationId, from, body, direction, inten
       }
     ]);
   } catch (error) {
-    console.error(`❌ Error logging message for user ${userUuid}:`, error);
+    logError(`❌ Error logging message for user ${userUuid}:`, error);
   }
 };
 
@@ -1015,15 +1095,15 @@ const sendMessage = async (userUuid, to, message, retryCount = 0) => {
 
     // If not found, try to find socket by checking all keys
     if (!socket) {
-      console.log(`🔍 Socket not found for ${userUuid}, checking all active sockets...`);
-      console.log(`🔑 Available socket keys:`, Array.from(activeSockets.keys()));
+      logDebug(`🔍 Socket not found for ${userUuid}, checking all active sockets...`);
+      logDebug('🔑 Available socket keys:', Array.from(activeSockets.keys()));
 
       // Try to find socket by WhatsApp number mapping
       for (const [key, sock] of activeSockets.entries()) {
         if (sock && sock.user) {
           const whatsappNumber = sock.user.id?.split('@')[0];
           if (whatsappToUuidMap.get(whatsappNumber) === userUuid) {
-            console.log(`✅ Found socket by WhatsApp mapping: ${key} -> ${userUuid}`);
+            logDebug(`✅ Found socket by WhatsApp mapping: ${key} -> ${userUuid}`);
             socket = sock;
             status = connectionStatus.get(key);
             break;
@@ -1034,13 +1114,13 @@ const sendMessage = async (userUuid, to, message, retryCount = 0) => {
       // Last resort: if only one socket exists, use it
       if (!socket && activeSockets.size === 1) {
         const [firstKey, firstSocket] = Array.from(activeSockets.entries())[0];
-        console.log(`⚠️ Using single available socket (key: ${firstKey}) for user: ${userUuid}`);
+        logWarn(`⚠️ Using single available socket (key: ${firstKey}) for user: ${userUuid}`);
         socket = firstSocket;
         status = connectionStatus.get(firstKey);
       }
     }
 
-    console.log(`🔍 Socket check for user ${userUuid}:`, {
+    logDebug(`🔍 Socket check for user ${userUuid}:`, {
       hasSocket: !!socket,
       hasUser: !!(socket && socket.user),
       userId: socket?.user?.id,
@@ -1050,7 +1130,7 @@ const sendMessage = async (userUuid, to, message, retryCount = 0) => {
 
     if (!socket || !socket.user || status !== 'active') {
       if (retryCount < MAX_RETRIES) {
-        console.warn(`⚠️ Socket not ready for user ${userUuid} (attempt ${retryCount + 1}/${MAX_RETRIES}). Status: ${status}. Retrying in ${RETRY_DELAY}ms...`);
+        logWarn(`⚠️ Socket not ready for user ${userUuid} (attempt ${retryCount + 1}/${MAX_RETRIES}). Status: ${status}. Retrying in ${RETRY_DELAY}ms...`);
         
         await new Promise(resolve => setTimeout(resolve, RETRY_DELAY));
         
@@ -1065,7 +1145,7 @@ const sendMessage = async (userUuid, to, message, retryCount = 0) => {
       jid = `${jid}@s.whatsapp.net`;
     }
 
-    console.log(`📤 Sending message from user ${userUuid} to ${jid}`);
+    logDebug(`📤 Sending message from user ${userUuid} to ${jid}`);
     
     const sendPromise = socket.sendMessage(jid, { text: message });
     const timeoutPromise = new Promise((_, reject) => 
@@ -1074,17 +1154,17 @@ const sendMessage = async (userUuid, to, message, retryCount = 0) => {
     
     try {
       await Promise.race([sendPromise, timeoutPromise]);
-      console.log(`✅ Message sent successfully from user ${userUuid} to ${jid}`);
+      logInfo(`✅ Message sent successfully from user ${userUuid} to ${jid}`);
       return;
     } catch (sendError) {
       if (sendError.message === 'Timed Out' || sendError.message === 'Message send timeout' || sendError.output?.statusCode === 408) {
-        console.warn(`⚠️ Message send timeout for user ${userUuid}`);
+        logWarn(`⚠️ Message send timeout for user ${userUuid}`);
         
         if (retryCount < MAX_RETRIES) {
           await new Promise(resolve => setTimeout(resolve, RETRY_DELAY));
           return sendMessage(userUuid, to, message, retryCount + 1);
         } else {
-          console.warn(`⚠️ Message may still be delivered for user ${userUuid}`);
+          logWarn(`⚠️ Message may still be delivered for user ${userUuid}`);
           return;
         }
       }
@@ -1092,7 +1172,7 @@ const sendMessage = async (userUuid, to, message, retryCount = 0) => {
       throw sendError;
     }
   } catch (error) {
-    console.error(`❌ Error sending message for user ${userUuid}:`, error.message);
+    logError(`❌ Error sending message for user ${userUuid}: ${error.message}`);
     throw error;
   }
 };
@@ -1107,30 +1187,30 @@ const processQueuedMessages = async () => {
 
   const now = new Date();
   if (now < quotaResetTime) {
-    console.log(`⏳ Quota still on cooldown. Retry in ${Math.ceil((quotaResetTime - now) / 1000)}s`);
+    logDebug(`⏳ Quota still on cooldown. Retry in ${Math.ceil((quotaResetTime - now) / 1000)}s`);
     return;
   }
 
-  console.log(`✅ Quota reset! Processing ${Array.from(messageQueue.values()).reduce((sum, arr) => sum + arr.length, 0)} queued messages...`);
+  logInfo(`✅ Quota reset! Processing ${Array.from(messageQueue.values()).reduce((sum, arr) => sum + arr.length, 0)} queued messages...`);
   quotaResetTime = null;
 
   for (const [userUuid, messages] of messageQueue.entries()) {
     for (const msg of messages) {
       try {
-        console.log(`📨 Processing queued message for user ${userUuid}: "${msg.body.substring(0, 50)}..."`);
+        logDebug(`📨 Processing queued message for user ${userUuid}: "${msg.body.substring(0, 50)}..."`);
         await handleIncomingMessage(userUuid, msg.from, msg.body, msg.contactPhone);
       } catch (error) {
         if (error.isQuotaError) {
-          console.warn(`⏱️ Quota hit again during queue processing`);
+          logWarn('⏱️ Quota hit again during queue processing');
           return; // Stop processing, quota hit again
         }
-        console.error(`❌ Error processing queued message:`, error.message);
+        logError(`❌ Error processing queued message: ${error.message}`);
       }
     }
     messageQueue.delete(userUuid);
   }
 
-  console.log(`✅ Finished processing queued messages`);
+  logInfo('✅ Finished processing queued messages');
 };
 
 /**
@@ -1138,6 +1218,120 @@ const processQueuedMessages = async () => {
  */
 const setupQueueProcessor = () => {
   setInterval(processQueuedMessages, 10000); // Check every 10 seconds
+};
+
+/**
+ * Send scheduled message with optional attachment support
+ * Returns {success: boolean, error?: string}
+ */
+const sendScheduledMessage = async (userUuid, to, message, attachmentUrl = null) => {
+  try {
+    // First try exact match
+    let socket = activeSockets.get(userUuid);
+    let status = connectionStatus.get(userUuid);
+
+    // If not found, try to find socket by checking all keys
+    if (!socket) {
+      logDebug(`🔍 Scheduler: Socket not found for ${userUuid}, checking all active sockets...`);
+
+      // Try to find socket by WhatsApp number mapping
+      for (const [key, sock] of activeSockets.entries()) {
+        if (sock && sock.user) {
+          const whatsappNumber = sock.user.id?.split('@')[0];
+          if (whatsappToUuidMap.get(whatsappNumber) === userUuid) {
+            logDebug(`✅ Scheduler: Found socket by WhatsApp mapping: ${key} -> ${userUuid}`);
+            socket = sock;
+            status = connectionStatus.get(key);
+            break;
+          }
+        }
+      }
+
+      // Last resort: if only one socket exists, use it
+      if (!socket && activeSockets.size === 1) {
+        const [firstKey, firstSocket] = Array.from(activeSockets.entries())[0];
+        logWarn(`⚠️ Scheduler: Using single available socket (key: ${firstKey}) for user: ${userUuid}`);
+        socket = firstSocket;
+        status = connectionStatus.get(firstKey);
+      }
+    }
+
+    if (!socket || !socket.user || status !== 'active') {
+      return { success: false, error: `WhatsApp not connected for user ${userUuid}` };
+    }
+
+    let jid = to;
+    if (!jid.includes('@')) {
+      jid = `${jid}@s.whatsapp.net`;
+    }
+
+    logDebug(`📤 Scheduler: Sending message from user ${userUuid} to ${jid}`);
+
+    // Send attachment if provided
+    if (attachmentUrl) {
+      try {
+        const fs = require('fs');
+        const path = require('path');
+        
+        // Extract the file path from URL
+        const urlPath = new URL(attachmentUrl).pathname;
+        const filePath = path.join(__dirname, '..', urlPath);
+        
+        if (fs.existsSync(filePath)) {
+          const fileBuffer = fs.readFileSync(filePath);
+          const fileName = path.basename(filePath);
+          const ext = path.extname(fileName).toLowerCase();
+          
+          // Determine message type based on extension
+          let mediaMessage;
+          if (['.jpg', '.jpeg', '.png', '.gif', '.webp'].includes(ext)) {
+            mediaMessage = {
+              image: fileBuffer,
+              caption: message
+            };
+          } else if (['.mp4', '.avi', '.mov', '.mkv'].includes(ext)) {
+            mediaMessage = {
+              video: fileBuffer,
+              caption: message
+            };
+          } else if (['.mp3', '.wav', '.ogg', '.m4a'].includes(ext)) {
+            mediaMessage = {
+              audio: fileBuffer,
+              mimetype: 'audio/mp4'
+            };
+            // Send text separately for audio
+            if (message) {
+              await socket.sendMessage(jid, { text: message });
+            }
+          } else {
+            // Send as document
+            mediaMessage = {
+              document: fileBuffer,
+              fileName: fileName,
+              caption: message
+            };
+          }
+          
+          await socket.sendMessage(jid, mediaMessage);
+          logInfo(`✅ Scheduler: Message with attachment sent to ${jid}`);
+          return { success: true };
+        } else {
+          logWarn(`⚠️ Scheduler: Attachment file not found: ${filePath}, sending text only`);
+        }
+      } catch (attachError) {
+        logWarn(`⚠️ Scheduler: Error sending attachment: ${attachError.message}, sending text only`);
+      }
+    }
+    
+    // Send text message
+    await socket.sendMessage(jid, { text: message });
+    logInfo(`✅ Scheduler: Message sent successfully to ${jid}`);
+    
+    return { success: true };
+  } catch (error) {
+    logError(`❌ Scheduler: Error sending message to ${to}: ${error.message}`);
+    return { success: false, error: error.message };
+  }
 };
 
 /**
@@ -1154,6 +1348,7 @@ module.exports = {
   disconnectWhatsApp,
   getConnectionStatus,
   sendMessage,
+  sendScheduledMessage,
   getUserUuidByWhatsAppNumber,
   deleteAuthState,
   resetAuthState,

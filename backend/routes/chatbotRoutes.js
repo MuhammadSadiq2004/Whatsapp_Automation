@@ -28,6 +28,7 @@ router.patch('/orders/:order_id/status', chatbotController.updateOrderStatus);
 // RAG and chat routes
 router.post('/chat/:user_uuid', chatbotController.sendMessage);
 router.get('/documents/:user_uuid', chatbotController.getDocuments);
+router.delete('/embeddings/:user_uuid', chatbotController.deleteAllEmbeddings);
 
 module.exports = router;
 

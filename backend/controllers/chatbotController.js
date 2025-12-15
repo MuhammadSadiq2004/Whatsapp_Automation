@@ -592,6 +592,37 @@ const getDocuments = async (req, res) => {
 };
 
 /**
+ * Delete all embeddings and documents for a user
+ */
+const deleteAllEmbeddings = async (req, res) => {
+  try {
+    const { user_uuid } = req.params;
+
+    if (!user_uuid) {
+      return res.status(400).json({
+        success: false,
+        message: 'user_uuid is required'
+      });
+    }
+
+    const result = await chatbotService.deleteAllEmbeddings(user_uuid);
+
+    res.status(200).json({
+      success: true,
+      message: 'All embeddings and documents deleted successfully',
+      data: result
+    });
+  } catch (error) {
+    console.error('Error deleting embeddings:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Failed to delete embeddings',
+      error: error.message
+    });
+  }
+};
+
+/**
  * Get connection status
  */
 const getConnectionStatus = async (req, res) => {
@@ -670,6 +701,7 @@ module.exports = {
   queryChatbot,
   sendMessage,
   getDocuments,
+  deleteAllEmbeddings,
   getConnectionStatus,
   forceReconnect
 };
