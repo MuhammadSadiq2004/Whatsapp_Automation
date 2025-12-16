@@ -169,8 +169,59 @@ export interface ChatMessageResponse {
   success: boolean;
   data: {
     message: string;
-    intent: 'question' | 'order' | 'general';
+    intent: string;  // DSL intent type: order, cancel, track, help, greeting, thanks, genericQuestion, unknown
+    action?: string; // DSL action type: CREATE_ORDER, CANCEL_ORDER, TRACK_ORDER, etc.
+    dslHandled?: boolean; // Whether DSL handled this (true) or forwarded to Gemini (false)
   };
+  message?: string;
+}
+
+// =====================================================
+// DSL (Little Language) API Types
+// =====================================================
+
+export interface DSLToken {
+  type: string;
+  value: string;
+  position: number;
+}
+
+export interface DSLParseResponse {
+  success: boolean;
+  data: {
+    input: string;
+    tokens: DSLToken[];
+    tokensFormatted: string;
+    ast: {
+      type: string;
+      quantity?: number;
+      item?: string;
+      orderId?: number;
+      question?: string;
+      raw?: string;
+      reason?: string;
+      greeting?: string;
+    };
+    astPretty: string;
+    interpretation: {
+      action: string;
+      needsGemini: boolean;
+      replySuggestion: string | null;
+      data: Record<string, any>;
+    };
+  };
+  message?: string;
+}
+
+export interface DSLBatchParseResponse {
+  success: boolean;
+  count: number;
+  data: Array<{
+    input: string;
+    intent: string;
+    astPretty: string;
+    needsGemini: boolean;
+  }>;
   message?: string;
 }
 
@@ -388,6 +439,55 @@ export async function getOrders(userUuid: string): Promise<OrderListResponse> {
     console.error('Error getting orders:', error);
     throw new Error(
       error.response?.data?.message || 'Failed to get orders'
+    );
+  }
+}
+
+// =====================================================
+// DSL (Little Language) API Functions
+// =====================================================
+
+/**
+ * Parse a single message using the DSL parser
+ * Returns tokens, AST, and interpretation
+ * 
+ * @example
+ * const result = await parseDSL("ORDER: 3 x coffee");
+ * console.log(result.data.ast); // { type: 'order', quantity: 3, item: 'coffee' }
+ */
+export async function parseDSL(text: string): Promise<DSLParseResponse> {
+  try {
+    const response = await axios.post<DSLParseResponse>(
+      `${API_BASE_URL}/dsl/parse`,
+      { text }
+    );
+    return response.data;
+  } catch (error: any) {
+    console.error('Error parsing DSL:', error);
+    throw new Error(
+      error.response?.data?.message || 'Failed to parse message'
+    );
+  }
+}
+
+/**
+ * Parse multiple messages at once
+ * Useful for testing many examples quickly
+ * 
+ * @example
+ * const result = await parseDSLBatch(["ORDER: 3 x coffee", "cancel 123", "help"]);
+ */
+export async function parseDSLBatch(texts: string[]): Promise<DSLBatchParseResponse> {
+  try {
+    const response = await axios.post<DSLBatchParseResponse>(
+      `${API_BASE_URL}/dsl/parse-batch`,
+      { texts }
+    );
+    return response.data;
+  } catch (error: any) {
+    console.error('Error batch parsing DSL:', error);
+    throw new Error(
+      error.response?.data?.message || 'Failed to batch parse messages'
     );
   }
 }

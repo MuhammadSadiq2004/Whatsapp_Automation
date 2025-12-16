@@ -1,4 +1,5 @@
 const supabase = require('../config/supabase');
+const { parseAndInterpret, IntentType, ActionType } = require('../dsl');
 
 /**
  * Create a product
@@ -143,6 +144,41 @@ const deleteProduct = async (productId) => {
 };
 
 /**
+ * Update product stock quantity
+ * Used when an order is placed to deduct stock
+ * 
+ * @param {number} productId - Product ID
+ * @param {number} newStock - New stock quantity
+ * @returns {Object} Updated product
+ */
+const updateProductStock = async (productId, newStock) => {
+  try {
+    console.log(`📦 Updating stock for product ${productId}: ${newStock} units`);
+    
+    const { data, error } = await supabase
+      .from('products')
+      .update({
+        stock_quantity: newStock,
+        updated_at: new Date().toISOString()
+      })
+      .eq('id', productId)
+      .select()
+      .single();
+
+    if (error) {
+      console.error('Error updating product stock:', error);
+      throw new Error(error.message || 'Failed to update product stock');
+    }
+
+    console.log(`✅ Stock updated successfully: ${data.name} now has ${newStock} units`);
+    return data;
+  } catch (error) {
+    console.error('Error in updateProductStock:', error);
+    throw error;
+  }
+};
+
+/**
  * Create an order
  */
 const createOrder = async (userUuid, contactPhone, orderData) => {
@@ -216,24 +252,45 @@ const getOrdersByUserUuid = async (userEmail) => {
 };
 
 /**
- * Get order by ID
+ * Get order by ID (supports both integer and UUID)
+ * 
+ * @param {number|string} orderId - Order ID (integer or UUID string)
+ * @returns {Object|null} Order data or null if not found
  */
 const getOrderById = async (orderId) => {
   try {
-    const { data, error } = await supabase
+    console.log(`🔍 Looking up order: ${orderId} (type: ${typeof orderId})`);
+    
+    // Try to find by 'id' column first
+    let { data, error } = await supabase
       .from('orders')
       .select('*')
       .eq('id', orderId)
       .single();
 
+    // If not found by 'id', try by 'order_id' column (in case table has separate UUID column)
+    if (error && error.code === 'PGRST116') {
+      console.log(`   Not found by 'id', trying 'order_id' column...`);
+      const result = await supabase
+        .from('orders')
+        .select('*')
+        .eq('order_id', orderId)
+        .single();
+      
+      data = result.data;
+      error = result.error;
+    }
+
     if (error) {
       if (error.code === 'PGRST116') {
+        console.log(`   Order ${orderId} not found`);
         return null;
       }
       console.error('Error fetching order:', error);
       throw new Error(error.message || 'Failed to fetch order');
     }
 
+    console.log(`   ✅ Found order: #${data.id}`);
     return data;
   } catch (error) {
     console.error('Error in getOrderById:', error);
@@ -282,7 +339,9 @@ const formatOrderSummary = async (orderData) => {
 
 /**
  * Check if a message is order/product related (not just a question)
- * Distinguishes between "Is X available?" (info question) vs "I want to order X" (order intent)
+ * Uses the DSL parser for more accurate intent detection
+ * 
+ * @deprecated Use parseAndHandleMessage for full DSL-powered handling
  */
 const isOrderIntent = (message) => {
   const lowerMessage = message.toLowerCase();
@@ -317,16 +376,109 @@ const isOrderIntent = (message) => {
   return false;
 };
 
+/**
+ * Parse and handle a WhatsApp message using the DSL
+ * This is the main entry point for DSL-powered message handling
+ * 
+ * @param {string} message - The raw message text
+ * @param {string} userUuid - The user's UUID/email
+ * @param {string} phoneNumber - The user's phone number
+ * @returns {Promise<Object>} Result with intent, action, reply, and needsGemini flag
+ * 
+ * @example
+ * const result = await parseAndHandleMessage('ORDER: 3 x coffee', 'user@email.com', '+1234567890');
+ * if (result.needsGemini) {
+ *   // Forward to Gemini/RAG
+ * } else {
+ *   // Send result.replySuggestion to user
+ * }
+ */
+const parseAndHandleMessage = async (message, userUuid, phoneNumber) => {
+  try {
+    // Create context with this service as the orderService
+    const context = {
+      userId: userUuid,
+      phoneNumber: phoneNumber,
+      services: {
+        orderService: {
+          createOrder,
+          getOrderById,
+          updateOrderStatus,
+          getOrdersByUserUuid
+        }
+      }
+    };
+    
+    // Use DSL to parse and interpret the message
+    const result = await parseAndInterpret(message, context);
+    
+    console.log(`📝 DSL Result: ${result.intent.type} -> ${result.action} (needsGemini: ${result.needsGemini})`);
+    
+    return result;
+  } catch (error) {
+    console.error('Error in parseAndHandleMessage:', error);
+    // Return a fallback result on error
+    return {
+      intent: { type: 'unknown', raw: message, reason: 'error' },
+      action: ActionType.FALLBACK,
+      data: { error: error.message },
+      replySuggestion: null,
+      needsGemini: true,
+      success: false,
+      error: error.message
+    };
+  }
+};
+
+/**
+ * Check if a message intent requires Gemini/RAG processing
+ * 
+ * @param {string} message - The raw message text
+ * @returns {boolean} True if Gemini should handle this message
+ */
+const shouldUseGemini = (message) => {
+  try {
+    const { parseMessage, needsGemini } = require('../dsl');
+    const ast = parseMessage(message);
+    return needsGemini(ast);
+  } catch (error) {
+    console.error('Error in shouldUseGemini:', error);
+    return true; // Default to Gemini on error
+  }
+};
+
+/**
+ * Get the parsed intent type from a message
+ * 
+ * @param {string} message - The raw message text
+ * @returns {string} The intent type (order, cancel, track, help, etc.)
+ */
+const getMessageIntent = (message) => {
+  try {
+    const { parseMessage } = require('../dsl');
+    const ast = parseMessage(message);
+    return ast.type;
+  } catch (error) {
+    console.error('Error in getMessageIntent:', error);
+    return 'unknown';
+  }
+};
+
 module.exports = {
   createProduct,
   getProductsByUserUuid,
   getProductById,
   updateProduct,
   deleteProduct,
+  updateProductStock,
   createOrder,
   getOrdersByUserUuid,
   getOrderById,
   updateOrderStatus,
   formatOrderSummary,
-  isOrderIntent
+  isOrderIntent,
+  // DSL-powered functions
+  parseAndHandleMessage,
+  shouldUseGemini,
+  getMessageIntent
 };

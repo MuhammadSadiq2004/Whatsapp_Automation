@@ -6,6 +6,17 @@ const orderService = require('../services/orderService');
 const ragService = require('../services/ragService');
 const geminiService = require('../services/geminiService');
 
+// DSL imports for little language parsing
+const { 
+  parseMessage, 
+  parseWithDetails, 
+  parseAndInterpret, 
+  IntentType, 
+  ActionType,
+  needsGemini,
+  prettyPrint 
+} = require('../dsl');
+
 /**
  * Create a new chatbot
  */
@@ -147,6 +158,21 @@ const deleteChatbot = async (req, res) => {
 
 /**
  * Upload and process file for chatbot
+ * 
+ * For JSON/CSV files:
+ * - Extracts products with required fields (name, price)
+ * - Validates and saves products to database
+ * - Also generates embeddings for RAG
+ * 
+ * Required fields for product files:
+ * - name (or product_name, title): Product name
+ * - price (or unit_price, cost): Product price
+ * 
+ * Optional fields:
+ * - id (or product_id, sku): Product identifier
+ * - stock (or quantity, inventory): Stock quantity
+ * - currency: Currency code (default: PKR)
+ * - description: Product description
  */
 const uploadFile = async (req, res) => {
   try {
@@ -171,9 +197,58 @@ const uploadFile = async (req, res) => {
     const fileName = file.name;
     const fileExtension = fileName.split('.').pop().toLowerCase();
     const fileType = fileExtension;
-
-    // Process file
     const fileBuffer = file.data || file.buffer || Buffer.from(file);
+
+    // =========================================================
+    // PRODUCT EXTRACTION FOR JSON/CSV FILES
+    // =========================================================
+    let productResult = null;
+    if (fileType === 'json' || fileType === 'csv') {
+      console.log(`\n📦 Processing product file: ${fileName}`);
+      
+      productResult = await fileProcessingService.processProductFile(
+        fileBuffer,
+        fileType,
+        user_uuid
+      );
+      
+      // If product extraction failed (missing required fields), return error
+      if (!productResult.success && productResult.extractionErrors?.length > 0) {
+        // Check if it's a validation error (missing required fields)
+        const hasMissingFields = productResult.extractionErrors.some(e => 
+          e.includes('Missing REQUIRED') || e.includes('Missing required')
+        );
+        
+        if (hasMissingFields) {
+          return res.status(400).json({
+            success: false,
+            message: 'Invalid product file format - missing required fields',
+            errors: productResult.extractionErrors,
+            hint: {
+              requiredFields: [
+                'name (accepts: name, product_name, title, item_name)',
+                'price (accepts: price, unit_price, cost, amount, mrp)',
+                'stock (accepts: stock, quantity, qty, inventory, available)',
+                'currency (accepts: currency, currency_code)'
+              ],
+              optionalFields: ['id/sku', 'description', 'category'],
+              exampleJSON: {
+                products: [
+                  { name: 'Product 1', price: 100, stock: 50, currency: 'PKR' },
+                  { name: 'Product 2', price: 200, stock: 30, currency: 'PKR', description: 'Optional description' }
+                ]
+              },
+              exampleCSV: 'name,price,stock,currency,description\nProduct 1,100,50,PKR,Description here\nProduct 2,200,30,PKR,Another description'
+            }
+          });
+        }
+      }
+    }
+
+    // =========================================================
+    // RAG PROCESSING (embeddings for semantic search)
+    // =========================================================
+    // Process file for embeddings
     const { text, chunks } = await fileProcessingService.processFile(
       fileBuffer,
       fileName,
@@ -203,14 +278,38 @@ const uploadFile = async (req, res) => {
     // Update document status
     await fileProcessingService.updateDocumentStatus(document.id, 'completed');
 
-    res.status(200).json({
-      success: true,
-      message: 'File processed and embeddings generated successfully',
-      data: {
+    // Build response
+    const responseData = {
         document_id: document.id,
         chunks_count: chunks.length,
         embeddings_count: embeddings.length
+    };
+
+    // Add product info if products were extracted
+    if (productResult) {
+      responseData.products = {
+        totalItems: productResult.totalItems,
+        validItems: productResult.validItems,
+        savedCount: productResult.savedCount,
+        savedProducts: productResult.savedProducts?.map(p => ({
+          id: p.id,
+          name: p.name,
+          price: p.price,
+          action: p.action
+        }))
+      };
+      
+      if (productResult.extractionErrors?.length > 0) {
+        responseData.products.warnings = productResult.extractionErrors;
       }
+    }
+
+    res.status(200).json({
+      success: true,
+      message: productResult 
+        ? `File processed: ${productResult.savedCount} products imported, ${chunks.length} chunks embedded`
+        : 'File processed and embeddings generated successfully',
+      data: responseData
     });
   } catch (error) {
     console.error('Error uploading file:', error);
@@ -502,6 +601,17 @@ const queryChatbot = async (req, res) => {
 
 /**
  * Send message to chatbot (web chat interface)
+ * 
+ * This function implements the "DSL first, Gemini second" pattern:
+ * 1. First, try to parse the message using the DSL (little language)
+ * 2. If DSL recognizes a clear intent (order, cancel, track, help, greeting, thanks):
+ *    - Use the DSL response directly
+ * 3. If DSL returns needsGemini=true (genericQuestion or unknown):
+ *    - Forward to RAG/Gemini for intelligent response
+ * 
+ * This ensures:
+ * - Critical flows (orders, cancel, track) are deterministic and testable
+ * - Open-ended questions get smart AI-powered responses
  */
 const sendMessage = async (req, res) => {
   try {
@@ -522,39 +632,113 @@ const sendMessage = async (req, res) => {
       });
     }
 
-    // Detect intent
-    const intent = await geminiService.detectIntent(message);
+    // =====================================================
+    // STEP 1: Parse message using DSL (little language)
+    // =====================================================
+    // This uses regex tokenization + recursive-descent parser
+    // to extract structured intents from user messages
+    const dslContext = {
+      userId: user_uuid,
+      phoneNumber: user_phone,
+      services: {
+        orderService: {
+          createOrder: orderService.createOrder,
+          getOrderById: orderService.getOrderById,
+          updateOrderStatus: orderService.updateOrderStatus,
+          getOrdersByUserUuid: orderService.getOrdersByUserUuid,
+          // Product validation - check if product exists before creating order
+          getProductsByUserUuid: orderService.getProductsByUserUuid,
+          // Stock management - deduct stock when order is placed
+          updateProductStock: orderService.updateProductStock
+        }
+      }
+    };
+
+    const dslResult = await parseAndInterpret(message, dslContext);
+    
+    console.log(`📝 DSL Result for "${message}":`, {
+      intent: dslResult.intent.type,
+      action: dslResult.action,
+      needsGemini: dslResult.needsGemini
+    });
 
     let response;
-    if (intent === 'question') {
-      // Use RAG for questions
+    let intentType = dslResult.intent.type;
+
+    // =====================================================
+    // STEP 2: Route based on DSL result
+    // =====================================================
+    if (!dslResult.needsGemini) {
+      // DSL handled this intent directly (order, cancel, track, help, greeting, thanks)
+      // Use the deterministic response from the DSL
+      response = dslResult.replySuggestion;
+      
+      console.log(`✅ DSL handled intent: ${intentType} -> ${dslResult.action}`);
+    } else {
+      // DSL returned needsGemini=true (genericQuestion or unknown)
+      // Forward to RAG/Gemini for intelligent response
+      console.log(`🤖 Forwarding to Gemini: ${intentType}`);
+
+      // Get available products for context
+      let availableProducts = [];
+      try {
+        availableProducts = await orderService.getProductsByUserUuid(user_uuid) || [];
+      } catch (e) {
+        console.log('Could not fetch products for context:', e.message);
+      }
+      
+      const productContext = availableProducts.length > 0
+        ? `\n\nAVAILABLE PRODUCTS IN CATALOG:\n${availableProducts.slice(0, 10).map(p => `- ${p.name}${p.price ? ` (Rs. ${p.price})` : ''}: ${p.description || 'No description'}`).join('\n')}`
+        : '\n\nNOTE: No products have been added to the catalog yet.';
+
+      // Use RAG to retrieve relevant context from uploaded documents
       const { context, found } = await ragService.retrieveContext(message, user_uuid, 5);
 
       if (found) {
+        // RAG found relevant documents - use them to generate response
         response = await geminiService.generateResponse(message, context);
       } else {
-        response = "I don't have information about that. Please ask about our products or upload relevant knowledge base documents.";
-      }
-    } else if (intent === 'order') {
-      // Get products for ordering
-      const products = await orderService.getProductsByUserUuid(user_uuid);
-      if (products.length > 0) {
-        response = orderService.formatProductList(products);
-      } else {
-        response = "No products are currently available. Please contact support.";
-      }
-    } else {
-      // General conversation
+        // No relevant documents - use general Gemini response WITH product context
       response = await geminiService.generateResponse(
-        `You are a helpful customer service assistant. Respond to: ${message}`
+          `You are a helpful customer service assistant for a business.
+           
+           The user said: "${message}"
+           ${productContext}
+           
+           INSTRUCTIONS:
+           1. If user is asking about a product that EXISTS in the catalog above:
+              - Tell them about the product
+              - Show them how to order: "To order, say: ORDER: <quantity> x <product name>"
+              - Example: "ORDER: 2 x Paracetamol 500mg"
+           
+           2. If user is asking about a product NOT in the catalog:
+              - Politely say we don't have that specific product
+              - Suggest similar products if available
+              - Ask them to check our available products
+           
+           3. If no products exist in catalog:
+              - Tell them the catalog is being set up
+              - Ask them to check back later or contact support
+           
+           4. For general questions, be helpful and friendly.
+           
+           IMPORTANT: 
+           - Do NOT mention "WhatsApp automation system" - just act as a helpful assistant
+           - Be specific about products if they exist
+           - Keep response concise (2-3 sentences max)
+           
+           Respond naturally:`
       );
+      }
     }
 
     res.status(200).json({
       success: true,
       data: {
         message: response,
-        intent
+        intent: intentType,
+        action: dslResult.action,
+        dslHandled: !dslResult.needsGemini
       }
     });
   } catch (error) {
@@ -684,6 +868,116 @@ const forceReconnect = async (req, res) => {
   }
 };
 
+/**
+ * DSL Debug Endpoint - Parse a message and return tokens + AST
+ * 
+ * This is useful for:
+ * - Testing the DSL parser during development
+ * - Debugging why a message was parsed a certain way
+ * - Understanding the token → AST flow
+ * 
+ * @route POST /api/chatbot/dsl/parse
+ * @body { text: string } - The message to parse
+ * @returns { input, tokens, tokensFormatted, ast, interpretation }
+ */
+const parseDSL = async (req, res) => {
+  try {
+    const { text } = req.body;
+
+    if (!text) {
+      return res.status(400).json({
+        success: false,
+        message: 'Text is required'
+      });
+    }
+
+    // Get detailed parse result (tokens + AST)
+    const parseResult = parseWithDetails(text);
+    
+    // Get interpretation result (what action would be taken)
+    const interpretResult = await parseAndInterpret(text, {
+      userId: 'debug_user',
+      phoneNumber: 'debug_phone',
+      services: null // No actual services for debug
+    });
+
+    res.status(200).json({
+      success: true,
+      data: {
+        // Original input
+        input: parseResult.input,
+        
+        // Tokenization result (lexical analysis)
+        tokens: parseResult.tokens,
+        tokensFormatted: parseResult.tokensFormatted,
+        
+        // AST (syntactic analysis)
+        ast: parseResult.ast,
+        astPretty: prettyPrint(parseResult.ast),
+        
+        // Interpretation (semantic analysis)
+        interpretation: {
+          action: interpretResult.action,
+          needsGemini: interpretResult.needsGemini,
+          replySuggestion: interpretResult.replySuggestion,
+          data: interpretResult.data
+        }
+      }
+    });
+  } catch (error) {
+    console.error('Error parsing DSL:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Failed to parse message',
+      error: error.message
+    });
+  }
+};
+
+/**
+ * Batch DSL Parse - Parse multiple messages at once
+ * Useful for testing many examples quickly
+ * 
+ * @route POST /api/chatbot/dsl/parse-batch
+ * @body { texts: string[] } - Array of messages to parse
+ * @returns Array of parse results
+ */
+const parseDSLBatch = async (req, res) => {
+  try {
+    const { texts } = req.body;
+
+    if (!texts || !Array.isArray(texts)) {
+      return res.status(400).json({
+        success: false,
+        message: 'texts array is required'
+      });
+    }
+
+    const results = texts.map(text => {
+      const parseResult = parseWithDetails(text);
+      return {
+        input: text,
+        intent: parseResult.ast.type,
+        astPretty: prettyPrint(parseResult.ast),
+        needsGemini: needsGemini(parseResult.ast)
+      };
+    });
+
+    res.status(200).json({
+      success: true,
+      count: results.length,
+      data: results
+    });
+  } catch (error) {
+    console.error('Error batch parsing DSL:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Failed to batch parse messages',
+      error: error.message
+    });
+  }
+};
+
 module.exports = {
   createChatbot,
   getChatbots,
@@ -703,5 +997,8 @@ module.exports = {
   getDocuments,
   deleteAllEmbeddings,
   getConnectionStatus,
-  forceReconnect
+  forceReconnect,
+  // DSL debug endpoints
+  parseDSL,
+  parseDSLBatch
 };

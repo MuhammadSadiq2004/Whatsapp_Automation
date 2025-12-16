@@ -7,6 +7,191 @@ import axios from 'axios'
 import { ArrowLeft, Users, User, Clock, Paperclip, Send, RefreshCw } from '@/components/Icons'
 import Toast from '@/components/Toast'
 
+// =========================================================
+// MESSAGE TEMPLATES
+// Pre-built templates for common use cases
+// =========================================================
+const MESSAGE_TEMPLATES = [
+  {
+    id: 'sale',
+    name: '🏷️ Sale Announcement',
+    category: 'promotion',
+    template: `🎉 *MEGA SALE ALERT!* 🎉
+
+Get *UP TO 50% OFF* on all products!
+
+🛍️ Limited time offer
+📅 Valid till: [END_DATE]
+🏪 Visit us at: [STORE_LOCATION]
+
+Don't miss out! Shop now! 🔥
+
+Reply "INFO" for more details.`
+  },
+  {
+    id: 'birthday',
+    name: '🎂 Birthday Wishes',
+    category: 'greeting',
+    template: `🎂 *Happy Birthday!* 🎉
+
+Dear [NAME],
+
+Wishing you a fantastic birthday filled with joy, laughter, and all your favorite things!
+
+May this special day bring you happiness and wonderful memories. 🎁
+
+Best wishes,
+[YOUR_NAME]`
+  },
+  {
+    id: 'reminder',
+    name: '⏰ Appointment Reminder',
+    category: 'reminder',
+    template: `⏰ *Appointment Reminder*
+
+Hi [NAME],
+
+This is a friendly reminder about your upcoming appointment:
+
+📅 Date: [DATE]
+🕐 Time: [TIME]
+📍 Location: [LOCATION]
+
+Please reply "CONFIRM" to confirm or "RESCHEDULE" if you need to change the time.
+
+See you soon! 👋`
+  },
+  {
+    id: 'newproduct',
+    name: '🆕 New Product Launch',
+    category: 'promotion',
+    template: `🆕 *NEW ARRIVAL!* ✨
+
+Introducing: *[PRODUCT_NAME]*
+
+🌟 Features:
+• [FEATURE_1]
+• [FEATURE_2]
+• [FEATURE_3]
+
+💰 Price: Rs. [PRICE]
+🚚 Free delivery available!
+
+Order now and be the first to experience it! 🛒
+
+Reply "ORDER" to place your order.`
+  },
+  {
+    id: 'thankyou',
+    name: '🙏 Thank You',
+    category: 'greeting',
+    template: `🙏 *Thank You!*
+
+Dear [NAME],
+
+Thank you for your recent purchase! We truly appreciate your business.
+
+📦 Your order #[ORDER_ID] is being processed.
+
+If you have any questions, feel free to reach out.
+
+Have a great day! 😊
+
+Best regards,
+[YOUR_BUSINESS_NAME]`
+  },
+  {
+    id: 'event',
+    name: '📅 Event Invitation',
+    category: 'event',
+    template: `📅 *You're Invited!* 🎊
+
+Join us for: *[EVENT_NAME]*
+
+🗓️ Date: [DATE]
+⏰ Time: [TIME]
+📍 Venue: [VENUE]
+
+[EVENT_DESCRIPTION]
+
+RSVP by replying "YES" or "NO"
+
+We hope to see you there! 🎉`
+  },
+  {
+    id: 'feedback',
+    name: '⭐ Feedback Request',
+    category: 'feedback',
+    template: `⭐ *We Value Your Feedback!*
+
+Hi [NAME],
+
+We hope you enjoyed your recent experience with us!
+
+Could you take a moment to share your thoughts? Your feedback helps us improve.
+
+Rate us:
+⭐ - Poor
+⭐⭐ - Fair
+⭐⭐⭐ - Good
+⭐⭐⭐⭐ - Very Good
+⭐⭐⭐⭐⭐ - Excellent
+
+Simply reply with the number of stars (1-5).
+
+Thank you! 🙏`
+  },
+  {
+    id: 'discount',
+    name: '💸 Discount Offer',
+    category: 'promotion',
+    template: `💸 *EXCLUSIVE DISCOUNT!* 🎁
+
+Hi [NAME],
+
+As a valued customer, we're offering you an *EXCLUSIVE [X]% DISCOUNT* on your next purchase!
+
+🏷️ Use code: *[DISCOUNT_CODE]*
+📅 Valid till: [EXPIRY_DATE]
+
+Shop now and save! 🛍️
+
+Reply "SHOP" to browse our collection.`
+  },
+  {
+    id: 'holiday',
+    name: '🎄 Holiday Greetings',
+    category: 'greeting',
+    template: `🎄 *Season's Greetings!* ✨
+
+Wishing you and your loved ones a wonderful holiday season filled with joy, peace, and happiness!
+
+May the new year bring you prosperity and success. 🎉
+
+Warm wishes,
+[YOUR_NAME/BUSINESS]
+
+🌟 Happy Holidays! 🌟`
+  },
+  {
+    id: 'delivery',
+    name: '🚚 Delivery Update',
+    category: 'notification',
+    template: `🚚 *Delivery Update*
+
+Hi [NAME],
+
+Great news! Your order #[ORDER_ID] is on its way! 📦
+
+📍 Current Status: [STATUS]
+🕐 Expected Delivery: [DATE/TIME]
+
+Track your order: [TRACKING_LINK]
+
+Thank you for shopping with us! 🙏`
+  }
+];
+
 interface CapturedGroup {
   jid: string
   name: string
@@ -37,11 +222,28 @@ export default function CreateSchedulePage() {
   const [capturedGroups, setCapturedGroups] = useState<CapturedGroup[]>([])
   const [isLoading, setIsLoading] = useState(false)
   const [isUploading, setIsUploading] = useState(false)
+  const [showTemplates, setShowTemplates] = useState(false)
+  const [selectedCategory, setSelectedCategory] = useState<string>('all')
   const [toast, setToast] = useState<ToastState>({
     isVisible: false,
     message: '',
     type: 'info'
   })
+  
+  // Get unique categories from templates
+  const templateCategories = ['all', ...Array.from(new Set(MESSAGE_TEMPLATES.map(t => t.category)))]
+  
+  // Filter templates by category
+  const filteredTemplates = selectedCategory === 'all' 
+    ? MESSAGE_TEMPLATES 
+    : MESSAGE_TEMPLATES.filter(t => t.category === selectedCategory)
+  
+  // Handle template selection
+  const handleSelectTemplate = (template: typeof MESSAGE_TEMPLATES[0]) => {
+    setMessage(template.template)
+    setShowTemplates(false)
+    showToast(`Template "${template.name}" loaded! Edit placeholders in [BRACKETS].`, 'success')
+  }
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -415,17 +617,106 @@ export default function CreateSchedulePage() {
 
         {/* Message */}
         <div className="bg-gray-800 rounded-xl p-4 sm:p-6 border border-gray-700">
-          <label className="block text-sm font-medium text-gray-300 mb-3">
-            Message <span className="text-red-500">*</span>
-          </label>
+          <div className="flex items-center justify-between mb-3">
+            <label className="block text-sm font-medium text-gray-300">
+              Message <span className="text-red-500">*</span>
+            </label>
+            <button
+              type="button"
+              onClick={() => setShowTemplates(!showTemplates)}
+              className="px-3 py-1.5 bg-gradient-to-r from-purple-600 to-pink-600 text-white rounded-lg text-xs sm:text-sm font-medium hover:from-purple-700 hover:to-pink-700 transition-all flex items-center gap-1.5"
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 5a1 1 0 011-1h14a1 1 0 011 1v2a1 1 0 01-1 1H5a1 1 0 01-1-1V5zM4 13a1 1 0 011-1h6a1 1 0 011 1v6a1 1 0 01-1 1H5a1 1 0 01-1-1v-6zM16 13a1 1 0 011-1h2a1 1 0 011 1v6a1 1 0 01-1 1h-2a1 1 0 01-1-1v-6z" />
+              </svg>
+              {showTemplates ? 'Hide Templates' : 'Use Template'}
+            </button>
+          </div>
+          
+          {/* Template Picker */}
+          {showTemplates && (
+            <motion.div
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 'auto' }}
+              exit={{ opacity: 0, height: 0 }}
+              className="mb-4 p-4 bg-gray-900/50 rounded-lg border border-gray-600"
+            >
+              {/* Category Filter */}
+              <div className="flex flex-wrap gap-2 mb-4">
+                {templateCategories.map((category) => (
+                  <button
+                    key={category}
+                    type="button"
+                    onClick={() => setSelectedCategory(category)}
+                    className={`px-3 py-1 rounded-full text-xs font-medium transition-all ${
+                      selectedCategory === category
+                        ? 'bg-whatsapp-teal text-white'
+                        : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
+                    }`}
+                  >
+                    {category.charAt(0).toUpperCase() + category.slice(1)}
+                  </button>
+                ))}
+              </div>
+              
+              {/* Template Grid */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-64 overflow-y-auto">
+                {filteredTemplates.map((template) => (
+                  <button
+                    key={template.id}
+                    type="button"
+                    onClick={() => handleSelectTemplate(template)}
+                    className="text-left p-3 bg-gray-800 hover:bg-gray-700 rounded-lg border border-gray-600 hover:border-whatsapp-teal transition-all group"
+                  >
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="font-medium text-white text-sm group-hover:text-whatsapp-teal transition-colors">
+                        {template.name}
+                      </span>
+                      <span className="text-xs px-2 py-0.5 bg-gray-700 rounded text-gray-400">
+                        {template.category}
+                      </span>
+                    </div>
+                    <p className="text-xs text-gray-400 line-clamp-2">
+                      {template.template.substring(0, 80)}...
+                    </p>
+                  </button>
+                ))}
+              </div>
+              
+              <p className="text-xs text-gray-500 mt-3 text-center">
+                💡 Click a template to use it. You can edit the message after selecting.
+              </p>
+            </motion.div>
+          )}
+          
           <textarea
             value={message}
             onChange={(e) => setMessage(e.target.value)}
-            rows={4}
-            placeholder="Type your message here..."
+            rows={6}
+            placeholder="Type your message here or select a template above..."
             className="w-full px-4 py-3 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-400 focus:ring-2 focus:ring-whatsapp-teal focus:border-transparent outline-none resize-none"
           />
-          <p className="text-xs text-gray-500 mt-2">{message.length} characters</p>
+          <div className="flex justify-between items-center mt-2">
+            <p className="text-xs text-gray-500">{message.length} characters</p>
+            {message && (
+              <button
+                type="button"
+                onClick={() => setMessage('')}
+                className="text-xs text-red-400 hover:text-red-300 transition-colors"
+              >
+                Clear message
+              </button>
+            )}
+          </div>
+          
+          {/* Placeholder hint */}
+          {message.includes('[') && message.includes(']') && (
+            <div className="mt-3 p-3 bg-yellow-500/10 border border-yellow-500/30 rounded-lg">
+              <p className="text-yellow-400 text-xs">
+                📝 <strong>Tip:</strong> Replace text in [BRACKETS] with your actual information before sending.
+              </p>
+            </div>
+          )}
         </div>
 
         {/* Send Time */}

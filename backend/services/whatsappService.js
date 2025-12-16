@@ -7,6 +7,8 @@ const supabase = require('../config/supabase');
 const ragService = require('./ragService');
 const geminiService = require('./geminiService');
 const orderService = require('./orderService');
+// DSL (Little Language) imports for structured intent parsing
+const { parseAndInterpret, IntentType, ActionType, needsGemini } = require('../dsl');
 // Note: sharedState is used for noting mode to avoid circular dependency with schedulerService
 
 // Retry handler for quota errors with exponential backoff
@@ -720,7 +722,15 @@ const cleanWhatsappNumber = (rawNumber) => {
 };
 
 /**
- * Handle incoming WhatsApp message - SIMPLIFIED FLOW
+ * Handle incoming WhatsApp message - DSL-POWERED FLOW
+ * 
+ * This implements the "DSL first, Gemini second" pattern:
+ * 1. First, parse the message using the DSL (little language)
+ * 2. If DSL recognizes a clear intent (order, cancel, track, help, greeting, thanks):
+ *    - Use the DSL response directly (deterministic)
+ * 3. If DSL returns needsGemini=true (genericQuestion or unknown):
+ *    - Forward to RAG/Gemini for intelligent response
+ * 
  * Uses stored WhatsApp number from connection to lookup user by phone
  */
 const handleIncomingMessage = async (userUuid, { from, body }) => {
@@ -778,7 +788,7 @@ const handleIncomingMessage = async (userUuid, { from, body }) => {
       return; // EXIT - scheduler doesn't auto-reply
     }
 
-    // CHATBOT USER: Process with AI
+    // CHATBOT USER: Process with DSL + AI
     console.log(`🤖 CHATBOT: Processing message for ${receivingNumber} (${ownerEmail})`);
     
     const contactPhone = from.split('@')[0];
@@ -810,19 +820,119 @@ const handleIncomingMessage = async (userUuid, { from, body }) => {
     // Log the incoming message
     await logMessage(ownerEmail, conversation.id, from, body, 'incoming', null);
 
+    // =====================================================
+    // STEP 1: Parse message using DSL (little language)
+    // =====================================================
+    // This uses regex tokenization + recursive-descent parser
+    // to extract structured intents from user messages
+    const dslContext = {
+      userId: ownerEmail,
+      phoneNumber: contactPhone,
+      services: {
+        orderService: {
+          createOrder: async (userId, phone, orderData) => {
+            return await orderService.createOrder(userId, phone, orderData);
+          },
+          getOrderById: orderService.getOrderById,
+          updateOrderStatus: orderService.updateOrderStatus,
+          getOrdersByUserUuid: orderService.getOrdersByUserUuid,
+          // Product validation - check if product exists before creating order
+          getProductsByUserUuid: orderService.getProductsByUserUuid,
+          // Stock management - deduct stock when order is placed
+          updateProductStock: orderService.updateProductStock
+        }
+      }
+    };
+
+    const dslResult = await parseAndInterpret(body, dslContext);
+    
+    console.log(`📝 DSL Result for "${body.substring(0, 30)}...":`, {
+      intent: dslResult.intent.type,
+      action: dslResult.action,
+      needsGemini: dslResult.needsGemini
+    });
+
+    let responseText;
+    let intentType = dslResult.intent.type;
+
+    // =====================================================
+    // STEP 2: Route based on DSL result
+    // =====================================================
+    if (!dslResult.needsGemini) {
+      // DSL handled this intent directly (order, cancel, track, help, greeting, thanks)
+      // Use the deterministic response from the DSL
+      responseText = dslResult.replySuggestion;
+      
+      console.log(`✅ DSL handled intent: ${intentType} -> ${dslResult.action}`);
+      
+      // Log the intent type for analytics
+      await logMessage(ownerEmail, conversation.id, from, responseText, 'outgoing', intentType);
+    } else {
+      // DSL returned needsGemini=true (genericQuestion or unknown)
+      // Forward to RAG/Gemini for intelligent response
+      console.log(`🤖 Forwarding to Gemini: ${intentType}`);
+
     // Get RAG context
     const ragResult = await ragService.retrieveContext(body, ownerEmail);
     
-    // Build prompt
-    const prompt = buildOrderDetectionPrompt(body, ragResult.context);
-    
-    // Get response from Gemini
     let geminiResult;
     try {
+        // Get available products for context
+        let availableProducts = [];
+        try {
+          availableProducts = await orderService.getProductsByUserUuid(ownerEmail) || [];
+        } catch (e) {
+          console.log('Could not fetch products for context:', e.message);
+        }
+        
+        const productContext = availableProducts.length > 0
+          ? `\n\nAVAILABLE PRODUCTS IN CATALOG:\n${availableProducts.slice(0, 10).map(p => `- ${p.name}${p.price ? ` (Rs. ${p.price})` : ''}: ${p.description || 'No description'}`).join('\n')}`
+          : '\n\nNOTE: No products have been added to the catalog yet.';
+        
+        if (ragResult.found) {
+          // RAG found relevant documents - use them to generate response
+          const prompt = buildOrderDetectionPrompt(body, ragResult.context);
       geminiResult = await retryWithBackoff(
         () => geminiService.generateResponse(prompt, { maxTokens: 2048 }),
         3, 2000
       );
+        } else {
+          // No relevant documents - use general Gemini response WITH product context
+          geminiResult = await retryWithBackoff(
+            () => geminiService.generateResponse(
+              `You are a helpful customer service assistant for a business.
+               
+               The user said: "${body}"
+               ${productContext}
+               
+               INSTRUCTIONS:
+               1. If user is asking about a product that EXISTS in the catalog above:
+                  - Tell them about the product
+                  - Show them how to order: "To order, say: ORDER: <quantity> x <product name>"
+                  - Example: "ORDER: 2 x Paracetamol 500mg"
+               
+               2. If user is asking about a product NOT in the catalog:
+                  - Politely say we don't have that specific product
+                  - Suggest similar products if available
+                  - Ask them to check our available products
+               
+               3. If no products exist in catalog:
+                  - Tell them the catalog is being set up
+                  - Ask them to check back later or contact support
+               
+               4. For general questions, be helpful and friendly.
+               
+               IMPORTANT: 
+               - Do NOT mention "WhatsApp automation system" - just act as a helpful assistant
+               - Be specific about products if they exist
+               - Keep response concise (2-3 sentences max)
+               
+               Respond naturally:`,
+              { maxTokens: 1024 }
+            ),
+            3, 2000
+          );
+        }
     } catch (error) {
       if (error.isQuotaError) {
         console.warn(`❌ Gemini quota exceeded for ${ownerEmail}`);
@@ -832,21 +942,25 @@ const handleIncomingMessage = async (userUuid, { from, body }) => {
       throw error;
     }
     
-    let responseText = geminiResult.text;
+      responseText = geminiResult.text;
 
-    // Check if response is an order
+      // Check if Gemini response is an order (for backward compatibility)
     const orderData = tryParseOrderJSON(responseText);
     if (orderData) {
-      logInfo('🛒 Order detected!');
+        logInfo('🛒 Order detected from Gemini response!');
       await saveOrderFromJSON(ownerEmail, contactPhone, orderData);
       responseText = `✅ Order placed successfully!\n\n${formatOrderMessage(orderData)}`;
+        intentType = 'order';
+      }
+
+      // Log the response
+      await logMessage(ownerEmail, conversation.id, from, responseText, 'outgoing', intentType);
     }
 
     // Send response
-    await logMessage(ownerEmail, conversation.id, from, responseText, 'outgoing', 'general');
     await sendMessage(ownerEmail, contactPhone, responseText);
     
-    console.log(`✅ Response sent to ${contactPhone}`);
+    console.log(`✅ Response sent to ${contactPhone} (intent: ${intentType}, dslHandled: ${!dslResult.needsGemini})`);
     
   } catch (error) {
     logError(`❌ Error handling message:`, error);

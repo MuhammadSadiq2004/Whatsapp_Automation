@@ -8,6 +8,12 @@ interface Message {
   text: string;
   sender: 'user' | 'bot';
   timestamp: Date;
+  // DSL metadata (for bot responses)
+  dslInfo?: {
+    intent: string;
+    action?: string;
+    dslHandled?: boolean;
+  };
 }
 
 interface ChatbotInterfaceProps {
@@ -73,7 +79,13 @@ export default function ChatbotInterface({ userUuid, recipientPhone = '', onClos
           id: (Date.now() + 1).toString(),
           text: data.data.message,
           sender: 'bot',
-          timestamp: new Date()
+          timestamp: new Date(),
+          // Capture DSL metadata
+          dslInfo: {
+            intent: data.data.intent || 'unknown',
+            action: data.data.action,
+            dslHandled: data.data.dslHandled
+          }
         };
         setMessages(prev => [...prev, botMessage]);
       } else {
@@ -270,6 +282,42 @@ export default function ChatbotInterface({ userUuid, recipientPhone = '', onClos
                 }`}
               >
                 <p className="text-sm whitespace-pre-wrap">{message.text}</p>
+                
+                {/* DSL Info Badge - shows how the message was processed */}
+                {message.sender === 'bot' && message.dslInfo && (
+                  <div className="flex flex-wrap gap-1.5 mt-2 pt-2 border-t border-gray-200">
+                    {/* Intent Badge */}
+                    <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${
+                      message.dslInfo.intent === 'order' ? 'bg-blue-100 text-blue-800' :
+                      message.dslInfo.intent === 'cancel' ? 'bg-red-100 text-red-800' :
+                      message.dslInfo.intent === 'track' ? 'bg-purple-100 text-purple-800' :
+                      message.dslInfo.intent === 'help' ? 'bg-yellow-100 text-yellow-800' :
+                      message.dslInfo.intent === 'greeting' ? 'bg-green-100 text-green-800' :
+                      message.dslInfo.intent === 'thanks' ? 'bg-pink-100 text-pink-800' :
+                      message.dslInfo.intent === 'genericQuestion' ? 'bg-indigo-100 text-indigo-800' :
+                      'bg-gray-100 text-gray-800'
+                    }`}>
+                      🎯 {message.dslInfo.intent}
+                    </span>
+                    
+                    {/* Handler Badge */}
+                    <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${
+                      message.dslInfo.dslHandled 
+                        ? 'bg-emerald-100 text-emerald-800' 
+                        : 'bg-orange-100 text-orange-800'
+                    }`}>
+                      {message.dslInfo.dslHandled ? '⚡ DSL' : '🤖 AI'}
+                    </span>
+                    
+                    {/* Action Badge (if available) */}
+                    {message.dslInfo.action && (
+                      <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-gray-200 text-gray-700">
+                        📋 {message.dslInfo.action}
+                      </span>
+                    )}
+                  </div>
+                )}
+                
                 <p className="text-xs mt-1 opacity-70">
                   {message.timestamp.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                 </p>

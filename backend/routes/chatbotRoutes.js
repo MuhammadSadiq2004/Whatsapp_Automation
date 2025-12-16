@@ -30,5 +30,10 @@ router.post('/chat/:user_uuid', chatbotController.sendMessage);
 router.get('/documents/:user_uuid', chatbotController.getDocuments);
 router.delete('/embeddings/:user_uuid', chatbotController.deleteAllEmbeddings);
 
+// DSL (Little Language) debug routes
+// These are useful for testing and understanding how the DSL parser works
+router.post('/dsl/parse', chatbotController.parseDSL);
+router.post('/dsl/parse-batch', chatbotController.parseDSLBatch);
+
 module.exports = router;
 

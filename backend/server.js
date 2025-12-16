@@ -9,6 +9,7 @@ const loginRoutes = require('./routes/loginRoutes');
 const chatbotRoutes = require('./routes/chatbotRoutes');
 const whatsappWebhookRoutes = require('./routes/whatsappWebhookRoutes');
 const schedulerRoutes = require('./routes/schedulerRoutes');
+const dslRoutes = require('./routes/dslRoutes');
 const whatsappService = require('./services/whatsappService');
 const schedulerService = require('./services/schedulerService');
 
@@ -52,6 +53,7 @@ app.use('/api', loginRoutes);
 app.use('/api', chatbotRoutes);
 app.use('/api', whatsappWebhookRoutes);
 app.use('/api', schedulerRoutes);
+app.use('/api/dsl', dslRoutes);
 
 // Health check endpoint
 app.get('/health', (req, res) => {
@@ -120,6 +122,7 @@ app.listen(PORT, async () => {
   console.log(`🤖 Chatbot endpoints: http://localhost:${PORT}/api/chatbots`);
   console.log(`📱 WhatsApp webhook: http://localhost:${PORT}/api/webhook/whatsapp`);
   console.log(`📅 Scheduler endpoints: http://localhost:${PORT}/api/schedules`);
+  console.log(`🔍 DSL debug endpoints: http://localhost:${PORT}/api/dsl/info`);
 
   // Ensure uploads directory exists
   const uploadsDir = path.join(__dirname, 'uploads', 'attachments');

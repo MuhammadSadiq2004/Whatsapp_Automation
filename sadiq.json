@@ -6,7 +6,7 @@
     "price": 3.50,
     "currency": "USD",
     "description": "Paracetamol 500mg tablets for relief of mild to moderate pain and fever. Suitable for adults and children over 12.",
-    "quantity_in_stock": 150,
+    "qty": 150,
     "unit": "box",
     "pack_size": "10 tablets"
   },
@@ -17,7 +17,7 @@
     "price": 4.20,
     "currency": "USD",
     "description": "Non-steroidal anti-inflammatory drug (NSAID) for pain, inflammation, and fever. Use with food.",
-    "quantity_in_stock": 90,
+    "qty": 90,
     "unit": "box",
     "pack_size": "20 tablets"
   },
@@ -28,7 +28,7 @@
     "price": 5.75,
     "currency": "USD",
     "description": "Cough syrup for dry and productive coughs. Sugar-based formulation. Not recommended for children under 12.",
-    "quantity_in_stock": 45,
+    "qty": 45,
     "unit": "bottle",
     "pack_size": "120 ml"
   },
@@ -39,7 +39,7 @@
     "price": 6.00,
     "currency": "USD",
     "description": "Vitamin C 500mg tablets to support immune function and antioxidant protection.",
-    "quantity_in_stock": 200,
+    "qty": 200,
     "unit": "bottle",
     "pack_size": "60 tablets"
   },
@@ -50,7 +50,7 @@
     "price": 4.90,
     "currency": "USD",
     "description": "Non-drowsy antihistamine for relief of allergy symptoms such as sneezing, runny nose, and itchy eyes.",
-    "quantity_in_stock": 75,
+    "qty": 75,
     "unit": "box",
     "pack_size": "10 tablets"
   },
@@ -61,7 +61,7 @@
     "price": 2.80,
     "currency": "USD",
     "description": "Topical antiseptic solution for minor cuts, scrapes, and insect bites. For external use only.",
-    "quantity_in_stock": 60,
+    "qty": 60,
     "unit": "bottle",
     "pack_size": "100 ml"
   },
@@ -72,7 +72,7 @@
     "price": 1.50,
     "currency": "USD",
     "description": "Oral rehydration sachets used to prevent or treat dehydration due to diarrhea.",
-    "quantity_in_stock": 120,
+    "qty": 120,
     "unit": "sachet",
     "pack_size": "Single-use sachet"
   },
@@ -83,7 +83,7 @@
     "price": 2.20,
     "currency": "USD",
     "description": "Alcohol-based hand sanitizer gel for quick hand disinfection without water.",
-    "quantity_in_stock": 180,
+    "qty": 180,
     "unit": "bottle",
     "pack_size": "50 ml"
   }

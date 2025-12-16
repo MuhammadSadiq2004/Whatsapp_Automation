@@ -69,47 +69,87 @@ const generateEmbeddings = async (chunks) => {
 
 /**
  * Save embeddings to database
+ * If same content already exists for the user, REPLACE it instead of creating duplicate
  */
 const saveEmbeddings = async (userUuid, documentId, chunks, embeddings, metadata = {}) => {
   try {
-    // Insert embeddings one by one to handle vector type properly
     const savedEmbeddings = [];
+    let replacedCount = 0;
+    let newCount = 0;
     
     for (let index = 0; index < chunks.length; index++) {
       const chunk = chunks[index];
       const embedding = embeddings[index];
       
-      // Use RPC call or direct insert with vector format
       // Supabase expects vector as array string format: '[1,2,3]'
       const embeddingString = `[${embedding.join(',')}]`;
       
-      const { data, error } = await supabase
+      // =========================================================
+      // CHECK IF SAME CONTENT ALREADY EXISTS FOR THIS USER
+      // =========================================================
+      const { data: existing, error: searchError } = await supabase
         .from('embeddings')
-        .insert([
-          {
-            user_uuid: userUuid,
+        .select('id, content')
+        .eq('user_uuid', userUuid)
+        .eq('content', chunk)
+        .single();
+      
+      if (existing && !searchError) {
+        // REPLACE existing embedding
+        console.log(`🔄 Replacing existing embedding: "${chunk.substring(0, 50)}..."`);
+        
+        const { data, error } = await supabase
+          .from('embeddings')
+          .update({
             document_id: documentId,
-            content: chunk,
             chunk_index: index,
             embedding: embeddingString,
-            metadata: metadata[index] || {}
-          }
-        ])
-        .select()
-        .single();
+            metadata: metadata[index] || {},
+            updated_at: new Date().toISOString()
+          })
+          .eq('id', existing.id)
+          .select()
+          .single();
 
-      if (error) {
-        console.error(`Error saving embedding ${index}:`, error);
-        // Continue with other embeddings even if one fails
-        continue;
-      }
+        if (error) {
+          console.error(`Error updating embedding ${index}:`, error);
+          continue;
+        }
 
-      if (data) {
-        savedEmbeddings.push(data);
+        if (data) {
+          savedEmbeddings.push({ ...data, action: 'replaced' });
+          replacedCount++;
+        }
+      } else {
+        // INSERT new embedding
+        const { data, error } = await supabase
+          .from('embeddings')
+          .insert([
+            {
+              user_uuid: userUuid,
+              document_id: documentId,
+              content: chunk,
+              chunk_index: index,
+              embedding: embeddingString,
+              metadata: metadata[index] || {}
+            }
+          ])
+          .select()
+          .single();
+
+        if (error) {
+          console.error(`Error saving embedding ${index}:`, error);
+          continue;
+        }
+
+        if (data) {
+          savedEmbeddings.push({ ...data, action: 'created' });
+          newCount++;
+        }
       }
     }
 
-    console.log(`Saved ${savedEmbeddings.length} out of ${chunks.length} embeddings`);
+    console.log(`📊 Embeddings saved: ${newCount} new, ${replacedCount} replaced (total: ${savedEmbeddings.length})`);
     return savedEmbeddings;
   } catch (error) {
     console.error('Error in saveEmbeddings:', error);
