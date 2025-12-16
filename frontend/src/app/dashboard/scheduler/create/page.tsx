@@ -6,6 +6,10 @@ import { motion } from 'framer-motion'
 import axios from 'axios'
 import { ArrowLeft, Users, User, Clock, Paperclip, Send, RefreshCw } from '@/components/Icons'
 import Toast from '@/components/Toast'
+// Q4, Q18, Q19: Import validation functions
+import { validateScheduleData } from '@/lib/scheduleValidation'
+import { SCHEDULE_LIMITS } from '@/lib/scheduleLimits'
+import { isValidWhatsappNumber, formatWhatsappNumber } from '@/lib/whatsappValidation'
 
 // =========================================================
 // MESSAGE TEMPLATES
@@ -335,6 +339,13 @@ export default function CreateSchedulePage() {
       showToast('Please enter a phone number', 'error')
       return
     }
+    
+    // Q19: Validate phone number before converting
+    if (!isValidWhatsappNumber(phoneNumber.trim())) {
+      showToast('Invalid phone number format. Please enter a valid WhatsApp number (10-15 digits)', 'error')
+      return
+    }
+    
     try {
       const response = await axios.post('http://localhost:3001/api/scheduler/phone-to-jid', { 
         phoneNumber: phoneNumber.trim() 
@@ -380,26 +391,26 @@ export default function CreateSchedulePage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
 
-    if (!message.trim()) {
-      showToast('Please enter a message', 'error')
+    // Q4: Use centralized validation with preconditions
+    const validation = validateScheduleData({
+      message: message,
+      sendToJid: selectedJid,
+      sendTime: sendTime ? new Date(sendTime) : undefined
+    })
+
+    if (!validation.isValid) {
+      // Show first validation error
+      showToast(validation.errors[0], 'error')
       return
     }
 
-    if (!selectedJid) {
-      showToast('Please select a recipient', 'error')
-      return
-    }
-
-    if (!sendTime) {
-      showToast('Please select a send time', 'error')
+    // Q18: Check message length against centralized limit
+    if (message.length > SCHEDULE_LIMITS.MAX_MESSAGE_LENGTH) {
+      showToast(`Message exceeds maximum length of ${SCHEDULE_LIMITS.MAX_MESSAGE_LENGTH} characters`, 'error')
       return
     }
 
     const scheduledTime = new Date(sendTime)
-    if (scheduledTime <= new Date()) {
-      showToast('Send time must be in the future', 'error')
-      return
-    }
 
     setIsLoading(true)
 
@@ -624,7 +635,7 @@ export default function CreateSchedulePage() {
             <button
               type="button"
               onClick={() => setShowTemplates(!showTemplates)}
-              className="px-3 py-1.5 bg-gradient-to-r from-purple-600 to-pink-600 text-white rounded-lg text-xs sm:text-sm font-medium hover:from-purple-700 hover:to-pink-700 transition-all flex items-center gap-1.5"
+              className="px-3 py-1.5 bg-gradient-to-r from-whatsapp-teal to-whatsapp-light-green text-white rounded-lg text-xs sm:text-sm font-medium hover:from-teal-600 hover:to-emerald-500 transition-all flex items-center gap-1.5"
             >
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 5a1 1 0 011-1h14a1 1 0 011 1v2a1 1 0 01-1 1H5a1 1 0 01-1-1V5zM4 13a1 1 0 011-1h6a1 1 0 011 1v6a1 1 0 01-1 1H5a1 1 0 01-1-1v-6zM16 13a1 1 0 011-1h2a1 1 0 011 1v6a1 1 0 01-1 1h-2a1 1 0 01-1-1v-6z" />

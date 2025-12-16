@@ -6,6 +6,7 @@ const registerService = require('../services/registerService');
 const registerUser = async (req, res) => {
   try {
     const { name, email, password, confirmPassword, phone, company, userType, accountType, description, agreeToTerms, moduleType } = req.body;
+    const trimmedPhone = phone && typeof phone === 'string' ? phone.trim() : '';
 
     // Debug: Log received data
     console.log('Received registration data:', {
@@ -16,7 +17,7 @@ const registerUser = async (req, res) => {
       moduleType: moduleType,
       userTypeType: typeof userType,
       accountTypeType: typeof accountType,
-      hasPhone: !!phone,
+      hasPhone: !!trimmedPhone,
       hasCompany: !!company,
       agreeToTerms,
       fullBody: JSON.stringify(req.body, null, 2)
@@ -65,6 +66,22 @@ const registerUser = async (req, res) => {
       });
     }
 
+    // Validate phone (defensive even after middleware)
+    if (!trimmedPhone) {
+      return res.status(400).json({
+        success: false,
+        message: 'Phone number is required'
+      });
+    }
+
+    const phoneRegex = /^[\+]?[(]?[0-9]{1,4}[)]?[-\s\.]?[(]?[0-9]{1,4}[)]?[-\s\.]?[0-9]{1,9}$/;
+    if (!phoneRegex.test(trimmedPhone)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Phone number format is invalid'
+      });
+    }
+
     // Validate moduleType (must be 'chatbot' or 'scheduler')
     const moduleTypeValue = moduleType && ['chatbot', 'scheduler'].includes(moduleType) ? moduleType : 'chatbot';
 
@@ -73,7 +90,7 @@ const registerUser = async (req, res) => {
       email: email.trim(),
       passwordHash,
       name: name.trim(),
-      phone: phone ? phone.trim() : null,
+      phone: trimmedPhone,
       company: company ? company.trim() : null,
       userType: userTypeValue,
       accountType: accountTypeValue,

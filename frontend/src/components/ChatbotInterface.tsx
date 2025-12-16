@@ -2,6 +2,7 @@
 
 import { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import Toast from './Toast';
 
 interface Message {
   id: string;
@@ -22,6 +23,12 @@ interface ChatbotInterfaceProps {
   onClose?: () => void;
 }
 
+interface ToastState {
+  isVisible: boolean;
+  message: string;
+  type: 'success' | 'error' | 'info';
+}
+
 export default function ChatbotInterface({ userUuid, recipientPhone = '', onClose }: ChatbotInterfaceProps) {
   const [messages, setMessages] = useState<Message[]>([
     {
@@ -36,9 +43,19 @@ export default function ChatbotInterface({ userUuid, recipientPhone = '', onClos
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [isUploading, setIsUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
+  const [toast, setToast] = useState<ToastState>({
+    isVisible: false,
+    message: '',
+    type: 'info'
+  });
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const showToast = (message: string, type: 'success' | 'error' | 'info') => {
+    setToast({ isVisible: true, message, type });
+    setTimeout(() => setToast(prev => ({ ...prev, isVisible: false })), 5000);
+  };
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -118,7 +135,7 @@ export default function ChatbotInterface({ userUuid, recipientPhone = '', onClos
       if (validTypes.includes(file.type) || validExtensions.includes(fileExtension)) {
         setSelectedFile(file);
       } else {
-        alert('Please select a valid file (CSV, JSON, PDF, TXT, or DOCX)');
+        showToast('Please select a valid file (CSV, JSON, PDF, TXT, or DOCX)', 'error');
       }
     }
   };
@@ -189,7 +206,14 @@ export default function ChatbotInterface({ userUuid, recipientPhone = '', onClos
   };
 
   return (
-    <div className="flex flex-col h-[600px] bg-white rounded-lg shadow-xl border border-gray-200">
+    <div className="flex flex-col h-[600px] bg-white rounded-lg shadow-xl border border-gray-200 relative">
+      <Toast
+        message={toast.message}
+        type={toast.type}
+        isVisible={toast.isVisible}
+        onClose={() => setToast(prev => ({ ...prev, isVisible: false }))}
+      />
+
       {/* Header */}
       <div className="bg-gradient-to-r from-green-500 to-green-600 text-white p-4 rounded-t-lg flex justify-between items-center">
         <div className="flex items-center gap-3">

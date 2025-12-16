@@ -2,7 +2,14 @@
 
 import { useState, useEffect } from 'react'
 import { motion } from 'framer-motion'
+import Toast from '@/components/Toast'
 import { Package, Check, Clock } from '@/components/Icons'
+
+interface ToastState {
+  isVisible: boolean
+  message: string
+  type: 'success' | 'error' | 'info'
+}
 
 interface Order {
   id: string
@@ -21,6 +28,16 @@ export default function OrdersPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [updatingOrderId, setUpdatingOrderId] = useState<string | null>(null)
+  const [toast, setToast] = useState<ToastState>({
+    isVisible: false,
+    message: '',
+    type: 'info'
+  })
+
+  const showToast = (message: string, type: 'success' | 'error' | 'info') => {
+    setToast({ isVisible: true, message, type })
+    setTimeout(() => setToast(prev => ({ ...prev, isVisible: false })), 5000)
+  }
 
   // Get user email from localStorage or sessionStorage (used as user identifier)
   const getUserEmail = () => {
@@ -121,12 +138,13 @@ export default function OrdersPage() {
         setOrders(orders.map(order => 
           order.id === orderId ? { ...order, status: newStatus } : order
         ))
+        showToast('Order status updated successfully!', 'success')
       } else {
-        alert('Failed to update order status: ' + data.message)
+        showToast('Failed to update order status: ' + data.message, 'error')
       }
     } catch (err) {
       console.error('Error updating order:', err)
-      alert('Failed to update order status')
+      showToast('Failed to update order status', 'error')
     } finally {
       setUpdatingOrderId(null)
     }
@@ -191,6 +209,13 @@ export default function OrdersPage() {
 
   return (
     <div className="space-y-6">
+      <Toast
+        message={toast.message}
+        type={toast.type}
+        isVisible={toast.isVisible}
+        onClose={() => setToast(prev => ({ ...prev, isVisible: false }))}
+      />
+
       <div>
         <h1 className="text-3xl font-bold text-white mb-2">Orders Dashboard</h1>
         <p className="text-gray-400">Manage customer orders placed through chatbot</p>

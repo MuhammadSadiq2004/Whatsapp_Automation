@@ -29,10 +29,10 @@ const CTABand = () => {
               whileTap={{ scale: 0.95 }}
             >
               <Link
-                href="/signup"
+                href="/login"
                 className="group px-10 py-5 bg-whatsapp-light-green hover:bg-green-500 text-whatsapp-deep-teal rounded-xl font-bold text-lg transition-all duration-200 shadow-2xl hover:shadow-3xl focus-ring flex items-center justify-center gap-2"
               >
-                Start Now
+                Log In
                 <ArrowRight className="w-6 h-6 group-hover:translate-x-1 transition-transform duration-200" />
               </Link>
             </motion.div>

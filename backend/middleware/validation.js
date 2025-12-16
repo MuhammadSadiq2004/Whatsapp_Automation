@@ -37,12 +37,13 @@ const validateRegister = (req, res, next) => {
     errors.push('Passwords do not match');
   }
 
-  // Phone validation (optional but if provided, must be valid)
-  if (phone && phone.trim().length > 0) {
-    const phoneRegex = /^[\+]?[(]?[0-9]{1,4}[)]?[-\s\.]?[(]?[0-9]{1,4}[)]?[-\s\.]?[0-9]{1,9}$/;
-    if (!phoneRegex.test(phone.trim())) {
-      errors.push('Phone number format is invalid');
-    }
+  // Phone validation (required)
+  const trimmedPhone = phone ? phone.trim() : '';
+  const phoneRegex = /^[\+]?[(]?[0-9]{1,4}[)]?[-\s\.]?[(]?[0-9]{1,4}[)]?[-\s\.]?[0-9]{1,9}$/;
+  if (!trimmedPhone) {
+    errors.push('Phone number is required');
+  } else if (!phoneRegex.test(trimmedPhone)) {
+    errors.push('Phone number format is invalid');
   }
 
   // User type validation - must be a non-empty string

@@ -32,7 +32,7 @@ const Hero = () => {
       </div>
 
       {/* Main Content */}
-      <div className="relative z-10 container mx-auto px-4 py-20">
+      <div className="relative z-10 container mx-auto px-3 xs:px-4 sm:px-6 py-12 sm:py-16 md:py-20">
         <motion.div
           className="max-w-5xl mx-auto text-center"
           initial={{ opacity: 0, y: 30 }}
@@ -41,20 +41,20 @@ const Hero = () => {
         >
           {/* Trust Badge */}
           <motion.div
-            className="inline-flex items-center gap-2 bg-whatsapp-light-green/20 backdrop-blur-sm px-5 py-2.5 rounded-full mb-8"
+            className="inline-flex items-center gap-1.5 xs:gap-2 bg-whatsapp-light-green/20 backdrop-blur-sm px-3 xs:px-4 sm:px-5 py-2 sm:py-2.5 rounded-full mb-4 sm:mb-6 md:mb-8"
             initial={{ opacity: 0, scale: 0.8 }}
             animate={{ opacity: 1, scale: 1 }}
             transition={{ duration: 0.4, delay: 0.2 }}
           >
-            <Lock className="w-4 h-4 text-whatsapp-light-green" />
-            <span className="text-sm font-medium text-white">
+            <Lock className="w-3 h-3 xs:w-3.5 xs:h-3.5 sm:w-4 sm:h-4 text-whatsapp-light-green" />
+            <span className="text-xs xs:text-sm font-medium text-white">
               Privacy-first automation
             </span>
           </motion.div>
 
           {/* Headline */}
           <motion.h1
-            className="text-5xl md:text-7xl lg:text-8xl font-bold mb-6 text-balance leading-tight"
+            className="text-3xl xs:text-4xl sm:text-5xl md:text-6xl lg:text-7xl xl:text-8xl font-bold mb-4 sm:mb-5 md:mb-6 text-balance leading-tight"
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6, delay: 0.3 }}
@@ -67,7 +67,7 @@ const Hero = () => {
 
           {/* Subheadline */}
           <motion.p
-            className="text-lg md:text-xl text-gray-200 mb-10 max-w-3xl mx-auto leading-relaxed"
+            className="text-sm xs:text-base sm:text-lg md:text-xl text-gray-200 mb-6 sm:mb-8 md:mb-10 max-w-3xl mx-auto leading-relaxed px-2"
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6, delay: 0.4 }}
@@ -77,21 +77,21 @@ const Hero = () => {
 
           {/* CTAs */}
           <motion.div
-            className="flex flex-col sm:flex-row gap-4 justify-center mb-10"
+            className="flex flex-col xs:flex-row gap-3 sm:gap-4 justify-center mb-6 sm:mb-8 md:mb-10 px-4 xs:px-0"
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6, delay: 0.5 }}
           >
             <Link
-              href="/signup"
-              className="group px-10 py-4 bg-whatsapp-teal hover:bg-[#0d6d62] text-white rounded-xl font-semibold text-lg transition-all duration-200 shadow-lg hover:shadow-xl focus-ring flex items-center justify-center gap-2"
+              href="/login"
+              className="group px-6 xs:px-8 sm:px-10 py-3 sm:py-4 bg-whatsapp-teal hover:bg-[#0d6d62] text-white rounded-lg sm:rounded-xl font-semibold text-sm sm:text-base md:text-lg transition-all duration-200 shadow-lg hover:shadow-xl focus-ring flex items-center justify-center gap-2 touch-target"
             >
-              Start Now
-              <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform duration-200" />
+              Log In
+              <ArrowRight className="w-4 h-4 sm:w-5 sm:h-5 group-hover:translate-x-1 transition-transform duration-200" />
             </Link>
             <Link
               href="/signup"
-              className="px-10 py-4 bg-transparent border-2 border-white/30 text-white hover:bg-white/10 hover:border-white/50 rounded-xl font-semibold text-lg transition-all duration-200 focus-ring backdrop-blur-sm"
+              className="px-6 xs:px-8 sm:px-10 py-3 sm:py-4 bg-transparent border-2 border-white/30 text-white hover:bg-white/10 hover:border-white/50 rounded-lg sm:rounded-xl font-semibold text-sm sm:text-base md:text-lg transition-all duration-200 focus-ring backdrop-blur-sm touch-target"
             >
               Sign Up
             </Link>
@@ -99,7 +99,7 @@ const Hero = () => {
 
           {/* Floating Chips */}
           <motion.div
-            className="flex flex-wrap gap-3 justify-center"
+            className="flex flex-wrap gap-2 sm:gap-3 justify-center px-2"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             transition={{ duration: 0.6, delay: 0.6 }}
@@ -107,7 +107,7 @@ const Hero = () => {
             {chips.map((chip, index) => (
               <motion.div
                 key={chip}
-                className={`px-5 py-2.5 rounded-full text-sm font-medium transition-all duration-300 ${
+                className={`px-3 xs:px-4 sm:px-5 py-1.5 xs:py-2 sm:py-2.5 rounded-full text-xs xs:text-sm font-medium transition-all duration-300 ${
                   index === currentChipIndex
                     ? 'bg-whatsapp-light-green text-white shadow-lg scale-105'
                     : 'bg-white/10 backdrop-blur-sm text-gray-300 border border-white/20'

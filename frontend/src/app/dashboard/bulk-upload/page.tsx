@@ -3,8 +3,15 @@
 import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import FileUploader from '@/components/FileUploader';
+import Toast from '@/components/Toast';
 import { getDocuments, deleteAllEmbeddings, type Document } from '@/lib/whatsappApi';
 import { Trash2 } from '@/components/Icons';
+
+interface ToastState {
+  isVisible: boolean;
+  message: string;
+  type: 'success' | 'error' | 'info';
+}
 
 export default function UploadPage() {
   const [userUuid, setUserUuid] = useState<string>('');
@@ -13,6 +20,16 @@ export default function UploadPage() {
   const [uploadedFiles, setUploadedFiles] = useState(0);
   const [deleting, setDeleting] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [toast, setToast] = useState<ToastState>({
+    isVisible: false,
+    message: '',
+    type: 'info'
+  });
+
+  const showToast = (message: string, type: 'success' | 'error' | 'info') => {
+    setToast({ isVisible: true, message, type });
+    setTimeout(() => setToast(prev => ({ ...prev, isVisible: false })), 5000);
+  };
 
   useEffect(() => {
     // Get user email from localStorage or sessionStorage (used as user identifier)
@@ -71,11 +88,11 @@ export default function UploadPage() {
       if (response.success) {
         setDocuments([]);
         setShowDeleteConfirm(false);
-        alert('All embeddings and documents deleted successfully!');
+        showToast('All embeddings and documents deleted successfully!', 'success');
       }
     } catch (error: any) {
       console.error('Error deleting embeddings:', error);
-      alert('Failed to delete embeddings: ' + error.message);
+      showToast('Failed to delete embeddings: ' + error.message, 'error');
     } finally {
       setDeleting(false);
     }
@@ -104,6 +121,13 @@ export default function UploadPage() {
 
   return (
     <div className="space-y-6">
+      <Toast
+        message={toast.message}
+        type={toast.type}
+        isVisible={toast.isVisible}
+        onClose={() => setToast(prev => ({ ...prev, isVisible: false }))}
+      />
+
       {/* Header with Delete Button */}
       <div className="flex items-start justify-between">
         <div>

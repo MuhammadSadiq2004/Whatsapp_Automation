@@ -2,6 +2,7 @@
 
 import { useState, useRef } from 'react';
 import { uploadFile } from '@/lib/whatsappApi';
+import Toast from './Toast';
 
 interface FileUploaderProps {
   userUuid: string;
@@ -9,12 +10,28 @@ interface FileUploaderProps {
   onUploadError?: (error: string) => void;
 }
 
+interface ToastState {
+  isVisible: boolean;
+  message: string;
+  type: 'success' | 'error' | 'info';
+}
+
 export default function FileUploader({ userUuid, onUploadSuccess, onUploadError }: FileUploaderProps) {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState(0);
   const [dragActive, setDragActive] = useState(false);
+  const [toast, setToast] = useState<ToastState>({
+    isVisible: false,
+    message: '',
+    type: 'info'
+  });
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const showToast = (message: string, type: 'success' | 'error' | 'info') => {
+    setToast({ isVisible: true, message, type });
+    setTimeout(() => setToast(prev => ({ ...prev, isVisible: false })), 5000);
+  };
 
   const acceptedTypes = ['.csv', '.json', '.pdf', '.txt', '.docx'];
   const acceptedMimeTypes = [
@@ -32,7 +49,7 @@ export default function FileUploader({ userUuid, onUploadSuccess, onUploadError 
     if (!isValidType) {
       const error = `Invalid file type. Accepted: ${acceptedTypes.join(', ')}`;
       onUploadError?.(error);
-      alert(error);
+      showToast(error, 'error');
       return false;
     }
 
@@ -40,7 +57,7 @@ export default function FileUploader({ userUuid, onUploadSuccess, onUploadError 
     if (file.size > maxSize) {
       const error = 'File size must be less than 50MB';
       onUploadError?.(error);
-      alert(error);
+      showToast(error, 'error');
       return false;
     }
 
@@ -88,7 +105,7 @@ export default function FileUploader({ userUuid, onUploadSuccess, onUploadError 
 
       if (result.success) {
         onUploadSuccess?.(result.data);
-        alert(`✅ Upload successful!\n\nFile: ${selectedFile.name}\nChunks: ${result.data.chunks_count}\nEmbeddings: ${result.data.embeddings_count}`);
+        showToast(`Upload successful! File: ${selectedFile.name}, Chunks: ${result.data.chunks_count}`, 'success');
 
         // Reset
         setSelectedFile(null);
@@ -101,7 +118,7 @@ export default function FileUploader({ userUuid, onUploadSuccess, onUploadError 
     } catch (error) {
       const errorMsg = error instanceof Error ? error.message : 'Failed to upload file';
       onUploadError?.(errorMsg);
-      alert(`❌ Upload failed: ${errorMsg}`);
+      showToast(`Upload failed: ${errorMsg}`, 'error');
     } finally {
       setUploading(false);
       setProgress(0);
@@ -115,7 +132,14 @@ export default function FileUploader({ userUuid, onUploadSuccess, onUploadError 
   };
 
   return (
-    <div className="w-full p-6 bg-gray-800 rounded-xl shadow-lg border border-gray-700">
+    <div className="w-full p-6 bg-gray-800 rounded-xl shadow-lg border border-gray-700 relative">
+      <Toast
+        message={toast.message}
+        type={toast.type}
+        isVisible={toast.isVisible}
+        onClose={() => setToast(prev => ({ ...prev, isVisible: false }))}
+      />
+
       <h3 className="text-xl font-semibold mb-4 text-white">
         📤 Upload Knowledge Base
       </h3>

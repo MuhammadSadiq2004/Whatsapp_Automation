@@ -90,9 +90,13 @@ export default function SignUpPage() {
     }
 
     // Real-time validation for phone
-    if (name === 'phone' && value.trim().length > 0) {
+    if (name === 'phone') {
+      const trimmedPhone = value.trim();
       const phoneRegex = /^[\+]?[(]?[0-9]{1,4}[)]?[-\s\.]?[(]?[0-9]{1,4}[)]?[-\s\.]?[0-9]{1,9}$/;
-      if (!phoneRegex.test(value.trim())) {
+
+      if (!trimmedPhone) {
+        setErrors((prev) => ({ ...prev, phone: 'Phone number is required' }));
+      } else if (!phoneRegex.test(trimmedPhone)) {
         setErrors((prev) => ({ ...prev, phone: 'Invalid phone number format' }));
       } else {
         setErrors((prev) => ({ ...prev, phone: '' }));
@@ -131,10 +135,13 @@ export default function SignUpPage() {
       newErrors.confirmPassword = 'Passwords do not match';
     }
 
-    // Phone validation (optional but if provided, must be valid)
-    if (formData.phone && formData.phone.trim().length > 0) {
+    // Phone validation (required)
+    const trimmedPhone = formData.phone.trim();
+    if (!trimmedPhone) {
+      newErrors.phone = 'Phone number is required';
+    } else {
       const phoneRegex = /^[\+]?[(]?[0-9]{1,4}[)]?[-\s\.]?[(]?[0-9]{1,4}[)]?[-\s\.]?[0-9]{1,9}$/;
-      if (!phoneRegex.test(formData.phone.trim())) {
+      if (!phoneRegex.test(trimmedPhone)) {
         newErrors.phone = 'Invalid phone number format';
       }
     }
@@ -185,7 +192,7 @@ export default function SignUpPage() {
         email: formData.email,
         password: formData.password,
         confirmPassword: formData.confirmPassword,
-        phone: formData.phone || null,
+        phone: formData.phone.trim(),
         company: formData.company || null,
         userType: formData.userType || '',
         accountType: formData.accountType || '',
@@ -397,7 +404,7 @@ export default function SignUpPage() {
                   {/* Phone */}
                   <div>
                     <label htmlFor="phone" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                      Phone Number (Optional)
+                      Phone Number <span className="text-red-500">*</span>
                       <span className="ml-2 group relative">
                         <Info className="inline w-4 h-4 text-gray-400 cursor-help" />
                         <span className="absolute left-0 bottom-full mb-2 hidden group-hover:block w-48 p-2 bg-gray-800 text-white text-xs rounded shadow-lg z-10">

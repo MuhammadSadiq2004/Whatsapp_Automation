@@ -51,6 +51,16 @@ const saveUser = async (userData) => {
       throw new Error('Display name is required');
     }
 
+    // Phone required
+    const phoneValue = userData.phone && typeof userData.phone === 'string' ? userData.phone.trim() : '';
+    const phoneRegex = /^[\+]?[(]?[0-9]{1,4}[)]?[-\s\.]?[(]?[0-9]{1,4}[)]?[-\s\.]?[0-9]{1,9}$/;
+    if (!phoneValue) {
+      throw new Error('Phone number is required');
+    }
+    if (!phoneRegex.test(phoneValue)) {
+      throw new Error('Phone number format is invalid');
+    }
+
     // Ensure userType and accountType are strings
     const userTypeValue = typeof userData.userType === 'string' ? userData.userType.trim() : String(userData.userType || '');
     const accountTypeValue = typeof userData.accountType === 'string' ? userData.accountType.trim() : String(userData.accountType || '');
@@ -74,7 +84,7 @@ const saveUser = async (userData) => {
           email: userData.email.toLowerCase().trim(),
           password_hash: userData.passwordHash,
           display_name: userData.name.trim(),
-          phone: userData.phone && userData.phone.trim() ? userData.phone.trim() : null,
+          phone: phoneValue,
           company: userData.company && userData.company.trim() ? userData.company.trim() : null,
           user_type: userTypeValue,
           account_type: accountTypeValue,

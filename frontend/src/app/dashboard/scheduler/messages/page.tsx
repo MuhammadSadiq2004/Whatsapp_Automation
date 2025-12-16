@@ -1,10 +1,10 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import { motion, AnimatePresence } from 'framer-motion'
 import axios from 'axios'
-import { ArrowLeft, CalendarClock, Users, User, Clock, Paperclip, Edit, Trash2, RefreshCw } from '@/components/Icons'
+import { ArrowLeft, CalendarClock, Users, User, Clock, Paperclip, Edit, Trash2, RefreshCw, MessageCircle, CheckCircle, XCircle } from '@/components/Icons'
 import Toast from '@/components/Toast'
 
 interface Schedule {
@@ -27,6 +27,8 @@ interface ToastState {
   type: 'success' | 'error' | 'info'
 }
 
+type FilterStatus = 'all' | 'pending' | 'sent' | 'failed'
+
 export default function MessagesPage() {
   const router = useRouter()
   const [userEmail, setUserEmail] = useState<string>('')
@@ -38,6 +40,7 @@ export default function MessagesPage() {
   const [editMessage, setEditMessage] = useState('')
   const [editSendTime, setEditSendTime] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [activeFilter, setActiveFilter] = useState<FilterStatus>('all')
   const [toast, setToast] = useState<ToastState>({
     isVisible: false,
     message: '',
@@ -76,6 +79,20 @@ export default function MessagesPage() {
       setIsLoading(false)
     }
   }
+
+  // Calculate stats
+  const stats = useMemo(() => {
+    const pending = schedules.filter(s => s.status === 'pending').length
+    const sent = schedules.filter(s => s.status === 'sent').length
+    const failed = schedules.filter(s => s.status === 'failed').length
+    return { total: schedules.length, pending, sent, failed }
+  }, [schedules])
+
+  // Filter schedules
+  const filteredSchedules = useMemo(() => {
+    if (activeFilter === 'all') return schedules
+    return schedules.filter(s => s.status === activeFilter)
+  }, [schedules, activeFilter])
 
   const handleRefresh = () => {
     if (userEmail) {
@@ -166,11 +183,11 @@ export default function MessagesPage() {
   const getStatusBadge = (status: string) => {
     switch (status) {
       case 'pending':
-        return <span className="px-2 py-1 text-xs font-medium rounded-full bg-yellow-500/20 text-yellow-400">Pending</span>
+        return <span className="px-2.5 py-1 text-xs font-medium rounded-full bg-yellow-500/20 text-yellow-400 border border-yellow-500/30">Pending</span>
       case 'sent':
-        return <span className="px-2 py-1 text-xs font-medium rounded-full bg-green-500/20 text-green-400">Sent</span>
+        return <span className="px-2.5 py-1 text-xs font-medium rounded-full bg-whatsapp-light-green/20 text-whatsapp-light-green border border-whatsapp-light-green/30">Sent</span>
       case 'failed':
-        return <span className="px-2 py-1 text-xs font-medium rounded-full bg-red-500/20 text-red-400">Failed</span>
+        return <span className="px-2.5 py-1 text-xs font-medium rounded-full bg-red-500/20 text-red-400 border border-red-500/30">Failed</span>
       default:
         return null
     }
@@ -182,8 +199,26 @@ export default function MessagesPage() {
     return now.toISOString().slice(0, 16)
   }
 
+  const getTimeRemaining = (sendTime: string) => {
+    const now = new Date()
+    const scheduled = new Date(sendTime)
+    const diff = scheduled.getTime() - now.getTime()
+    
+    if (diff <= 0) return null
+    
+    const hours = Math.floor(diff / (1000 * 60 * 60))
+    const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60))
+    
+    if (hours > 24) {
+      const days = Math.floor(hours / 24)
+      return `${days}d ${hours % 24}h`
+    }
+    if (hours > 0) return `${hours}h ${minutes}m`
+    return `${minutes}m`
+  }
+
   return (
-    <div className="space-y-4 sm:space-y-6">
+    <div className="space-y-6">
       <Toast
         message={toast.message}
         type={toast.type}
@@ -196,21 +231,22 @@ export default function MessagesPage() {
         <div className="flex items-center gap-3 sm:gap-4">
           <button
             onClick={() => router.back()}
-            className="p-2 rounded-lg bg-gray-800 hover:bg-gray-700 transition-colors"
+            className="p-2 rounded-lg bg-gray-800 hover:bg-gray-700 transition-colors border border-gray-700"
           >
             <ArrowLeft className="w-5 h-5 text-white" />
           </button>
           <div>
             <h1 className="text-xl sm:text-2xl font-bold text-white">Scheduled Messages</h1>
-            <p className="text-gray-400 text-sm">Manage your scheduled messages</p>
+            <p className="text-gray-400 text-sm">Manage and track your scheduled messages</p>
           </div>
         </div>
         <div className="flex gap-3">
           <button
             onClick={handleRefresh}
-            className="px-3 py-2 sm:px-4 sm:py-2 bg-gray-700 text-white rounded-lg text-sm font-medium hover:bg-gray-600 transition-colors flex items-center gap-2"
+            disabled={isLoading}
+            className="px-3 py-2 sm:px-4 sm:py-2 bg-gray-700 text-white rounded-lg text-sm font-medium hover:bg-gray-600 transition-colors flex items-center gap-2 border border-gray-600"
           >
-            <RefreshCw className="w-4 h-4" />
+            <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
             <span className="hidden sm:inline">Refresh</span>
           </button>
           <button
@@ -224,76 +260,225 @@ export default function MessagesPage() {
         </div>
       </div>
 
+      {/* Stats Cards */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="bg-gray-800 rounded-xl p-4 border border-gray-700"
+        >
+          <div className="flex items-center gap-3">
+            <div className="p-2.5 bg-gradient-to-br from-whatsapp-teal to-whatsapp-light-green rounded-lg">
+              <MessageCircle className="w-5 h-5 text-white" />
+            </div>
+            <div>
+              <p className="text-2xl font-bold text-white">{stats.total}</p>
+              <p className="text-xs text-gray-400">Total Messages</p>
+            </div>
+          </div>
+        </motion.div>
+
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.1 }}
+          className="bg-gray-800 rounded-xl p-4 border border-gray-700"
+        >
+          <div className="flex items-center gap-3">
+            <div className="p-2.5 bg-gradient-to-br from-yellow-500 to-yellow-600 rounded-lg">
+              <Clock className="w-5 h-5 text-white" />
+            </div>
+            <div>
+              <p className="text-2xl font-bold text-white">{stats.pending}</p>
+              <p className="text-xs text-gray-400">Pending</p>
+            </div>
+          </div>
+        </motion.div>
+
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.2 }}
+          className="bg-gray-800 rounded-xl p-4 border border-gray-700"
+        >
+          <div className="flex items-center gap-3">
+            <div className="p-2.5 bg-gradient-to-br from-whatsapp-light-green to-emerald-500 rounded-lg">
+              <CheckCircle className="w-5 h-5 text-white" />
+            </div>
+            <div>
+              <p className="text-2xl font-bold text-white">{stats.sent}</p>
+              <p className="text-xs text-gray-400">Sent</p>
+            </div>
+          </div>
+        </motion.div>
+
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.3 }}
+          className="bg-gray-800 rounded-xl p-4 border border-gray-700"
+        >
+          <div className="flex items-center gap-3">
+            <div className="p-2.5 bg-gradient-to-br from-red-500 to-red-600 rounded-lg">
+              <XCircle className="w-5 h-5 text-white" />
+            </div>
+            <div>
+              <p className="text-2xl font-bold text-white">{stats.failed}</p>
+              <p className="text-xs text-gray-400">Failed</p>
+            </div>
+          </div>
+        </motion.div>
+      </div>
+
+      {/* Filter Tabs */}
+      <div className="flex gap-2 overflow-x-auto pb-2">
+        {[
+          { key: 'all', label: 'All', count: stats.total },
+          { key: 'pending', label: 'Pending', count: stats.pending },
+          { key: 'sent', label: 'Sent', count: stats.sent },
+          { key: 'failed', label: 'Failed', count: stats.failed },
+        ].map((filter) => (
+          <button
+            key={filter.key}
+            onClick={() => setActiveFilter(filter.key as FilterStatus)}
+            className={`px-4 py-2 rounded-lg text-sm font-medium transition-all flex items-center gap-2 whitespace-nowrap ${
+              activeFilter === filter.key
+                ? 'bg-whatsapp-teal text-white'
+                : 'bg-gray-800 text-gray-400 hover:bg-gray-700 hover:text-white border border-gray-700'
+            }`}
+          >
+            {filter.label}
+            <span className={`px-1.5 py-0.5 rounded text-xs ${
+              activeFilter === filter.key
+                ? 'bg-white/20'
+                : 'bg-gray-700'
+            }`}>
+              {filter.count}
+            </span>
+          </button>
+        ))}
+      </div>
+
       {/* Messages List */}
       <div className="bg-gray-800 rounded-xl border border-gray-700 overflow-hidden">
         {isLoading ? (
-          <div className="flex items-center justify-center py-12">
-            <RefreshCw className="w-8 h-8 text-whatsapp-teal animate-spin" />
+          <div className="flex flex-col items-center justify-center py-16">
+            <RefreshCw className="w-10 h-10 text-whatsapp-teal animate-spin mb-4" />
+            <p className="text-gray-400">Loading your messages...</p>
           </div>
-        ) : schedules.length === 0 ? (
-          <div className="text-center py-12">
-            <CalendarClock className="w-12 h-12 mx-auto mb-4 text-gray-500 opacity-50" />
-            <p className="text-gray-400 mb-2">No scheduled messages yet</p>
-            <button
-              onClick={() => router.push('/dashboard/scheduler/create')}
-              className="text-whatsapp-teal hover:underline text-sm"
-            >
-              Create your first schedule
-            </button>
+        ) : filteredSchedules.length === 0 ? (
+          <div className="text-center py-16 px-4">
+            <div className="inline-flex p-4 rounded-full bg-gray-700/50 mb-4">
+              <CalendarClock className="w-10 h-10 text-gray-500" />
+            </div>
+            <h3 className="text-lg font-semibold text-white mb-2">
+              {activeFilter === 'all' ? 'No scheduled messages yet' : `No ${activeFilter} messages`}
+            </h3>
+            <p className="text-gray-400 mb-6 max-w-md mx-auto">
+              {activeFilter === 'all' 
+                ? 'Start by creating a new schedule to send messages automatically at your preferred time.'
+                : `You don't have any ${activeFilter} messages at the moment.`
+              }
+            </p>
+            {activeFilter === 'all' && (
+              <button
+                onClick={() => router.push('/dashboard/scheduler/create')}
+                className="px-6 py-3 bg-gradient-to-r from-whatsapp-teal to-whatsapp-light-green text-white rounded-lg font-medium hover:shadow-lg transition-all inline-flex items-center gap-2"
+              >
+                <CalendarClock className="w-5 h-5" />
+                Create Your First Schedule
+              </button>
+            )}
           </div>
         ) : (
           <div className="divide-y divide-gray-700">
-            {schedules.map((schedule) => (
+            {filteredSchedules.map((schedule, index) => (
               <motion.div
                 key={schedule.id}
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                className="p-4 sm:p-6 hover:bg-gray-700/30 transition-colors"
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: index * 0.05 }}
+                className="p-4 sm:p-5 hover:bg-gray-700/30 transition-colors"
               >
-                <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
+                <div className="flex flex-col sm:flex-row sm:items-start gap-4">
+                  {/* Icon */}
+                  <div className={`hidden sm:flex p-3 rounded-xl ${
+                    schedule.send_to_type === 'group' 
+                      ? 'bg-teal-500/10 text-teal-400' 
+                      : 'bg-whatsapp-light-green/10 text-whatsapp-light-green'
+                  }`}>
+                    {schedule.send_to_type === 'group' ? (
+                      <Users className="w-6 h-6" />
+                    ) : (
+                      <User className="w-6 h-6" />
+                    )}
+                  </div>
+
+                  {/* Content */}
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 mb-2 flex-wrap">
-                      {schedule.send_to_type === 'group' ? (
-                        <Users className="w-4 h-4 text-blue-400 flex-shrink-0" />
-                      ) : (
-                        <User className="w-4 h-4 text-green-400 flex-shrink-0" />
-                      )}
-                      <span className="text-white font-medium truncate">
+                      <div className="sm:hidden">
+                        {schedule.send_to_type === 'group' ? (
+                          <Users className="w-4 h-4 text-teal-400" />
+                        ) : (
+                          <User className="w-4 h-4 text-whatsapp-light-green" />
+                        )}
+                      </div>
+                      <span className="text-white font-semibold truncate">
                         {schedule.send_to_name || schedule.send_to_jid}
                       </span>
                       {getStatusBadge(schedule.status)}
+                      {schedule.status === 'pending' && getTimeRemaining(schedule.send_time) && (
+                        <span className="px-2 py-0.5 text-xs font-medium rounded bg-whatsapp-teal/20 text-whatsapp-teal">
+                          in {getTimeRemaining(schedule.send_time)}
+                        </span>
+                      )}
                     </div>
-                    <p className="text-gray-300 text-sm mb-3 line-clamp-2 break-words">
-                      {schedule.message}
-                    </p>
+                    
+                    <div className="bg-gray-900/50 rounded-lg p-3 mb-3">
+                      <p className="text-gray-300 text-sm line-clamp-3 break-words whitespace-pre-wrap">
+                        {schedule.message}
+                      </p>
+                    </div>
+
                     <div className="flex items-center gap-4 text-xs text-gray-500 flex-wrap">
-                      <span className="flex items-center gap-1">
-                        <Clock className="w-3 h-3" />
+                      <span className="flex items-center gap-1.5">
+                        <Clock className="w-3.5 h-3.5" />
                         {formatDate(schedule.send_time)}
                       </span>
+                      <span className="flex items-center gap-1.5">
+                        <span className={`w-2 h-2 rounded-full ${
+                          schedule.send_to_type === 'group' ? 'bg-teal-400' : 'bg-whatsapp-light-green'
+                        }`} />
+                        {schedule.send_to_type === 'group' ? 'Group' : 'Individual'}
+                      </span>
                       {schedule.attachment_url && (
-                        <span className="flex items-center gap-1">
-                          <Paperclip className="w-3 h-3" />
+                        <span className="flex items-center gap-1.5 text-whatsapp-teal">
+                          <Paperclip className="w-3.5 h-3.5" />
                           Attachment
                         </span>
                       )}
                     </div>
                   </div>
+
+                  {/* Actions */}
                   {schedule.status === 'pending' && (
-                    <div className="flex gap-2 flex-shrink-0">
+                    <div className="flex gap-2 flex-shrink-0 sm:flex-col">
                       <button
                         onClick={() => handleEdit(schedule)}
-                        className="p-2 bg-gray-700 text-white rounded-lg hover:bg-gray-600 transition-colors"
+                        className="flex-1 sm:flex-none p-2.5 bg-gray-700 text-white rounded-lg hover:bg-gray-600 transition-colors flex items-center justify-center gap-2"
                         title="Edit"
                       >
                         <Edit className="w-4 h-4" />
+                        <span className="sm:hidden text-sm">Edit</span>
                       </button>
                       <button
                         onClick={() => handleDelete(schedule)}
-                        className="p-2 bg-red-500/20 text-red-400 rounded-lg hover:bg-red-500/30 transition-colors"
+                        className="flex-1 sm:flex-none p-2.5 bg-red-500/10 text-red-400 rounded-lg hover:bg-red-500/20 transition-colors flex items-center justify-center gap-2 border border-red-500/20"
                         title="Delete"
                       >
                         <Trash2 className="w-4 h-4" />
+                        <span className="sm:hidden text-sm">Delete</span>
                       </button>
                     </div>
                   )}
@@ -303,6 +488,23 @@ export default function MessagesPage() {
           </div>
         )}
       </div>
+
+      {/* Quick Tips */}
+      {!isLoading && schedules.length > 0 && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ delay: 0.5 }}
+          className="bg-gradient-to-r from-whatsapp-teal/10 to-whatsapp-light-green/10 rounded-xl p-4 border border-whatsapp-teal/20"
+        >
+          <h3 className="text-sm font-semibold text-white mb-2">💡 Quick Tips</h3>
+          <ul className="text-xs text-gray-400 space-y-1">
+            <li>• You can edit or delete pending messages before they are sent</li>
+            <li>• Messages are sent automatically at the scheduled time</li>
+            <li>• Make sure WhatsApp is connected for successful delivery</li>
+          </ul>
+        </motion.div>
+      )}
 
       {/* Edit Modal */}
       <AnimatePresence>
@@ -352,7 +554,7 @@ export default function MessagesPage() {
                   <button
                     onClick={handleSaveEdit}
                     disabled={isSubmitting}
-                    className="flex-1 px-4 py-3 bg-whatsapp-teal text-white rounded-lg font-medium hover:bg-whatsapp-teal/80 transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
+                    className="flex-1 px-4 py-3 bg-gradient-to-r from-whatsapp-teal to-whatsapp-light-green text-white rounded-lg font-medium hover:shadow-lg transition-all disabled:opacity-50 flex items-center justify-center gap-2"
                   >
                     {isSubmitting ? (
                       <>
@@ -387,7 +589,12 @@ export default function MessagesPage() {
               className="bg-gray-800 rounded-xl p-4 sm:p-6 w-full max-w-md border border-gray-700"
               onClick={(e) => e.stopPropagation()}
             >
-              <h3 className="text-lg sm:text-xl font-bold text-white mb-2">Delete Schedule</h3>
+              <div className="flex items-center gap-3 mb-4">
+                <div className="p-3 rounded-full bg-red-500/10">
+                  <Trash2 className="w-6 h-6 text-red-400" />
+                </div>
+                <h3 className="text-lg sm:text-xl font-bold text-white">Delete Schedule</h3>
+              </div>
               <p className="text-gray-400 mb-6 text-sm">
                 Are you sure you want to delete this scheduled message? This action cannot be undone.
               </p>

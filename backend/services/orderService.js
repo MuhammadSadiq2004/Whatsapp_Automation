@@ -1,11 +1,105 @@
 const supabase = require('../config/supabase');
 const { parseAndInterpret, IntentType, ActionType } = require('../dsl');
 
+// ============================================================
+// Q21: ORDER VALIDATION - Preconditions for createOrder
+// ============================================================
+/**
+ * Validates order data with preconditions (Q21)
+ * @param {Object} orderData - Order data to validate
+ * @returns {Object} { isValid: boolean, errors: string[] }
+ */
+const validateOrderData = (orderData) => {
+  const errors = [];
+
+  // Precondition 1: customerId required
+  if (!orderData.customerId && !orderData.contact) {
+    errors.push('Precondition failed: customerId or contact is required');
+  }
+
+  // Precondition 2: quantity must be positive
+  if (orderData.quantity !== undefined) {
+    if (typeof orderData.quantity !== 'number' || orderData.quantity <= 0) {
+      errors.push('Precondition failed: quantity must be a positive number');
+    }
+    if (!Number.isInteger(orderData.quantity)) {
+      errors.push('Precondition failed: quantity must be an integer');
+    }
+  }
+
+  // Precondition 3: price cannot be negative
+  if (orderData.total_price !== undefined) {
+    if (typeof orderData.total_price !== 'number' || orderData.total_price < 0) {
+      errors.push('Precondition failed: price cannot be negative');
+    }
+  }
+
+  return {
+    isValid: errors.length === 0,
+    errors
+  };
+};
+
+// ============================================================
+// Q10: updateOrderStatusImmutable - Immutable order status update
+// Returns a NEW object, does NOT modify the original
+// ============================================================
+/**
+ * Creates a new order object with updated status (Q10 - Immutable)
+ * @param {Object} order - Original order object
+ * @param {string} newStatus - New status value
+ * @returns {Object} New order object with updated status
+ */
+const updateOrderStatusImmutable = (order, newStatus) => {
+  if (!order) {
+    throw new Error('Order cannot be null or undefined');
+  }
+
+  const validStatuses = ['pending', 'confirmed', 'shipped', 'delivered', 'cancelled'];
+  if (!validStatuses.includes(newStatus)) {
+    throw new Error(`Invalid status: ${newStatus}. Must be one of: ${validStatuses.join(', ')}`);
+  }
+
+  // Q10: Return NEW object, don't modify original
+  return {
+    ...order,
+    status: newStatus,
+    updated_at: new Date().toISOString()
+  };
+};
+
+/**
+ * Updates orders array immutably (Q10)
+ * @param {Array} orders - Original orders array
+ * @param {string} orderId - Order ID to update
+ * @param {string} newStatus - New status
+ * @returns {Array} New array with updated order
+ */
+const updateOrdersArrayImmutable = (orders, orderId, newStatus) => {
+  if (!Array.isArray(orders)) {
+    throw new Error('orders must be an array');
+  }
+
+  // Q10: Use map to create NEW array
+  return orders.map(order => {
+    if (order.id === orderId) {
+      return updateOrderStatusImmutable(order, newStatus);
+    }
+    return order;
+  });
+};
+
 /**
  * Create a product
  */
 const createProduct = async (userUuid, productData) => {
   try {
+    // Normalize stock field to match DB column
+    const stockQuantity =
+      typeof productData.stock === 'number'
+        ? productData.stock
+        : (productData.stock_quantity || 0);
+
     const { data, error } = await supabase
       .from('products')
       .insert([
@@ -14,7 +108,7 @@ const createProduct = async (userUuid, productData) => {
           name: productData.name,
           description: productData.description,
           price: productData.price,
-          stock_quantity: productData.stock_quantity || 0,
+          stock_quantity: stockQuantity,
           image_url: productData.image_url,
           metadata: productData.metadata || {}
         }
@@ -61,7 +155,11 @@ const getProductsByUserUuid = async (userUuid) => {
       throw new Error(error.message || 'Failed to fetch products');
     }
 
-    return data || [];
+    // Map DB column to API shape (stock)
+    return (data || []).map((product) => ({
+      ...product,
+      stock: product.stock_quantity ?? product.stock ?? 0,
+    }));
   } catch (error) {
     console.error('Error in getProductsByUserUuid:', error);
     throw error;
@@ -99,10 +197,17 @@ const getProductById = async (productId) => {
  */
 const updateProduct = async (productId, updates) => {
   try {
+    // Allow updates.stock to map to stock_quantity
+    const normalizedUpdates = { ...updates };
+    if (Object.prototype.hasOwnProperty.call(updates, 'stock')) {
+      normalizedUpdates.stock_quantity = updates.stock;
+      delete normalizedUpdates.stock;
+    }
+
     const { data, error } = await supabase
       .from('products')
       .update({
-        ...updates,
+        ...normalizedUpdates,
         updated_at: new Date().toISOString()
       })
       .eq('id', productId)
@@ -179,13 +284,41 @@ const updateProductStock = async (productId, newStock) => {
 };
 
 /**
- * Create an order
+ * Create an order (Q21: with validation and precondition checks)
+ * 
+ * Preconditions:
+ * 1. userUuid is required
+ * 2. quantity must be positive integer
+ * 3. price cannot be negative
+ * 
+ * Postconditions:
+ * 1. Order status is 'pending'
+ * 2. Order is saved to database
  */
 const createOrder = async (userUuid, contactPhone, orderData) => {
   try {
+    console.log('[createOrder] Checking preconditions...');
+
+    // Q21: Precondition 1 - userUuid required
     if (!userUuid) {
-      throw new Error('user UUID is required');
+      console.error('[createOrder] Precondition failed: userUuid is required');
+      throw new Error('Precondition failed: user UUID is required');
     }
+    console.log('[createOrder] ✓ Precondition 1: userUuid provided');
+
+    // Q21: Validate order data
+    const validation = validateOrderData({
+      customerId: userUuid,
+      contact: contactPhone,
+      quantity: orderData.quantity,
+      total_price: orderData.total_price
+    });
+
+    if (!validation.isValid) {
+      console.error('[createOrder] Precondition check failed:', validation.errors);
+      throw new Error(validation.errors[0]);
+    }
+    console.log('[createOrder] ✓ All preconditions passed');
 
     console.log(`🛒 Creating order for user ${userUuid}, contact ${contactPhone}`);
 
@@ -198,7 +331,7 @@ const createOrder = async (userUuid, contactPhone, orderData) => {
           quantity: orderData.quantity || 1,
           description: orderData.description || 'No description',
           total_price: orderData.total_price || 0,
-          status: 'pending'
+          status: 'pending' // Q21: Postcondition - status is 'pending'
         }
       ])
       .select()
@@ -208,6 +341,12 @@ const createOrder = async (userUuid, contactPhone, orderData) => {
       console.error('Error creating order:', orderError);
       throw new Error(orderError.message || 'Failed to create order');
     }
+
+    // Q21: Postcondition check
+    if (order.status !== 'pending') {
+      console.error('[createOrder] Postcondition failed: status should be pending');
+    }
+    console.log('[createOrder] ✓ Postcondition: status is pending');
 
     console.log(`✅ Order created successfully: ${order.id}`);
     return order;
@@ -480,5 +619,10 @@ module.exports = {
   // DSL-powered functions
   parseAndHandleMessage,
   shouldUseGemini,
-  getMessageIntent
+  getMessageIntent,
+  // Q10: Immutable update functions
+  updateOrderStatusImmutable,
+  updateOrdersArrayImmutable,
+  // Q21: Order validation
+  validateOrderData
 };

@@ -24,6 +24,375 @@ const {
 } = require('./ast');
 
 /**
+ * Generate a simple DOT graph for the token stream
+ * Each token becomes a node, with linear edges between them.
+ * 
+ * @param {Token[]} tokens
+ * @returns {string} DOT graph
+ */
+const generateParserGraph = (tokens) => {
+  const lines = [];
+  lines.push('digraph ParserTokens {');
+  lines.push('  rankdir=LR;');
+  lines.push('  node [shape=box, fontsize=10];');
+
+  tokens.forEach((t, i) => {
+    const rawValue = String(t.value);
+    // Show value in single quotes to avoid conflicting with DOT's double quotes
+    const valuePart = rawValue ? ` = '${rawValue.replace(/'/g, "\\'")}'` : '';
+    const rawLabel = `${i}: ${t.type}${valuePart}`;
+    const dotLabel = rawLabel.replace(/"/g, '\\"');
+    lines.push(`  t${i} [label="${dotLabel}"];`);
+    if (i > 0) {
+      lines.push(`  t${i - 1} -> t${i};`);
+    }
+  });
+
+  lines.push('}');
+  return lines.join('\n');
+};
+
+/**
+ * Generate a high-level constituency-style parse tree.
+ * This is derived from the final AST and shows
+ * non-terminals vs terminals explicitly.
+ *
+ * Non-terminals are marked as [N], terminals as [T].
+ *
+ * @param {Object} ast
+ * @param {Token[]} tokens
+ * @returns {string} multi-line string tree
+ */
+const generateParseTree = (ast, tokens = []) => {
+  const N = (label, children = []) => ({ kind: 'N', label, children });
+  const T = (label, value) => ({ kind: 'T', label, value, children: [] });
+
+  const buildRoot = () => {
+    if (!ast || typeof ast !== 'object') {
+      return N('S', [T('UNKNOWN', String(ast))]);
+    }
+
+    switch (ast.type) {
+      case 'order':
+        return N('S', [
+          N('OrderMessage', [
+            N('Quantity', [
+              N('INT', [
+                T('token', ast.quantity != null ? String(ast.quantity) : '?')
+              ])
+            ]),
+            N('ItemWords', [
+              N('WORDS', [
+                T('token', ast.item || '?')
+              ])
+            ])
+          ])
+        ]);
+
+      case 'incompleteOrder':
+        return N('S', [
+          N('IncompleteOrderMessage', [
+            N('KnownQuantity', [
+              N('INT', [
+                T('token', ast.quantity != null ? String(ast.quantity) : 'missing')
+              ])
+            ]),
+            N('KnownItem', [
+              N('WORDS', [
+                T('token', ast.item || 'missing')
+              ])
+            ]),
+            N('MissingFields', [
+              N('LIST', [
+                T('token', Array.isArray(ast.missing) ? ast.missing.join(', ') : 'unknown')
+              ])
+            ])
+          ])
+        ]);
+
+      case 'cancel':
+        return N('S', [
+          N('CancelMessage', [
+            N('OrderId', [
+              N('ID', [
+                T('token', ast.orderId != null ? String(ast.orderId) : '?')
+              ])
+            ])
+          ])
+        ]);
+
+      case 'track':
+        return N('S', [
+          N('TrackMessage', [
+            N('OrderId', [
+              N('ID', [
+                T('token', ast.orderId != null ? String(ast.orderId) : '?')
+              ])
+            ])
+          ])
+        ]);
+
+      case 'help':
+        return N('S', [
+          N('HelpMessage', [
+            N('RAW', [
+              T('token', (tokens[0] && tokens[0].value) ? 'help-like' : '')
+            ])
+          ])
+        ]);
+
+      case 'greeting':
+        return N('S', [
+          N('GreetingMessage', [
+            N('GREETING', [
+              T('token', ast.greeting || '?')
+            ])
+          ])
+        ]);
+
+      case 'thanks':
+        return N('S', [
+          N('ThanksMessage', [
+            N('RAW', [
+              T('token', 'thanks')
+            ])
+          ])
+        ]);
+
+      case 'genericQuestion':
+        return N('S', [
+          N('QuestionMessage', [
+            N('QUESTION', [
+              T('token', ast.question || '?')
+            ])
+          ])
+        ]);
+
+      case 'unknown':
+      default:
+        return N('S', [
+          N('UnknownMessage', [
+            N('RAW', [
+              T('token', ast.raw || '?')
+            ]),
+            N('REASON', [
+              T('token', ast.reason || 'no_match')
+            ])
+          ])
+        ]);
+    }
+  };
+
+  const root = buildRoot();
+  const lines = [];
+
+  const render = (node, prefix, isLast) => {
+    const connector = prefix ? (isLast ? '└── ' : '├── ') : '';
+    const nextPrefix = prefix + (isLast ? '    ' : '│   ');
+
+    if (node.kind === 'T') {
+      const valueStr = node.value !== undefined ? `: ${node.value}` : '';
+      lines.push(`${prefix}${connector}[T] ${node.label}${valueStr}`);
+      return;
+    }
+
+    // non-terminal
+    lines.push(`${prefix}${connector}[N] ${node.label}`);
+    const { children } = node;
+    children.forEach((child, idx) => {
+      render(child, nextPrefix, idx === children.length - 1);
+    });
+  };
+
+  render(root, '', true);
+  return lines.join('\n');
+};
+
+/**
+ * Generate a single DOT graph that shows the full pipeline:
+ * Input text → tokens → intent + key fields.
+ *
+ * @param {string} text
+ * @param {Token[]} tokens
+ * @param {Object} ast
+ * @returns {string} DOT graph
+ */
+const generatePipelineGraph = (text, tokens = [], ast = {}) => {
+  const lines = [];
+  lines.push('digraph DSLPipeline {');
+  lines.push('  rankdir=LR;');
+  lines.push('  node [fontsize=10];');
+
+  // Input node
+  const safeText = String(text).replace(/"/g, '\\"');
+  lines.push(`  input [shape=note, label="Input: \\"${safeText}\\""];`);
+
+  // Token nodes
+  tokens.forEach((t, i) => {
+    const rawValue = String(t.value);
+    const valuePart = rawValue ? ` = '${rawValue.replace(/'/g, "\\'")}'` : '';
+    const rawLabel = `${i}: ${t.type}${valuePart}`;
+    const dotLabel = rawLabel.replace(/"/g, '\\"');
+    lines.push(`  tok${i} [shape=box, label="${dotLabel}"];`);
+  });
+
+  // Intent node
+  const intentType = ast && ast.type ? ast.type : 'unknown';
+  const intentLabelParts = [`Intent: ${intentType}`];
+  if (ast.quantity !== undefined) intentLabelParts.push(`qty=${ast.quantity}`);
+  if (ast.item !== undefined) intentLabelParts.push(`item=${String(ast.item).replace(/"/g, '\\"')}`);
+  if (ast.orderId !== undefined) intentLabelParts.push(`orderId=${ast.orderId}`);
+  if (ast.reason !== undefined) intentLabelParts.push(`reason=${String(ast.reason).replace(/"/g, '\\"')}`);
+  const intentLabel = intentLabelParts.join('\\n');
+  lines.push(`  intent [shape=ellipse, label="${intentLabel}"];`);
+
+  // Edges: input → first token (if any)
+  if (tokens.length > 0) {
+    lines.push('  input -> tok0;');
+    for (let i = 1; i < tokens.length; i++) {
+      lines.push(`  tok${i - 1} -> tok${i};`);
+    }
+    lines.push(`  tok${tokens.length - 1} -> intent;`);
+  } else {
+    lines.push('  input -> intent;');
+  }
+
+  lines.push('}');
+  return lines.join('\n');
+};
+
+/**
+ * Generate a console-friendly tree view of the token stream.
+ *
+ * @param {Token[]} tokens
+ * @returns {string} multi-line string tree
+ */
+const generateParserTree = (tokens) => {
+  if (!tokens || tokens.length === 0) return '(no tokens)';
+  const lines = ['Tokens'];
+  tokens.forEach((t, i) => {
+    const isLast = i === tokens.length - 1;
+    const branch = isLast ? '└──' : '├──';
+    const safeValue = String(t.value).replace(/\s/g, ' ').trim();
+    const valuePart = safeValue ? ` = "${safeValue}"` : '';
+    lines.push(`${branch} [${i}] ${t.type}${valuePart}`);
+  });
+  return lines.join('\n');
+};
+
+/**
+ * Generate a simple DOT graph for the AST object
+ * Root node is the intent type; all fields become children.
+ *
+ * @param {Object} ast
+ * @returns {string} DOT graph
+ */
+const generateAstGraph = (ast) => {
+  const lines = [];
+  lines.push('digraph AST {');
+  lines.push('  node [shape=ellipse, fontsize=10];');
+
+  let nodeId = 0;
+  const nextId = () => `n${nodeId++}`;
+
+  const visited = new Set();
+
+  const build = (value, label) => {
+    const id = nextId();
+    const safeLabel = String(label).replace(/"/g, '\\"');
+
+    if (value === null || value === undefined) {
+      lines.push(`  ${id} [label="${safeLabel}: null"];`);
+      return id;
+    }
+
+    if (typeof value !== 'object') {
+      const valStr = String(value).replace(/"/g, '\\"');
+      lines.push(`  ${id} [label="${safeLabel}: ${valStr}"];`);
+      return id;
+    }
+
+    if (visited.has(value)) {
+      lines.push(`  ${id} [label="${safeLabel}: [circular]"];`);
+      return id;
+    }
+    visited.add(value);
+
+    const typeLabel = value.type ? `${safeLabel}: ${value.type}` : safeLabel;
+    lines.push(`  ${id} [label="${typeLabel}"];`);
+
+    Object.entries(value).forEach(([k, v]) => {
+      if (k === 'type') return;
+      const childId = build(v, k);
+      lines.push(`  ${id} -> ${childId};`);
+    });
+
+    return id;
+  };
+
+  build(ast, 'Intent');
+  lines.push('}');
+  return lines.join('\n');
+};
+
+/**
+ * Generate a console-friendly tree view of the AST object.
+ *
+ * Example:
+ * Intent (order)
+ * ├── quantity: 3
+ * └── item: coffee
+ *
+ * @param {Object} ast
+ * @returns {string} multi-line string tree
+ */
+const generateAstTree = (ast) => {
+  const lines = [];
+
+  const formatValue = (v) => {
+    if (v === null) return 'null';
+    if (v === undefined) return 'undefined';
+    if (typeof v === 'string') return `"${v}"`;
+    if (typeof v === 'number' || typeof v === 'boolean') return String(v);
+    if (Array.isArray(v)) return `[${v.length} items]`;
+    if (typeof v === 'object') return '{...}';
+    return String(v);
+  };
+
+  const build = (value, label, prefix, isLast) => {
+    const connector = prefix ? (isLast ? '└── ' : '├── ') : '';
+    const nextPrefix = prefix + (isLast ? '    ' : '│   ');
+
+    if (typeof value !== 'object' || value === null) {
+      lines.push(`${prefix}${connector}[T] ${label}: ${formatValue(value)}`);
+      return;
+    }
+
+    if (Array.isArray(value)) {
+      lines.push(`${prefix}${connector}[N] ${label}: [${value.length}]`);
+      value.forEach((item, idx) => {
+        const lastItem = idx === value.length - 1;
+        build(item, `[${idx}]`, nextPrefix, lastItem);
+      });
+      return;
+    }
+
+    // object / AST node
+    const typeLabel = value.type ? `${label} (${value.type})` : label;
+    lines.push(`${prefix}${connector}[N] ${typeLabel}`);
+
+    const entries = Object.entries(value).filter(([k]) => k !== 'type');
+    entries.forEach(([k, v], idx) => {
+      const lastField = idx === entries.length - 1;
+      build(v, k, nextPrefix, lastField);
+    });
+  };
+
+  build(ast, 'Intent', '', true);
+  return lines.join('\n');
+};
+
+/**
  * Parser error class with position information
  * Provides detailed error messages for syntax errors
  */
@@ -931,13 +1300,19 @@ const parseMessage = (input, options = {}) => {
       console.log('🌳 PARSER (Syntactic Analysis)');
       console.log('='.repeat(60));
       console.log(`📥 Parsing ${tokens.length} tokens...`);
+
+      console.log('\n📦 Token tree:');
+      console.log(generateParserTree(tokens));
+
+      console.log('\n📈 Parser token graph (DOT format):');
+      console.log(generateParserGraph(tokens));
     }
     
     const parser = new Parser(tokens, text);
     const ast = parser.parse();
     
     if (debug) {
-      console.log(`📤 AST Result:`);
+      console.log(`\n📤 AST Result:`);
       console.log(`   Type: ${ast.type}`);
       if (ast.quantity !== undefined) console.log(`   Quantity: ${ast.quantity}`);
       if (ast.item !== undefined) console.log(`   Item: "${ast.item}"`);
@@ -946,6 +1321,18 @@ const parseMessage = (input, options = {}) => {
       if (ast.greeting !== undefined) console.log(`   Greeting: "${ast.greeting}"`);
       if (ast.raw !== undefined) console.log(`   Raw: "${ast.raw}"`);
       if (ast.reason !== undefined) console.log(`   Reason: ${ast.reason}`);
+
+      console.log('\n🌳 Constituency-style parse tree (non-terminals vs terminals):');
+      console.log(generateParseTree(ast, tokens));
+      
+      console.log('\n🌴 AST tree:');
+      console.log(generateAstTree(ast));
+
+      console.log('\n🌲 AST graph (DOT format):');
+      console.log(generateAstGraph(ast));
+
+      console.log('\n🧬 Full pipeline graph (DOT format):');
+      console.log(generatePipelineGraph(text, tokens, ast));
     }
     
     return ast;
@@ -990,7 +1377,12 @@ module.exports = {
   Parser,
   ParserError,
   parseMessage,
-  parseWithDetails
+  parseWithDetails,
+  generateParserGraph,
+  generateParseTree,
+  generateParserTree,
+  generateAstGraph,
+  generateAstTree
 };
 
 
