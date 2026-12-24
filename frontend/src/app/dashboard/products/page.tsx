@@ -32,11 +32,13 @@ const currencyOf = (p: Product) => (p.metadata && typeof p.metadata.currency ===
 const priceText = (p: Product) =>
   `${currencyOf(p) ? `${currencyOf(p)} ` : ''}${Number(p.price).toLocaleString('en-US', { maximumFractionDigits: 2 })}`
 
-function StockBadge({ product }: { product: Product }) {
+/** Only sold out gets a badge: when many products run low, a column of badges says nothing. */
+function StockBadge({ product, onPhoto }: { product: Product; onPhoto?: boolean }) {
   const stock = stockOf(product)
-  if (product.always_in_stock) return <span className="text-[13px] text-muted whitespace-nowrap">Always in stock</span>
+  if (product.always_in_stock) return onPhoto ? <Badge>Always in stock</Badge> : <span className="text-[13px] text-muted whitespace-nowrap">Always in stock</span>
   if (stock === 0) return <Badge tone="danger" dot>Out of stock</Badge>
-  if (stock < 10) return <Badge tone="warn" dot>{stock} left</Badge>
+  if (stock < 10 && !onPhoto) return <span className="text-[13px] font-medium text-warn-ink tabular-nums whitespace-nowrap">{stock} left</span>
+  if (onPhoto) return <Badge tone={stock < 10 ? 'warn' : 'neutral'}>{stock} {stock < 10 ? 'left' : 'in stock'}</Badge>
   return <span className="text-[13px] text-muted tabular-nums whitespace-nowrap">{stock} in stock</span>
 }
 
@@ -349,7 +351,7 @@ export default function ProductsPage() {
           <SearchInput value={search} onChange={setSearch} placeholder={`Search ${products.length} products`} className="w-full sm:w-72" />
           <p className="text-sm text-muted">
             {products.length} product{products.length === 1 ? '' : 's'}
-            {outOfStock > 0 && <> · <span className="text-danger-ink">{outOfStock} out of stock</span></>}
+            {outOfStock > 0 && <>, <span className="text-danger-ink">{outOfStock} out of stock</span></>}
           </p>
           <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
             {categories.length > 0 && (
@@ -418,7 +420,7 @@ export default function ProductsPage() {
                       </span>}
                       <span className="min-w-0">
                         <span className="block font-medium text-ink break-words">{p.name}</span>
-                        {(categoryOf(p) || p.description) && <span className="block text-[13px] text-muted line-clamp-1">{[categoryOf(p), p.description].filter(Boolean).join(' · ')}</span>}
+                        {(categoryOf(p) || p.description) && <span className="block text-[13px] text-muted line-clamp-1">{[categoryOf(p), p.description].filter(Boolean).join(': ')}</span>}
                         <span className="sm:hidden block mt-1"><StockBadge product={p} /></span>
                       </span>
                     </div>
@@ -443,7 +445,7 @@ export default function ProductsPage() {
                   ) : (
                     <ImageIcon className="w-8 h-8 text-faint" />
                   )}
-                  <span className="absolute top-2.5 left-2.5"><StockBadge product={p} /></span>
+                  <span className="absolute top-2.5 left-2.5"><StockBadge product={p} onPhoto /></span>
                 </button>}
                 <div className="p-4 flex-1 flex flex-col">
                   <div className="flex items-start justify-between gap-2">

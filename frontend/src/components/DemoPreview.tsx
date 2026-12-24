@@ -3,7 +3,7 @@ import { ButtonLink } from './ui';
 
 const STEPS = [
   { title: 'Connect your number', text: 'Add your WhatsApp Business number using the details from Meta.' },
-  { title: 'Add your products and policies', text: 'Type them in or import a file. The bot answers from what you add here.' },
+  { title: 'Add your products and policies', text: 'Type them in, import them from your website, or upload a file. The bot answers from what you add here.' },
   { title: 'Try the test chat', text: 'Write as a customer and see how the bot replies. Nothing is sent on WhatsApp, and no orders are saved.' },
   { title: 'Let it answer', text: 'Orders and complaints appear in your dashboard, and you can take over any chat.' },
 ];

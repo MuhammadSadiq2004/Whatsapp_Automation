@@ -80,7 +80,7 @@ export default function TemplatesPage() {
                 <div className="flex justify-between items-start gap-2">
                   <div className="min-w-0">
                     <h2 className="text-[15px] text-ink font-semibold break-words">{t.name}</h2>
-                    <p className="text-[13px] text-muted">{t.language} · {t.category ? t.category.charAt(0) + t.category.slice(1).toLowerCase() : 'No category'}</p>
+                    <p className="text-[13px] text-muted">{t.language}, {t.category ? t.category.charAt(0) + t.category.slice(1).toLowerCase() : 'No category'}</p>
                   </div>
                   <Badge tone={STATUS_TONE[t.status || ''] || 'neutral'} dot>
                     {t.status ? t.status.charAt(0) + t.status.slice(1).toLowerCase() : 'Unknown'}

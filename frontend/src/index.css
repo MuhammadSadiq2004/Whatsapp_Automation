@@ -198,8 +198,11 @@
     --subtle: 247 200 62;
     --line: 220 174 44;
     --line-strong: 168 127 18;
+    --control: 128 96 10;
     --ink: 36 28 6;
     --muted: 82 64 12;
+    --faint: 82 64 12;
+    --warn-ink: 122 32 10;
     --brand: 36 28 6;
     --brand-strong: 66 52 14;
     --brand-ink: 36 28 6;
@@ -237,11 +240,22 @@
     --subtle: 238 241 237;
     --line: 222 227 221;
     --line-strong: 170 180 172;
+    --control: 112 125 117;
     --ink: 19 29 24;
     --muted: 74 88 80;
+    --faint: 74 88 80;
+    --warn-ink: 165 64 7;
     --brand: 15 122 69;
     --brand-ink: 10 98 55;
     --on-brand: 255 255 255;
+  }
+
+  /* Lists and menus that open from paper are light too */
+  .paper-yellow,
+  .paper-pink,
+  .paper-blue,
+  .paper-white {
+    color-scheme: light;
   }
 
   /* Paper is a little less bright in a dark room */
@@ -316,6 +330,10 @@
   .stamp {
     @apply inline-block shrink-0 whitespace-nowrap rounded border-2 border-current px-1.5 text-[13px] font-bold leading-5 text-ink;
     transform: rotate(-4deg);
+  }
+
+  .stamp-pressed {
+    animation: stamp 0.32s cubic-bezier(0.3, 0, 0.2, 1);
   }
 
   /* A torn-off order slip: zigzag bottom edge. The shadow sits on the parent because the mask would cut it. */

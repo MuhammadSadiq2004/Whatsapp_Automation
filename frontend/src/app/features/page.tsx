@@ -7,12 +7,13 @@ import OnThisPage from '../../components/OnThisPage';
 import OrderSlip from '../../components/OrderSlip';
 import PublicPage, { PageIntro } from '../../components/PublicPage';
 import Slip, { SlipHead } from '../../components/Slip';
+import { SHOPIFY_SOON } from '@/lib/release';
 
 export const metadata: Metadata = { title: 'Features' };
 
 // Only list what the app really does. Update this page when features change.
 // Everything in the examples is made up.
-const FEATURES: { id: string; title: string; text: string; where: string; points: string[]; example: ReactNode }[] = [
+const FEATURES: { id: string; title: string; text: string; where: string; points: string[]; soon?: boolean; example: ReactNode }[] = [
   {
     id: 'answers', title: 'Answer customers', where: 'WhatsApp & bot',
     text: 'The bot replies on your WhatsApp number using your products and the files you upload.',
@@ -27,9 +28,22 @@ const FEATURES: { id: string; title: string; text: string; where: string; points
     ),
   },
   {
+    id: 'categories', title: 'Help customers browse', where: 'Products',
+    text: 'When someone asks what you sell, the bot offers your categories first instead of sending the whole list.',
+    points: ['Customers reply with a number or a name', 'Up to eight products at a time, with prices', 'AI can suggest the categories, and you check them before saving', 'Short lists skip this step'],
+    example: (
+      <div className="space-y-2.5">
+        <Bubble from="customer">What do you sell?</Bubble>
+        <Bubble from="bot"><strong className="font-semibold">What are you looking for?</strong><Lines items={['1. Shirts', '2. Bags', '3. Mugs']} /></Bubble>
+        <Bubble from="customer">2</Bubble>
+        <Bubble from="bot"><strong className="font-semibold">Bags</strong> (1–3 of 3)<Lines items={['1. Canvas Tote — Rs. 900', '2. Laptop Sleeve — Rs. 1,800', '3. Weekend Bag — Rs. 4,200']} /></Bubble>
+      </div>
+    ),
+  },
+  {
     id: 'orders', title: 'Take orders', where: 'Orders',
     text: 'Customers order in the chat. The bot asks where to deliver, sends a priced summary, and places the order when they confirm.',
-    points: ['Totals always use the prices you set', 'New, confirmed, preparing, completed or cancelled', 'Copy an order’s details for your courier'],
+    points: ['Totals always use the prices you set, whatever the customer writes', 'New, confirmed, preparing, completed or cancelled', 'Optional WhatsApp update at each step, within 24 hours of the customer’s last message', 'Copy an order’s details for your courier'],
     example: <Sheet><OrderSlip /></Sheet>,
   },
   {
@@ -54,6 +68,20 @@ const FEATURES: { id: string; title: string; text: string; where: string; points
         <Slip paper="white">
           <SlipHead title="Products" stamp="3 items" />
           <Rows rows={[['Classic Tee', 'Rs. 1,500', '24 in stock'], ['Enamel Mug', 'Rs. 700', '6 left'], ['Canvas Tote', 'Rs. 900', 'Out of stock']]} />
+        </Slip>
+      </Sheet>
+    ),
+  },
+  {
+    id: 'shopify', title: 'Keep Shopify in step', where: 'Products', soon: SHOPIFY_SOON,
+    text: 'Connect your Shopify shop once, and manage products and stock there only. WhatsApp follows.',
+    points: ['Products, prices, stock and photos are copied for you', 'WhatsApp orders are created in Shopify and lower its stock', 'Cancel an order here and it’s cancelled there too', 'You approve it in Shopify. We never see your password'],
+    example: (
+      <Sheet>
+        <Slip paper="white">
+          <SlipHead title="Your Shopify shop" stamp="Synced" />
+          <Rows rows={[['Classic Tee', 'Rs. 1,500', '22 in stock'], ['Enamel Mug', 'Rs. 700', '6 in stock']]} />
+          <p className="pt-3 border-t border-line-strong text-[15px] text-muted">2 × Classic Tee, ordered on WhatsApp, is order <span className="font-medium text-ink">#1042</span> in Shopify.</p>
         </Slip>
       </Sheet>
     ),
@@ -122,6 +150,11 @@ function Sheet({ children }: { children: ReactNode }) {
   );
 }
 
+/** A numbered list inside a chat message. */
+function Lines({ items }: { items: string[] }) {
+  return <>{items.map((i) => <span key={i} className="block">{i}</span>)}</>;
+}
+
 /** Lines on a slip: a name, then its values on the right. */
 function Rows({ rows }: { rows: string[][] }) {
   return (
@@ -139,7 +172,7 @@ function Rows({ rows }: { rows: string[][] }) {
 export default function FeaturesPage() {
   return (
     <PublicPage>
-      <PageIntro title="What it does">Everything here is in the app today, and every account has all of it.</PageIntro>
+      <PageIntro title="What it does">{SHOPIFY_SOON ? 'Everything here is in the app today, except what is marked coming soon. Every account has all of it.' : 'Everything here is in the app today, and every account has all of it.'}</PageIntro>
       <div className="page lg:grid lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-x-14">
         <OnThisPage items={FEATURES.map(({ id, title }) => ({ id, title }))} />
         <div className="divide-y divide-line">
@@ -151,6 +184,7 @@ export default function FeaturesPage() {
               className="scroll-mt-16 md:scroll-mt-[72px] py-12 lg:py-16 grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] gap-x-12 gap-y-8 xl:items-center"
             >
               <div>
+                {f.soon && <p className="mb-3"><span className="stamp">Coming soon</span></p>}
                 <h2 id={`${f.id}-title`} className="display text-[1.75rem] md:text-[2rem] leading-[1.15]">{f.title}</h2>
                 <p className="mt-3 text-[17px] leading-7 text-muted max-w-[560px] text-pretty">{f.text}</p>
                 <ul className="mt-5 space-y-3">

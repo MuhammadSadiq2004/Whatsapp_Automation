@@ -5,6 +5,7 @@ import CopyButton from '../../components/CopyButton';
 import Faq from '../../components/Faq';
 import PublicPage, { PageIntro } from '../../components/PublicPage';
 import Slip, { SlipHead } from '../../components/Slip';
+import { SHOPIFY_SOON } from '@/lib/release';
 
 export const metadata: Metadata = { title: 'About' };
 
@@ -27,7 +28,7 @@ const FAQS = [
   },
   {
     q: 'Can I connect other tools?',
-    a: 'Yes, with webhooks. The app can send events such as new orders, complaints and opt-outs to any web address you choose. There are no ready-made integrations for specific CRM or shop systems.',
+    a: `Yes, with webhooks. The app can send events such as new orders, complaints and opt-outs to any web address you choose. ${SHOPIFY_SOON ? 'A ready-made Shopify connection is coming soon.' : 'Shopify has a ready-made connection.'} There are none for other shop systems or CRMs.`,
   },
 ];
 

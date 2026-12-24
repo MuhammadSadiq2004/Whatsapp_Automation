@@ -336,7 +336,7 @@ export default function InboxPage() {
               {openTicket && (
                 <div className="xl:hidden px-4 py-2.5 border-b border-line flex items-center gap-3">
                   <div className="flex-1 min-w-0">
-                    <p className="text-[13px] text-muted">{CATEGORY_LABELS[openTicket.category] || openTicket.category} · {SEVERITY[openTicket.severity]?.label} priority</p>
+                    <p className="text-[13px] text-muted">{CATEGORY_LABELS[openTicket.category] || openTicket.category}, {(SEVERITY[openTicket.severity]?.label || '').toLowerCase()} priority</p>
                     <p className="text-sm text-ink line-clamp-2">{openTicket.summary}</p>
                   </div>
                   <Button size="sm" onClick={() => { setResolving(openTicket); setResolveNote('') }}>Resolve</Button>
@@ -464,7 +464,7 @@ export default function InboxPage() {
                   <ul className="space-y-2">
                     {pastTickets.slice(0, 5).map((t) => (
                       <li key={t.id} className="text-[13px] text-muted">
-                        <span className="text-ink">{CATEGORY_LABELS[t.category] || t.category}</span> · {timeAgo(t.resolved_at || t.created_at)}
+                        <span className="text-ink">{CATEGORY_LABELS[t.category] || t.category}</span>, {timeAgo(t.resolved_at || t.created_at)}
                         {t.resolution_note && <span className="block truncate">“{t.resolution_note}”</span>}
                       </li>
                     ))}

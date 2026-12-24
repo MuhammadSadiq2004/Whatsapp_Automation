@@ -5,7 +5,7 @@ import { getUserEmail } from '@/lib/auth'
 import { getSupportAnalytics, type SupportAnalytics } from '@/lib/analyticsApi'
 import Link from 'next/link'
 import { CheckCircle, Clock, RefreshCw } from '@/components/Icons'
-import { Alert, Badge, Button, ButtonLink, EmptyState, LoadingRows, PageHeader, Segmented, Stat, StatRow, type Tone } from '@/components/ui'
+import { Alert, Badge, Button, ButtonLink, EmptyState, LoadingRows, PageHeader, Segmented, Stat, StatRow, cn, type Tone } from '@/components/ui'
 
 // Chart colors: checked for contrast and color blindness on the light and dark card backgrounds
 const SERIES = { opened: '#338ced', resolved: '#e76624' }
@@ -209,8 +209,9 @@ export default function SupportAnalyticsPage() {
   const headline = !t
     ? ''
     : t.total_tickets === 0
-      ? 'No complaints in this period.'
+      ? ''
       : `${t.resolved} of ${t.total_tickets} tickets resolved${data?.common_issues[0] ? `. Most common: ${(CATEGORY_LABELS[data.common_issues[0].category] || data.common_issues[0].category).toLowerCase()}` : ''}.`
+  const quiet = !!data && !!t && t.total_tickets === 0 && !data.queue.length && data.trend.every((d) => !d.opened && !d.resolved)
   const maxIssue = Math.max(1, ...(data?.common_issues.map((i) => i.count) || [1]))
 
   return (
@@ -252,7 +253,7 @@ export default function SupportAnalyticsPage() {
             <Stat
               label="Resolved"
               value={t.resolution_rate === null ? '–' : `${t.resolution_rate}%`}
-              hint={t.resolved ? `${t.resolved_by_bot} by the bot · ${t.resolved_by_agent} by your team` : `${t.still_open} still open`}
+              hint={t.resolved ? `${t.resolved_by_bot} by the bot, ${t.resolved_by_agent} by your team` : `${t.still_open} still open`}
             />
             <Stat
               label="Typical time to resolve"
@@ -261,6 +262,12 @@ export default function SupportAnalyticsPage() {
             />
           </StatRow>
 
+          {/* Nothing to chart: one line instead of three empty sections */}
+          {quiet ? (
+            <EmptyState icon={CheckCircle} title="No complaints in this period">
+              When a customer complains or asks for a person, you see here what it was about and how fast it was solved.
+            </EmptyState>
+          ) : (<>
           {/* Needs-human queue */}
           <section>
             <div className="flex items-center justify-between gap-3 pb-3 border-b border-line">
@@ -327,10 +334,11 @@ export default function SupportAnalyticsPage() {
               <TrendChart trend={data.trend} />
             )}
           </section>
+          </>)}
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-10 lg:gap-16">
+          {!(quiet && !data.activity.customer_messages) && <div className={cn('grid grid-cols-1 gap-10 lg:gap-16', !quiet && 'lg:grid-cols-2')}>
             {/* Common issues */}
-            <section>
+            {!quiet && <section>
               <h2 className="font-semibold text-ink mb-1">Common issues</h2>
               <p className="text-sm text-muted mb-4">Tickets by category, with what customers said most often</p>
               {data.common_issues.length === 0 ? (
@@ -343,7 +351,7 @@ export default function SupportAnalyticsPage() {
                         <span className="text-ink font-medium">{CATEGORY_LABELS[issue.category] || issue.category}</span>
                         <span className="text-ink">
                           {issue.count} <span className="text-faint">({issue.share}%)</span>
-                          {issue.open > 0 && <span className="text-faint"> · {issue.open} open</span>}
+                          {issue.open > 0 && <span className="text-faint">, {issue.open} open</span>}
                         </span>
                       </div>
                       <div className="h-2 bg-subtle rounded">
@@ -362,7 +370,7 @@ export default function SupportAnalyticsPage() {
                   ))}
                 </div>
               )}
-            </section>
+            </section>}
 
             <section>
                 <h2 className="font-semibold text-ink mb-1">Customer mood</h2>
@@ -371,11 +379,11 @@ export default function SupportAnalyticsPage() {
                 </p>
                 <MoodBar mood={data.activity.mood} />
             </section>
-          </div>
+          </div>}
 
           <p className="text-[13px] text-muted">
-            {shortDate(data.range.from)} – {shortDate(data.range.to)} · updates every 30 seconds
-            {data.truncated && <span className="text-warn-ink"> · Too much data: counts may be incomplete, pick a shorter range</span>}
+            {shortDate(data.range.from)} – {shortDate(data.range.to)}, updated every 30 seconds
+            {data.truncated && <span className="text-warn-ink">. Too much data: counts may be incomplete, pick a shorter range</span>}
           </p>
         </>
       ) : null}

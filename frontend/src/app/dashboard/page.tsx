@@ -120,7 +120,7 @@ export default function DashboardPage() {
             <p className="text-sm text-muted tabular-nums">{stepsDone} of {data.setup.length} done</p>
           </div>
           <div className="mt-3 flex gap-1.5" aria-hidden>
-            {data.setup.map((step) => <span key={step.key} className={cn('h-2 flex-1 rounded-full', step.done ? 'bg-brand' : 'bg-line-strong')} />)}
+            {data.setup.map((step, i) => <span key={step.key} className={cn('h-2 flex-1 rounded-full', i < stepsDone ? 'bg-brand' : 'bg-line-strong')} />)}
           </div>
           <ol className="mt-3 divide-y divide-line">
             {data.setup.map((step, i) => (
@@ -147,15 +147,15 @@ export default function DashboardPage() {
       <section aria-labelledby="numbers">
         <h2 id="numbers" className="text-lg font-semibold text-ink mb-3">Last {data?.days ?? 30} days</h2>
         <StatRow label="Numbers">
-          <Stat label="Customers" value={n ? number(n.customers) : '–'} hint={n ? `${number(n.incoming)} messages · ${number(n.replies)} replies` : undefined} href="/dashboard/inbox" loading={loading} />
+          <Stat label="Customers" value={n ? number(n.customers) : '–'} hint={n ? `${number(n.incoming)} messages, ${number(n.replies)} replies` : undefined} href="/dashboard/inbox" loading={loading} />
           <Stat label="Orders" value={n ? number(n.orders) : '–'} hint={n ? (n.pending_orders ? `${number(n.pending_orders)} to confirm` : 'None to confirm') : undefined} href="/dashboard/orders" loading={loading} />
           <Stat label="Order value" value={n ? money(n.revenue, n.currency) : '–'} hint="Without cancelled orders" href="/dashboard/orders" loading={loading} />
           <Stat label="Open complaints" value={n ? number(n.open_tickets) : '–'} hint={n ? `${number(n.resolved_tickets)} resolved` : undefined} href="/dashboard/analytics" loading={loading} />
         </StatRow>
         {n && (
           <p className="text-[13px] text-muted mt-3">
-            {plural(n.contacts, 'subscribed contact')} · {plural(n.products, 'product')}
-            {n.sending_campaigns ? ` · ${plural(n.sending_campaigns, 'campaign')} sending` : ''}
+            {plural(n.contacts, 'subscribed contact')}, {plural(n.products, 'product')}
+            {n.sending_campaigns ? `, ${plural(n.sending_campaigns, 'campaign')} sending` : ''}
           </p>
         )}
       </section>

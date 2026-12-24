@@ -140,7 +140,7 @@ export default function ContactsPage() {
         <section aria-label="Your contacts" className="xl:col-span-2 min-w-0">
           <div className="pb-4 border-b border-line flex gap-3 flex-wrap items-center">
             <Segmented size="sm" label="Show" value={filter} onChange={setFilter} items={FILTERS.map((f) => ({ ...f, count: counts[f.value] }))} />
-            <SearchInput value={search} onChange={setSearch} placeholder="Search contacts" className="w-full sm:w-60 sm:ml-auto" />
+            <SearchInput value={search} onChange={setSearch} placeholder="Search contacts" className="w-full sm:w-auto sm:flex-1 sm:min-w-[12rem] sm:max-w-xs sm:ml-auto" />
           </div>
           {loading ? (
             <LoadingRows rows={5} />

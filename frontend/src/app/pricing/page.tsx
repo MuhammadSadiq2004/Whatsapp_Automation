@@ -5,6 +5,7 @@ import { Check } from '../../components/Icons';
 import PublicPage, { PageIntro } from '../../components/PublicPage';
 import Slip, { SlipHead } from '../../components/Slip';
 import { ButtonLink } from '../../components/ui';
+import { SHOPIFY_SOON } from '@/lib/release';
 
 export const metadata: Metadata = { title: 'Pricing' };
 
@@ -17,9 +18,11 @@ const PLANS = [
 // The ids are the sections of the features page
 const INCLUDED = [
   { label: 'WhatsApp bot', id: 'answers' },
+  { label: 'Product categories', id: 'categories' },
   { label: 'Orders', id: 'orders' },
   { label: 'Inbox', id: 'inbox' },
   { label: 'Products and files', id: 'information' },
+  { label: 'Shopify', id: 'shopify', soon: SHOPIFY_SOON },
   { label: 'Campaigns', id: 'campaigns' },
   { label: 'Support analytics', id: 'analytics' },
   { label: 'Webhooks', id: 'webhooks' },
@@ -76,6 +79,7 @@ export default function PricingPage() {
               <li key={f.id} className="flex items-center gap-3 min-h-11">
                 <Check className="w-5 h-5 shrink-0 text-brand-ink" />
                 <Link href={`/features#${f.id}`} className="link">{f.label}</Link>
+                {f.soon && <span className="-ml-1 text-sm text-muted">Coming soon</span>}
               </li>
             ))}
           </ul>

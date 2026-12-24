@@ -91,9 +91,9 @@ function CampaignRow({ campaign, userUuid, onChanged }: { campaign: Campaign; us
         <div className="min-w-0">
           <h2 className="text-[15px] font-semibold text-ink truncate">{campaign.name}</h2>
           <p className="text-[13px] text-muted">
-            {campaign.template_name} · {new Date(campaign.started_at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}
-            {campaign.audience.tags?.length ? ` · tags: ${campaign.audience.tags.join(', ')}` : ''}
-            {campaign.audience.last_seen_days ? ` · active in last ${campaign.audience.last_seen_days} days` : ''}
+            {campaign.template_name}, {new Date(campaign.started_at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}
+            {campaign.audience.tags?.length ? `, tags: ${campaign.audience.tags.join(', ')}` : ''}
+            {campaign.audience.last_seen_days ? `, active in last ${campaign.audience.last_seen_days} days` : ''}
           </p>
         </div>
         <Badge tone={STATUS[campaign.status].tone} dot>{STATUS[campaign.status].label}</Badge>
@@ -387,14 +387,21 @@ export default function CampaignsPage() {
             icon={Megaphone}
             title="No campaigns yet"
             action={
-              <>
-                <ButtonLink href="/dashboard/chatbot?view=number">WhatsApp number</ButtonLink>
-                <ButtonLink href="/dashboard/templates">Message templates</ButtonLink>
-                <ButtonLink href="/dashboard/bulk-upload">Contacts</ButtonLink>
-              </>
+              <ol className="w-full max-w-md text-left border-y border-line divide-y divide-line">
+                {[
+                  { title: 'Connect a WhatsApp Business number', href: '/dashboard/chatbot?view=number', label: 'Connect number' },
+                  { title: 'Get a marketing template approved', href: '/dashboard/templates', label: 'See templates' },
+                  { title: 'Add contacts who agreed to messages', href: '/dashboard/bulk-upload', label: 'Add contacts' },
+                ].map((s) => (
+                  <li key={s.href} className="flex items-center justify-between gap-4 py-3">
+                    <span className="min-w-0 text-sm font-medium text-ink">{s.title}</span>
+                    <ButtonLink href={s.href} size="sm" className="shrink-0">{s.label}</ButtonLink>
+                  </li>
+                ))}
+              </ol>
             }
           >
-            You need three things first: a WhatsApp Business number, an approved marketing template, and subscribed contacts.
+            Send an offer or news to many customers at once. You need three things first.
           </EmptyState>
         )
       ) : (

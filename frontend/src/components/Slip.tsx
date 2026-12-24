@@ -19,12 +19,13 @@ export default function Slip({ paper, className = '', children }: { paper: Paper
   );
 }
 
-/** Title line of a slip, with its status stamped on the right. */
-export function SlipHead({ title, stamp, compact }: { title: string; stamp: string; compact?: boolean }) {
+/** Title line of a slip, with its status, if any, stamped on the right. */
+export function SlipHead({ title, stamp, compact, pressed }: { title: string; stamp?: string; compact?: boolean; pressed?: boolean }) {
   return (
     <div className={`flex items-start justify-between gap-3 border-b-[1.5px] border-ink ${compact ? 'pb-2.5' : 'pb-3'}`}>
-      <p className={`font-bold leading-6 ${compact ? 'text-base' : 'text-[17px]'}`}>{title}</p>
-      <p className="stamp">{stamp}</p>
+      <p className={`min-w-0 break-words font-bold leading-6 ${compact ? 'text-base' : 'text-[17px]'}`}>{title}</p>
+      {/* A new status is stamped on, so the change is seen */}
+      {stamp && <p key={stamp} className={`stamp ${pressed ? 'stamp-pressed' : ''}`}>{stamp}</p>}
     </div>
   );
 }

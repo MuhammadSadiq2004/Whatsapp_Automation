@@ -229,7 +229,7 @@ function EndpointCard({ endpoint, events, userUuid, onChanged, onSecret }: {
           {endpoint.description && <p className="text-sm text-muted">{endpoint.description}</p>}
           <p className="text-xs text-muted mt-1">
             Last delivered {timeAgo(endpoint.last_success_at)}
-            {endpoint.consecutive_failures > 0 && <span className="text-warn-ink"> · {endpoint.consecutive_failures} failed attempt{endpoint.consecutive_failures === 1 ? '' : 's'} in a row</span>}
+            {endpoint.consecutive_failures > 0 && <span className="text-warn-ink">, {endpoint.consecutive_failures} failed attempt{endpoint.consecutive_failures === 1 ? '' : 's'} in a row</span>}
           </p>
         </div>
         <Badge tone={endpoint.active ? 'ok' : 'danger'} dot>{endpoint.active ? 'On' : 'Off'}</Badge>

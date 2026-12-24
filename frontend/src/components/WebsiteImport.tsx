@@ -191,7 +191,7 @@ export default function WebsiteImport({ open, userUuid, existingNames, onClose, 
               {picked.size} of {products.length} chosen
             </label>
             <span className="text-muted">
-              {[updates && `${updates} already in your list will be updated`, toCheck && `${toCheck} to check first`].filter(Boolean).join(' · ')}
+              {[updates && `${updates} already in your list will be updated`, toCheck && `${toCheck} to check first`].filter(Boolean).join(', ')}
             </span>
           </div>
 

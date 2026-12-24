@@ -2,6 +2,7 @@ import { Book, Bot, ChartLine, Inbox, LayoutDashboard, Megaphone, MessageCircle,
 import { Logo } from './Logo';
 import TaskSlips from './TaskSlips';
 import { Badge, ButtonLink, Stat, StatRow } from './ui';
+import { SHOPIFY_SOON } from '@/lib/release';
 
 // The dashboard's real menu
 const MENU = [
@@ -11,14 +12,16 @@ const MENU = [
 ];
 
 const ACTIVITY = [
-  { paper: 'paper-yellow', icon: ShoppingBag, title: 'Order from Ayesha', text: '2 × Classic Tee, navy, L · Rs. 3,000', time: '12 min ago', tone: 'warn', status: 'New' },
+  { paper: 'paper-yellow', icon: ShoppingBag, title: 'Order from Ayesha', text: '2 × Classic Tee, navy, L for Rs. 3,000', time: '12 min ago', tone: 'warn', status: 'New' },
   { paper: 'paper-pink', icon: MessageCircle, title: 'Payment complaint', text: 'Paid twice and wants a refund', time: '50 min ago', tone: 'danger', status: 'Needs a person' },
 ] as const;
 
 const ALSO = [
-  { title: 'Order tracking', text: 'Move each order from new to completed.' },
+  { title: 'Order tracking', text: 'Move each order from new to completed, and message the customer at each step if you like.' },
+  { title: 'Website import', text: 'Give your website’s address and choose which products to bring in.' },
   { title: 'Contact import', text: 'Bring in customers who agreed to hear from you.' },
   { title: 'Support analytics', text: 'Common complaints, and how many were resolved.' },
+  { title: 'Shopify', soon: SHOPIFY_SOON, text: 'Products and stock from your shop, WhatsApp orders back into it.' },
   { title: 'Webhooks', text: 'Send new orders and complaints to your other tools.' },
 ];
 
@@ -98,7 +101,7 @@ const ProductPreview = () => (
         <dl className="grid sm:grid-cols-2 gap-x-12 gap-y-6">
           {ALSO.map((f) => (
             <div key={f.title} className="border-t border-line-strong pt-4">
-              <dt className="text-[17px] font-semibold text-ink">{f.title}</dt>
+              <dt className="text-[17px] font-semibold text-ink">{f.title}{f.soon && <span className="ml-2 text-sm font-normal text-muted">Coming soon</span>}</dt>
               <dd className="mt-1 text-muted text-pretty">{f.text}</dd>
             </div>
           ))}

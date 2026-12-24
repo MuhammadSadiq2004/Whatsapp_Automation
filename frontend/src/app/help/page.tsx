@@ -1,13 +1,13 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import type { ReactNode } from 'react'
-import Bubble from '../../components/Bubble'
 import Faq from '../../components/Faq'
 import OnThisPage from '../../components/OnThisPage'
 import PublicPage, { PageIntro } from '../../components/PublicPage'
 import Slip, { SlipHead } from '../../components/Slip'
 import { ButtonLink } from '../../components/ui'
 import { ArrowRight } from '../../components/Icons'
+import { SHOPIFY_SOON } from '@/lib/release'
 
 export const metadata: Metadata = { title: 'Setup guide' }
 
@@ -22,7 +22,7 @@ const STEPS: { id: string; title: string; text: string; points: string[]; href: 
   {
     id: 'products', title: 'Add your products',
     text: 'Customers order by product name, and prices always come from this list.',
-    points: ['Add products one by one on the Products page', 'Or give your website’s address and choose which products to import', 'Or upload a CSV or JSON file in Knowledge base. Each product needs a name and a price'],
+    points: ['Add products one by one on the Products page', 'Or give your website’s address and choose which products to import', 'Or upload a CSV or JSON file in Knowledge base. Each product needs a name and a price', 'With 9 or more products, click Categories so customers can browse by kind'],
     href: '/dashboard/products', link: 'Open Products',
     aside: <Table title="Example CSV" head={['name', 'price', 'stock']} rows={[['Classic Tee', '1500', '24'], ['Enamel Mug', '700', '6'], ['Canvas Tote', '900', '0']]} />,
   },
@@ -39,14 +39,7 @@ const STEPS: { id: string; title: string; text: string; points: string[]; href: 
     points: ['Open the test chat on the WhatsApp & bot page', 'Write as a customer: ask questions, place an order, make a complaint'],
     href: '/dashboard/chatbot', link: 'Open the test chat',
     aside: (
-      <>
-        <p className="mb-4 font-semibold text-ink">Things to write</p>
-        <div className="space-y-2.5">
-          <Bubble from="customer">How long does delivery take?</Bubble>
-          <Bubble from="customer">2 classic tees in large please</Bubble>
-          <Bubble from="customer">I was charged twice. I want a refund.</Bubble>
-        </div>
-      </>
+      <Note title="Things to write" items={['How long does delivery take?', '2 classic tees in large please', 'I was charged twice. I want a refund.']} />
     ),
   },
   {
@@ -55,10 +48,7 @@ const STEPS: { id: string; title: string; text: string; points: string[]; href: 
     points: ['Look for the red badge in the menu', 'Complaints become tickets with a category and a priority', 'Reply yourself, then hand the chat back to the bot'],
     href: '/dashboard/inbox', link: 'Open Inbox',
     aside: (
-      <Slip paper="pink">
-        <SlipHead title="Payment / refund" stamp="Needs you" />
-        <p className="mt-3 text-[15px] leading-[22px]">Charged twice and wants a refund. The bot is paused in this chat.</p>
-      </Slip>
+      <Note title="Payment / refund" stamp="Needs you" items={['Charged twice and wants a refund', 'The bot is paused in this chat']} />
     ),
   },
   {
@@ -70,11 +60,11 @@ const STEPS: { id: string; title: string; text: string; points: string[]; href: 
   },
 ]
 
-function Note({ title, items }: { title: string; items: string[] }) {
+function Note({ title, stamp, items }: { title: string; stamp?: string; items: string[] }) {
   return (
     <>
-      <p className="font-semibold text-ink">{title}</p>
-      <ul className="mt-2 divide-y divide-line">
+      <SlipHead title={title} stamp={stamp} />
+      <ul className="mt-1 divide-y divide-line text-[15px] leading-[22px]">
         {items.map((i) => <li key={i} className="py-2.5 last:pb-0">{i}</li>)}
       </ul>
     </>
@@ -83,8 +73,8 @@ function Note({ title, items }: { title: string; items: string[] }) {
 
 function Table({ title, head, rows }: { title: string; head: string[]; rows: string[][] }) {
   return (
-    <table className="w-full text-left text-[15px] tabular-nums">
-      <caption className="mb-2 text-left text-base font-semibold text-ink">{title}</caption>
+    <table className="w-full text-left text-[15px] leading-[22px] tabular-nums">
+      <caption className="mb-1 text-left"><SlipHead title={title} /></caption>
       <thead>
         <tr className="border-b border-line-strong">{head.map((h) => <th key={h} scope="col" className="py-2 pr-3 font-medium text-muted">{h}</th>)}</tr>
       </thead>
@@ -101,8 +91,16 @@ const FAQ = [
     a: 'It answers from your products and Knowledge base files. If neither covers the question, it says so instead of guessing. Upload a file with the answer.',
   },
   {
+    q: 'How do customers see what I sell?',
+    a: 'They ask, and the bot offers your categories. The customer replies with a number or a name and gets the products in it, a few at a time. This starts once you have at least 9 products in 2 or more categories. Set them with Categories on the Products page, by hand or with AI suggestions.',
+  },
+  {
+    q: 'Can I connect my Shopify shop?',
+    a: `${SHOPIFY_SOON ? 'Soon. You will be able to open Products, click Shopify and approve the connection.' : 'Yes. Open Products, click Shopify and approve the connection.'} Products, prices and stock are then copied from Shopify, and WhatsApp orders are created there.`,
+  },
+  {
     q: 'How does a customer confirm an order?',
-    a: 'The bot sends a priced summary and the customer replies YES. The order then appears in Orders, marked New.',
+    a: 'The bot sends a priced summary and the customer replies YES. The order then appears in Orders, marked New. To message customers when you move an order along, open WhatsApp & bot and switch on “Tell customers when their order moves on” in the bot’s settings.',
   },
   {
     q: 'Why can’t I write my own campaign text?',
@@ -110,7 +108,7 @@ const FAQ = [
   },
   {
     q: 'What is the QR code connection?',
-    a: 'A demo that links a personal WhatsApp. It is unofficial and can get a number banned, so use the Business number connection for real customers.',
+    a: 'A demo that links a personal WhatsApp. It is unofficial and can get a number banned, so use the Business number connection for real customers. To unlink it, open WhatsApp & bot and click Disconnect.',
   },
   {
     q: 'Can other tools get my orders and complaints?',
@@ -157,7 +155,7 @@ export default function HelpPage() {
                   <ArrowRight className="w-4 h-4 text-brand-ink transition-transform duration-200 group-hover/link:translate-x-1" />
                 </Link>
               </div>
-              <div className="w-full max-w-[520px] rounded-xl border border-line bg-canvas p-5 sm:p-6">{step.aside}</div>
+              <div className="w-full max-w-[520px]"><Slip paper="white">{step.aside}</Slip></div>
             </section>
           ))}
 

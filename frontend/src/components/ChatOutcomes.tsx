@@ -45,6 +45,25 @@ const CASES: { key: string; title: string; text: string; swatch: string; example
     ),
   },
   {
+    key: 'browse', title: 'Someone wants to see everything', swatch: 'paper-white',
+    text: 'With a long product list, the bot asks what kind of thing they want, then shows those products a few at a time.',
+    example: (
+      <Scene
+        chat={<>
+          <Bubble from="customer">Send me your catalog</Bubble>
+          <Bubble from="bot">What are you looking for?<span className="block">1. Shirts</span><span className="block">2. Bags</span><span className="block">3. Mugs</span></Bubble>
+          <Bubble from="customer">Bags</Bubble>
+        </>}
+        place="On your Products page"
+      >
+        <Slip paper="white">
+          <SlipHead title="Bags" stamp="3 products" />
+          <p className="mt-3 text-[15px] leading-[22px] text-balance">You choose the categories. The bot takes the names and prices from your list.</p>
+        </Slip>
+      </Scene>
+    ),
+  },
+  {
     key: 'stop', title: 'Someone has had enough offers', swatch: 'paper-blue',
     text: 'Campaigns use templates Meta has approved and go to subscribed contacts. A customer who replies STOP is left out from then on.',
     example: (
