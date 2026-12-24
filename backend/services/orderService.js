@@ -78,11 +78,21 @@ const getProductsByUserUuid = async (userUuid) => {
       return [];
     }
 
-    const { data, error } = await supabase
-      .from('products')
-      .select('*')
-      .eq('user_uuid', userUuid)
-      .order('created_at', { ascending: false });
+    // Supabase returns 1,000 rows at most, so longer lists are read in pages
+    const products = [];
+    let error = null;
+    for (let more = true; more;) {
+      const page = await supabase
+        .from('products')
+        .select('*')
+        .eq('user_uuid', userUuid)
+        .order('created_at', { ascending: false })
+        .order('id', { ascending: true })
+        .range(products.length, products.length + 999);
+      error = page.error;
+      products.push(...(page.data || []));
+      more = page.data?.length === 1000;
+    }
 
     if (error) {
       console.error('Error fetching products:', error);
@@ -94,7 +104,7 @@ const getProductsByUserUuid = async (userUuid) => {
       throw new Error(error.message || 'Failed to fetch products');
     }
 
-    return data || [];
+    return products;
   } catch (error) {
     console.error('Error in getProductsByUserUuid:', error);
     throw error;
@@ -287,8 +297,58 @@ const getOrderById = async (orderId, userUuid) => {
 const ORDER_STATUSES = ['pending', 'confirmed', 'processing', 'completed', 'cancelled'];
 
 /**
+ * Add `by` (negative to take) to a product's stock. The update only goes through
+ * if the number is still the one just read, so two orders can't take the same item.
+ * Returns { ok, left }; with `force`, taking more than there is stops at 0.
+ */
+const moveStock = async (userUuid, productId, by, { force = false } = {}) => {
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const { data: product, error } = await supabase
+      .from('products').select('stock_quantity').eq('id', productId).eq('user_uuid', userUuid).maybeSingle();
+    if (error) throw new Error(error.message || 'Failed to read stock');
+    if (!product) return { ok: false, left: 0 }; // deleted since
+    const left = product.stock_quantity;
+    if (left + by < 0 && !force) return { ok: false, left };
+    const { data: changed, error: updateError } = await supabase
+      .from('products').update({ stock_quantity: Math.max(0, left + by) })
+      .eq('id', productId).eq('user_uuid', userUuid).eq('stock_quantity', left).select('id');
+    if (updateError) throw new Error(updateError.message || 'Failed to update stock');
+    if (changed.length) return { ok: true, left: Math.max(0, left + by) };
+  }
+  throw new Error('Stock is changing too fast, try again');
+};
+
+/** Put items back in stock. Never throws: the order itself is already dealt with. */
+const returnStock = async (userUuid, items) => {
+  for (const item of items) {
+    await moveStock(userUuid, item.product_id, item.quantity)
+      .catch((error) => console.error(`❌ Could not put ${item.quantity} x ${item.name} back in stock:`, error.message));
+  }
+};
+
+/** Take every item of an order, or none. Returns null, or { name, left } of the item there isn't enough of. */
+const takeStock = async (userUuid, items) => {
+  const taken = [];
+  try {
+    for (const item of items) {
+      const { ok, left } = await moveStock(userUuid, item.product_id, -item.quantity);
+      if (!ok) {
+        await returnStock(userUuid, taken);
+        return { name: item.name, left };
+      }
+      taken.push(item);
+    }
+    return null;
+  } catch (error) {
+    await returnStock(userUuid, taken);
+    throw error;
+  }
+};
+
+/**
  * Update order status. Only touches the order if it belongs to `userUuid`;
- * returns null when no such order exists for that account.
+ * returns null when no such order exists for that account. Cancelling an order
+ * that took stock puts it back; un-cancelling takes it again.
  */
 const updateOrderStatus = async (orderId, status, userUuid) => {
   try {
@@ -296,14 +356,23 @@ const updateOrderStatus = async (orderId, status, userUuid) => {
       throw new Error('user UUID is required');
     }
 
+    const current = await getOrderById(orderId, userUuid);
+    if (!current) return null;
+    const keepsStock = status !== 'cancelled';
+    // stock_taken is only on items of orders placed while stock was tracked
+    const moving = (Array.isArray(current.items) ? current.items : []).filter((i) => i.stock_taken === !keepsStock);
+
     const { data, error } = await supabase
       .from('orders')
       .update({
         status,
-        updated_at: new Date().toISOString()
+        updated_at: new Date().toISOString(),
+        ...(moving.length ? { items: current.items.map((i) => (moving.includes(i) ? { ...i, stock_taken: keepsStock } : i)) } : {})
       })
       .eq('id', orderId)
       .eq('user_uuid', userUuid)
+      // If someone changed it a moment ago, don't move the stock twice
+      .eq('status', current.status)
       .select()
       .maybeSingle();
 
@@ -316,7 +385,16 @@ const updateOrderStatus = async (orderId, status, userUuid) => {
       throw new Error(error.message || 'Failed to update order status');
     }
 
-    if (data) webhookService.emit(userUuid, 'order.status_changed', data);
+    if (!data) throw Object.assign(new Error('This order was just changed somewhere else. Refresh and try again.'), { status: 409 });
+    if (keepsStock) {
+      for (const i of moving) {
+        await moveStock(userUuid, i.product_id, -i.quantity, { force: true })
+          .catch((e) => console.error(`❌ Could not take ${i.quantity} x ${i.name} from stock:`, e.message));
+      }
+    } else {
+      await returnStock(userUuid, moving);
+    }
+    webhookService.emit(userUuid, 'order.status_changed', data);
     return data;
   } catch (error) {
     console.error('Error in updateOrderStatus:', error);
@@ -375,6 +453,8 @@ const isOrderIntent = (message) => {
 
 module.exports = {
   ORDER_STATUSES,
+  takeStock,
+  returnStock,
   createProduct,
   getProductsByUserUuid,
   getProductById,

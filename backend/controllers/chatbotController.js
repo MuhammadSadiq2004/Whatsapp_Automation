@@ -306,9 +306,9 @@ const updateOrderStatus = async (req, res) => {
     });
   } catch (error) {
     console.error('Error updating order status:', error);
-    res.status(500).json({
+    res.status(error.status || 500).json({
       success: false,
-      message: 'Failed to update order status',
+      message: error.status ? error.message : 'Failed to update order status',
       error: error.message
     });
   }

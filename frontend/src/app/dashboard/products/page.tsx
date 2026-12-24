@@ -10,12 +10,16 @@ import {
   type Product,
   type ProductInput,
 } from '@/lib/whatsappApi'
-import { Edit, FileSpreadsheet, Image as ImageIcon, Package, Plus, Trash2 } from '@/components/Icons'
+import { getBotSettings, type BotSettings } from '@/lib/botSettingsApi'
+import ProductSettings from '@/components/ProductSettings'
+import WebsiteImport from '@/components/WebsiteImport'
+import { Edit, Image as ImageIcon, Package, Plus, Settings, Trash2, Upload } from '@/components/Icons'
 import {
-  Alert, Badge, Button, ButtonLink, EmptyState, Field, Input, LoadingRows, Modal, PageHeader, SearchInput, Segmented, Textarea, cn,
+  Alert, Badge, Button, EmptyState, Field, Input, LoadingRows, Modal, PageHeader, SearchInput, Segmented, Textarea, cn,
 } from '@/components/ui'
 import { useConfirm, useToast } from '@/components/ui/feedback'
 
+const PAGE = 100
 const stockOf = (p: Product) => p.stock_quantity ?? p.stock ?? 0
 const currencyOf = (p: Product) => (p.metadata && typeof p.metadata.currency === 'string' ? p.metadata.currency : '')
 const priceText = (p: Product) =>
@@ -38,10 +42,11 @@ interface FormState {
 
 const emptyForm = (currency = ''): FormState => ({ name: '', price: '', stock: '0', currency, description: '', image_url: '' })
 
-function ProductDialog({ open, initial, title, onClose, onSave }: {
+function ProductDialog({ open, initial, title, tracksStock, onClose, onSave }: {
   open: boolean
   initial: FormState
   title: string
+  tracksStock: boolean
   onClose: () => void
   onSave: (input: ProductInput) => Promise<void>
 }) {
@@ -105,7 +110,7 @@ function ProductDialog({ open, initial, title, onClose, onSave }: {
             <Input id="p-cur" value={form.currency} onChange={set('currency')} maxLength={8} placeholder="Rs." />
           </Field>
         </div>
-        <Field label="In stock" htmlFor="p-stock" hint="At 0 the bot tells customers it's sold out.">
+        <Field label="In stock" htmlFor="p-stock" hint={tracksStock ? 'At 0 the bot says it’s sold out and takes no orders for it.' : 'The bot still takes orders at 0. To stop that, turn on Track stock in Settings.'}>
           <Input id="p-stock" value={form.stock} onChange={set('stock')} type="number" min="0" step="1" inputMode="numeric" />
         </Field>
         <Field label="Description" htmlFor="p-desc" optional hint="Material, sizes, colours… The bot uses this to answer questions.">
@@ -133,6 +138,10 @@ export default function ProductsPage() {
   const [view, setView] = useState<'grid' | 'table'>('table')
   const [editing, setEditing] = useState<Product | 'new' | null>(null)
   const [deleting, setDeleting] = useState<string | null>(null)
+  const [importing, setImporting] = useState(false)
+  const [settings, setSettings] = useState<BotSettings | null>(null)
+  const [showSettings, setShowSettings] = useState(false)
+  const [visible, setVisible] = useState(PAGE)
 
   const load = useCallback(async () => {
     if (!userUuid) return
@@ -153,6 +162,20 @@ export default function ProductsPage() {
     if (saved === 'table' || saved === 'grid') setView(saved)
   }, [load])
 
+  // The list works without these, so a failure only shows when Settings is opened
+  const loadSettings = useCallback(() => getBotSettings(userUuid).then((s) => { setSettings(s); return s }), [userUuid])
+  useEffect(() => { if (userUuid) loadSettings().catch(() => {}) }, [userUuid, loadSettings])
+
+  const openSettings = async () => {
+    try {
+      // Read again: they may have been changed in another tab
+      await loadSettings()
+      setShowSettings(true)
+    } catch (err: any) {
+      toast.error('Couldn’t load the settings', err.message)
+    }
+  }
+
   const changeView = (v: 'grid' | 'table') => {
     setView(v)
     localStorage.setItem('products-view', v)
@@ -169,6 +192,8 @@ export default function ProductsPage() {
     const q = search.trim().toLowerCase()
     return q ? products.filter((p) => p.name.toLowerCase().includes(q) || (p.description || '').toLowerCase().includes(q)) : products
   }, [products, search])
+
+  const names = useMemo(() => new Set(products.map((p) => p.name.trim().toLowerCase())), [products])
 
   // Without any pictures, compact cards beat a wall of empty picture boxes
   const showPictures = products.some((p) => p.image_url)
@@ -234,7 +259,8 @@ export default function ProductsPage() {
         description="What the bot can sell. Order prices always come from this list."
         actions={
           <>
-            <ButtonLink href="/dashboard/upload" icon={FileSpreadsheet}>Import a spreadsheet</ButtonLink>
+            <Button icon={Settings} onClick={openSettings}>Settings</Button>
+            <Button icon={Upload} onClick={() => setImporting(true)}>Import</Button>
             <Button variant="primary" icon={Plus} onClick={() => setEditing('new')}>Add product</Button>
           </>
         }
@@ -272,8 +298,8 @@ export default function ProductsPage() {
           title="No products yet"
           action={
             <>
-              <Button variant="primary" icon={Plus} onClick={() => setEditing('new')}>Add a product</Button>
-              <ButtonLink href="/dashboard/upload" icon={FileSpreadsheet}>Import a CSV file</ButtonLink>
+              <Button variant="primary" icon={Upload} onClick={() => setImporting(true)}>Import products</Button>
+              <Button icon={Plus} onClick={() => setEditing('new')}>Add a product</Button>
             </>
           }
         >
@@ -293,7 +319,7 @@ export default function ProductsPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
-              {shown.map((p) => (
+              {shown.slice(0, visible).map((p) => (
                 <tr key={p.id} className="hover:bg-subtle/60">
                   <td className="py-3 pr-3">
                     <div className="flex items-center gap-3">
@@ -322,7 +348,7 @@ export default function ProductsPage() {
         </div>
       ) : (
         <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-4">
-          {shown.map((p) => {
+          {shown.slice(0, visible).map((p) => {
             const stock = stockOf(p)
             return (
               <li key={p.id} className="card overflow-hidden flex flex-col group">
@@ -352,8 +378,19 @@ export default function ProductsPage() {
         </ul>
       )}
 
+      {!loading && shown.length > visible && (
+        <div className="mt-4 text-center">
+          <Button onClick={() => setVisible((n) => n + PAGE)}>Show {Math.min(PAGE, shown.length - visible)} more</Button>
+        </div>
+      )}
+
+      <WebsiteImport open={importing} userUuid={userUuid} existingNames={names} onClose={() => setImporting(false)} onSaved={load} />
+      {showSettings && settings && (
+        <ProductSettings userUuid={userUuid} settings={settings} outOfStock={outOfStock} onClose={() => setShowSettings(false)} onSaved={setSettings} />
+      )}
       <ProductDialog
         open={!!editing}
+        tracksStock={!!settings?.track_stock}
         title={editing === 'new' ? 'Add a product' : editing ? `Edit ${editing.name}` : ''}
         initial={initial}
         onClose={() => setEditing(null)}

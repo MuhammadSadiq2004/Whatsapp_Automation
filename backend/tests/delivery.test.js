@@ -69,7 +69,7 @@ const buttonsOf = (m) => (m?.interactive?.action?.buttons || []).map((b) => b.re
   });
   const files = (list) => list.map((f) => path.join(backend, 'migrations', f));
   const fake = createFakeSupabase(files(['001_initial_schema.sql', '002_whatsapp_cloud_api.sql', '003_structured_bot.sql',
-    '004_tickets.sql', '005_campaigns.sql', '006_webhooks.sql', '008_bot_settings_and_delivery.sql']));
+    '004_tickets.sql', '005_campaigns.sql', '006_webhooks.sql', '008_bot_settings_and_delivery.sql', '009_custom_bot_style.sql', '010_saved_bot_styles.sql', '011_product_settings.sql']));
   await fake.ready;
   const stub = (rel, exportsObj) => {
     const file = require.resolve(path.join(backend, rel));

@@ -3,6 +3,7 @@ const router = express.Router();
 const fileUpload = require('express-fileupload');
 const chatbotController = require('../controllers/chatbotController');
 const whatsappCloudController = require('../controllers/whatsappCloudController');
+const websiteImportController = require('../controllers/websiteImportController');
 const { requireAuth, requireOwnTenant } = require('../middleware/auth');
 
 // Configure file upload middleware
@@ -34,6 +35,12 @@ router.get('/products/:user_uuid', ownAccount, chatbotController.getProducts);
 router.post('/products/:user_uuid', ownAccount, chatbotController.createProduct);
 router.put('/products/:user_uuid/:product_id', ownAccount, chatbotController.updateProduct);
 router.delete('/products/:user_uuid/:product_id', ownAccount, chatbotController.deleteProduct);
+
+// Import products from the shop's own website
+router.post('/website-import/:user_uuid', ownAccount, websiteImportController.startImport);
+router.get('/website-import/:user_uuid', ownAccount, websiteImportController.getImport);
+router.post('/website-import/:user_uuid/save', ownAccount, websiteImportController.saveImport);
+router.delete('/website-import/:user_uuid', ownAccount, websiteImportController.cancelImport);
 
 // Order routes
 router.get('/orders/:user_uuid', ownAccount, chatbotController.getOrders);

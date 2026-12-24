@@ -369,7 +369,12 @@ export default function CampaignsPage() {
       <PageHeader
         title="Campaigns"
         description="Send an approved WhatsApp template to customers who agreed to hear from you."
-        actions={<Button variant="primary" icon={Plus} onClick={() => setShowCreate(true)}>New campaign</Button>}
+        actions={
+          <>
+            <ButtonLink href="/dashboard/templates">Templates</ButtonLink>
+            <Button variant="primary" icon={Plus} onClick={() => setShowCreate(true)}>New campaign</Button>
+          </>
+        }
       />
 
       {error && <Alert tone="danger">{error}</Alert>}
@@ -383,8 +388,8 @@ export default function CampaignsPage() {
             title="No campaigns yet"
             action={
               <>
-                <ButtonLink href="/dashboard/chatbot">WhatsApp number</ButtonLink>
-                <ButtonLink href="/dashboard/templates">Templates</ButtonLink>
+                <ButtonLink href="/dashboard/chatbot?view=number">WhatsApp number</ButtonLink>
+                <ButtonLink href="/dashboard/templates">Message templates</ButtonLink>
                 <ButtonLink href="/dashboard/bulk-upload">Contacts</ButtonLink>
               </>
             }

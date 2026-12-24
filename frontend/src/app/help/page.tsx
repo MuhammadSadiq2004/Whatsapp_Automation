@@ -1,49 +1,99 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
+import type { ReactNode } from 'react'
+import Bubble from '../../components/Bubble'
 import Faq from '../../components/Faq'
+import OnThisPage from '../../components/OnThisPage'
 import PublicPage, { PageIntro } from '../../components/PublicPage'
+import Slip, { SlipHead } from '../../components/Slip'
 import { ButtonLink } from '../../components/ui'
+import { ArrowRight } from '../../components/Icons'
 
 export const metadata: Metadata = { title: 'Setup guide' }
 
-const STEPS = [
+const STEPS: { id: string; title: string; text: string; points: string[]; href: string; link: string; optional?: boolean; aside: ReactNode }[] = [
   {
-    title: 'Connect your WhatsApp number',
-    text: 'On WhatsApp & bot, enter the Phone number ID and access token from Meta. You need a WhatsApp Business account; the page shows where to find both. The bot then answers customers on that number.',
-    href: '/dashboard/chatbot',
-    link: 'Open WhatsApp & bot',
+    id: 'connect', title: 'Connect your WhatsApp number',
+    text: 'The bot then answers customers on that number.',
+    points: ['Open WhatsApp & bot', 'Enter the Phone number ID and access token from Meta', 'Not sure where they are? The page shows where to find both'],
+    href: '/dashboard/chatbot?view=number', link: 'Open WhatsApp & bot',
+    aside: <Note title="What you need" items={['A WhatsApp Business account', 'The Phone number ID', 'An access token']} />,
   },
   {
-    title: 'Add your products',
-    text: 'Add them one by one, or upload a CSV with name, price and stock columns. Customers order by product name and prices always come from this list.',
-    href: '/dashboard/products',
-    link: 'Open Products',
+    id: 'products', title: 'Add your products',
+    text: 'Customers order by product name, and prices always come from this list.',
+    points: ['Add products one by one on the Products page', 'Or give your website’s address and choose which products to import', 'Or upload a CSV or JSON file in Knowledge base. Each product needs a name and a price'],
+    href: '/dashboard/products', link: 'Open Products',
+    aside: <Table title="Example CSV" head={['name', 'price', 'stock']} rows={[['Classic Tee', '1500', '24'], ['Enamel Mug', '700', '6'], ['Canvas Tote', '900', '0']]} />,
   },
   {
-    title: 'Teach the bot about your shop',
-    text: 'Upload your FAQs, delivery and refund policies as PDF, Word or text files. The bot answers from them when customers ask.',
-    href: '/dashboard/upload',
-    link: 'Open Knowledge base',
+    id: 'teach', title: 'Teach the bot about your shop',
+    text: 'The bot answers from your files when customers ask.',
+    points: ['Upload your FAQs, delivery and refund policies', 'When something changes, delete the old file and upload the new one'],
+    href: '/dashboard/upload', link: 'Open Knowledge base',
+    aside: <Note title="Files you can use" items={['PDF', 'Word', 'Text']} />,
   },
   {
-    title: 'Try it in the test chat',
-    text: 'Write as a customer on the WhatsApp & bot page: ask questions, place an order, make a complaint. Nothing is sent on WhatsApp, and no orders are saved.',
-    href: '/dashboard/chatbot',
-    link: 'Open the test chat',
+    id: 'test', title: 'Try it in the test chat',
+    text: 'Nothing is sent on WhatsApp, and no orders are saved.',
+    points: ['Open the test chat on the WhatsApp & bot page', 'Write as a customer: ask questions, place an order, make a complaint'],
+    href: '/dashboard/chatbot', link: 'Open the test chat',
+    aside: (
+      <>
+        <p className="mb-4 font-semibold text-ink">Things to write</p>
+        <div className="space-y-2.5">
+          <Bubble from="customer">How long does delivery take?</Bubble>
+          <Bubble from="customer">2 classic tees in large please</Bubble>
+          <Bubble from="customer">I was charged twice. I want a refund.</Bubble>
+        </div>
+      </>
+    ),
   },
   {
-    title: 'Handle what the bot can’t',
-    text: 'Complaints become tickets. Anyone who asks for a person, or is very unhappy, waits for you in the Inbox with a red badge in the menu.',
-    href: '/dashboard/inbox',
-    link: 'Open Inbox',
+    id: 'inbox', title: 'Handle what the bot can’t',
+    text: 'Anyone who asks for a person, or is very unhappy, waits for you in the Inbox.',
+    points: ['Look for the red badge in the menu', 'Complaints become tickets with a category and a priority', 'Reply yourself, then hand the chat back to the bot'],
+    href: '/dashboard/inbox', link: 'Open Inbox',
+    aside: (
+      <Slip paper="pink">
+        <SlipHead title="Payment / refund" stamp="Needs you" />
+        <p className="mt-3 text-[15px] leading-[22px]">Charged twice and wants a refund. The bot is paused in this chat.</p>
+      </Slip>
+    ),
   },
   {
-    title: 'Send a campaign',
-    text: 'Import customers who agreed to hear from you, sync an approved Marketing template from Meta, then send. Anyone who replies STOP is skipped.',
-    href: '/dashboard/campaigns',
-    link: 'Open Campaigns',
+    id: 'campaign', title: 'Send a campaign', optional: true,
+    text: 'Anyone who replies STOP is skipped.',
+    points: ['Import customers who agreed to hear from you', 'Sync an approved Marketing template from Meta', 'Choose the template and send'],
+    href: '/dashboard/campaigns', link: 'Open Campaigns',
+    aside: <Table title="Example contacts file" head={['phone', 'name', 'tags']} rows={[['+92 300 0000001', 'Ayesha', 'lahore'], ['+92 300 0000002', 'Bilal', 'new']]} />,
   },
 ]
+
+function Note({ title, items }: { title: string; items: string[] }) {
+  return (
+    <>
+      <p className="font-semibold text-ink">{title}</p>
+      <ul className="mt-2 divide-y divide-line">
+        {items.map((i) => <li key={i} className="py-2.5 last:pb-0">{i}</li>)}
+      </ul>
+    </>
+  )
+}
+
+function Table({ title, head, rows }: { title: string; head: string[]; rows: string[][] }) {
+  return (
+    <table className="w-full text-left text-[15px] tabular-nums">
+      <caption className="mb-2 text-left text-base font-semibold text-ink">{title}</caption>
+      <thead>
+        <tr className="border-b border-line-strong">{head.map((h) => <th key={h} scope="col" className="py-2 pr-3 font-medium text-muted">{h}</th>)}</tr>
+      </thead>
+      <tbody className="divide-y divide-line">
+        {rows.map((r) => <tr key={r[0]}>{r.map((v) => <td key={v} className="py-2 pr-3 text-ink">{v}</td>)}</tr>)}
+      </tbody>
+    </table>
+  )
+}
 
 const FAQ = [
   {
@@ -56,7 +106,7 @@ const FAQ = [
   },
   {
     q: 'Why can’t I write my own campaign text?',
-    a: 'WhatsApp only allows promotional messages through templates Meta has approved. Create one in WhatsApp Manager, then click Sync from Meta on the Templates page.',
+    a: 'WhatsApp only allows promotional messages through templates Meta has approved. Create one in WhatsApp Manager, then open Templates from the Campaigns page and click Sync from Meta.',
   },
   {
     q: 'What is the QR code connection?',
@@ -64,7 +114,7 @@ const FAQ = [
   },
   {
     q: 'Can other tools get my orders and complaints?',
-    a: 'Yes. A webhook sends events to a web address. On Webhooks, add the address from your CRM, helpdesk, Zapier or Make, and pick the events to send.',
+    a: 'Yes. A webhook sends events to a web address. Open the menu under your name, choose Webhooks, add the address from your CRM, helpdesk, Zapier or Make, and pick the events to send.',
   },
 ]
 
@@ -73,39 +123,57 @@ const CONTACT = [
   { label: 'Message us on WhatsApp', href: 'https://wa.me/923082952571' },
 ]
 
+const SECTIONS = [
+  ...STEPS.map(({ id, title }) => ({ id, title })),
+  { id: 'questions', title: 'Common questions' },
+  { id: 'contact', title: 'Still stuck?' },
+]
+
+const SECTION = 'scroll-mt-16 md:scroll-mt-[72px] py-12 lg:py-14'
+const HEADING = 'display text-[1.625rem] md:text-[1.875rem] leading-[1.15]'
+
 export default function HelpPage() {
   return (
     <PublicPage>
       <PageIntro title="Set up your bot">Six steps, from connecting your number to your first campaign. You can stop after step 5 if you only want the bot.</PageIntro>
 
-      <div className="page divide-y divide-line">
-        <ol className="py-6 md:py-10">
+      <div className="page lg:grid lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-x-14">
+        <OnThisPage items={SECTIONS} />
+        <div className="divide-y divide-line">
           {STEPS.map((step, i) => (
-            <li key={step.title} className="py-7 grid grid-cols-[2.5rem_minmax(0,1fr)] md:grid-cols-[3rem_minmax(0,1fr)_minmax(0,1.6fr)] border-b border-dashed border-line-strong last:border-0 gap-x-5 md:gap-x-10 gap-y-2">
-              <span className="display text-[32px] md:text-4xl leading-none tabular-nums" aria-hidden="true">{i + 1}</span>
-              <h2 className="display text-lg md:text-[22px] md:pt-1">{step.title}</h2>
-              <div className="col-start-2 md:col-start-3 md:pt-1">
-                <p className="text-muted text-pretty">{step.text}</p>
-                <Link href={step.href} className="link inline-block mt-2">{step.link}</Link>
+            <section key={step.id} id={step.id} aria-labelledby={`${step.id}-title`} className={`${SECTION} grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_21rem] gap-x-12 gap-y-7 items-start`}>
+              <div>
+                <p className="flex items-center gap-3 text-[15px] font-medium text-muted">
+                  Step {i + 1}
+                  {step.optional && <span className="stamp">Optional</span>}
+                </p>
+                <h2 id={`${step.id}-title`} className={`mt-1.5 ${HEADING}`}>{step.title}</h2>
+                <p className="mt-3 text-[17px] leading-7 text-muted max-w-[560px] text-pretty">{step.text}</p>
+                <ul className="mt-5 space-y-2.5 list-disc pl-5 marker:text-brand text-ink max-w-[560px]">
+                  {step.points.map((p) => <li key={p} className="pl-1 text-pretty">{p}</li>)}
+                </ul>
+                <Link href={step.href} className="group/link inline-flex items-center gap-1.5 min-h-11 mt-3 font-medium">
+                  <span className="link">{step.link}</span>
+                  <ArrowRight className="w-4 h-4 text-brand-ink transition-transform duration-200 group-hover/link:translate-x-1" />
+                </Link>
               </div>
-            </li>
+              <div className="w-full max-w-[520px] rounded-xl border border-line bg-canvas p-5 sm:p-6">{step.aside}</div>
+            </section>
           ))}
-        </ol>
 
-        <section className="py-12 md:py-16 grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] gap-6 lg:gap-16">
-          <h2 className="display text-[22px] md:text-2xl">Common questions</h2>
-          <Faq items={FAQ} />
-        </section>
+          <section id="questions" aria-labelledby="questions-title" className={SECTION}>
+            <h2 id="questions-title" className={HEADING}>Common questions</h2>
+            <div className="mt-6"><Faq items={FAQ} /></div>
+          </section>
 
-        <section id="contact" className="py-12 md:py-16 grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] gap-6 lg:gap-16 scroll-mt-16 md:scroll-mt-[72px]">
-          <h2 className="display text-[22px] md:text-2xl">Still stuck?</h2>
-          <div>
-            <p className="text-muted">Contact us by email or WhatsApp, including if you forgot your password.</p>
-            <div className="mt-5 flex flex-col sm:flex-row gap-3">
+          <section id="contact" aria-labelledby="contact-title" className={SECTION}>
+            <h2 id="contact-title" className={HEADING}>Still stuck?</h2>
+            <p className="mt-3 text-[17px] leading-7 text-muted">Contact us by email or WhatsApp, including if you forgot your password.</p>
+            <div className="mt-6 flex flex-col sm:flex-row gap-3">
               {CONTACT.map((c) => <ButtonLink key={c.href} external href={c.href} size="lg">{c.label}</ButtonLink>)}
             </div>
-          </div>
-        </section>
+          </section>
+        </div>
       </div>
     </PublicPage>
   )

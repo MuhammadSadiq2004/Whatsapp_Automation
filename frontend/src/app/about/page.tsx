@@ -1,9 +1,24 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import CTABand from '../../components/CTABand';
+import CopyButton from '../../components/CopyButton';
 import Faq from '../../components/Faq';
 import PublicPage, { PageIntro } from '../../components/PublicPage';
+import Slip, { SlipHead } from '../../components/Slip';
 
 export const metadata: Metadata = { title: 'About' };
+
+const SPLIT = [
+  { paper: 'white', title: 'The bot handles', stamp: 'Any time', items: ['Questions about price, stock and delivery', 'Writing down each order'] },
+  { paper: 'pink', title: 'You handle', stamp: 'Needs you', items: ['Refunds', 'Payment problems', 'Anyone who asks for a person'] },
+] as const;
+
+const DATA = [
+  { title: 'Who can see them', text: 'Your dashboard needs a login, and each business can only see its own data.' },
+  { title: 'How replies are written', text: 'The bot sends customer messages, along with relevant product and policy text, to Google’s Gemini AI service.' },
+  { title: 'How they travel', text: 'Messages travel through WhatsApp, which is run by Meta.' },
+  { title: 'Your WhatsApp access token', text: 'It is stored encrypted and never shown again.' },
+];
 
 const FAQS = [
   {
@@ -11,16 +26,8 @@ const FAQS = [
     a: "Connect your WhatsApp Business number through Meta's official Cloud API, then add your products and policies. The bot answers customers from that information. Orders, complaints and chats that need a person appear in your dashboard.",
   },
   {
-    q: 'What happens to customer messages?',
-    a: "Your dashboard needs a login, and each business can only see its own data. Your WhatsApp access token is stored encrypted and never shown again. To write its replies, the bot sends customer messages, along with relevant product and policy text, to Google's Gemini AI service. Messages travel through WhatsApp, which is run by Meta.",
-  },
-  {
     q: 'Can I connect other tools?',
     a: 'Yes, with webhooks. The app can send events such as new orders, complaints and opt-outs to any web address you choose. There are no ready-made integrations for specific CRM or shop systems.',
-  },
-  {
-    q: 'How do I get help?',
-    a: 'Contact us by email or WhatsApp using the details on this page. The Help page has a step-by-step setup guide.',
   },
 ];
 
@@ -32,6 +39,8 @@ const CONTACT = [
   { label: 'Address', value: 'SEECS, NUST, Islamabad', link: null },
 ];
 
+const HEADING = 'display text-[1.75rem] md:text-[2rem] leading-[1.15]';
+
 export default function AboutPage() {
   return (
     <PublicPage>
@@ -39,35 +48,65 @@ export default function AboutPage() {
         Chatslip is for businesses whose customers ask, order and complain on WhatsApp.
       </PageIntro>
 
-      <div className="page divide-y divide-line">
-        <section className="py-12 md:py-16 grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] gap-6 lg:gap-16">
-          <h2 className="display text-[22px] md:text-2xl">Why we made it</h2>
-          <div className="text-[17px] leading-7 text-muted space-y-4 max-w-[640px] text-pretty">
-            <p className="display text-[1.625rem] md:text-3xl leading-tight">When a shop sells on WhatsApp, the chat is the shop.</p>
+      <section className="page section-y grid grid-cols-1 lg:grid-cols-2 gap-x-16 gap-y-10 items-center">
+        <div>
+          <h2 className="display-section">When a shop sells on WhatsApp, the chat is the shop</h2>
+          <div className="mt-5 space-y-4 text-[17px] leading-7 text-muted max-w-[520px] text-pretty">
             <p>
               The same questions about price, stock and delivery come in all day,
               and an order can get lost between two other conversations.
             </p>
             <p>
               The bot handles the questions it can answer from your own products and policies, and writes down each order.
-              It isn’t there to replace you. When someone wants a refund, has a payment problem or asks for a person,
-              it stops, and the chat waits in your Inbox.
+              It isn’t there to replace you. When a customer needs a person, it stops, and the chat waits in your Inbox.
             </p>
           </div>
+        </div>
+        <div className="grid sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2 gap-5 items-start">
+          {SPLIT.map((s) => (
+            <div key={s.title} className="slip-lift">
+              <Slip paper={s.paper}>
+                <SlipHead title={s.title} stamp={s.stamp} />
+                <ul className="mt-1 divide-y divide-dashed divide-line-strong text-[15px] leading-[22px]">
+                  {s.items.map((i) => <li key={i} className="py-2.5">{i}</li>)}
+                </ul>
+              </Slip>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section className="bg-canvas border-y border-line">
+        <div className="page section-y">
+          <h2 className="display-section">What happens to customer messages</h2>
+          <dl className="mt-8 lg:mt-10 grid grid-cols-1 md:grid-cols-2 gap-x-16 gap-y-8">
+            {DATA.map((d) => (
+              <div key={d.title} className="border-t border-line-strong pt-4">
+                <dt className="text-lg font-semibold text-ink">{d.title}</dt>
+                <dd className="mt-1.5 text-muted max-w-[480px] text-pretty">{d.text}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      </section>
+
+      <div className="page section-y grid grid-cols-1 lg:grid-cols-2 gap-x-16 gap-y-14">
+        <section>
+          <h2 className={HEADING}>Questions</h2>
+          <div className="mt-6"><Faq items={FAQS} /></div>
+          <p className="mt-5 text-muted">Setting up? Follow the <Link href="/help" className="link">setup guide</Link>.</p>
         </section>
 
-        <section className="py-12 md:py-16 grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] gap-6 lg:gap-16">
-          <h2 className="display text-[22px] md:text-2xl">Questions</h2>
-          <Faq items={FAQS} />
-        </section>
-
-        <section className="py-12 md:py-16 grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] gap-6 lg:gap-16">
-          <h2 className="display text-[22px] md:text-2xl">Contact</h2>
-          <dl className="space-y-3">
+        <section>
+          <h2 className={HEADING}>Contact</h2>
+          <dl className="mt-6 border-y border-line divide-y divide-line">
             {CONTACT.map((c) => (
-              <div key={c.label + c.value} className="grid sm:grid-cols-[7rem_1fr] gap-x-4">
+              <div key={c.label + c.value} className="grid sm:grid-cols-[6rem_minmax(0,1fr)] sm:items-center gap-x-4 min-h-[60px] py-2.5">
                 <dt className="text-muted">{c.label}</dt>
-                <dd className="break-words text-ink">{c.link ? <a href={c.link} className="link">{c.value}</a> : c.value}</dd>
+                <dd className="flex items-center gap-x-1.5 min-w-0 text-ink">
+                  {c.link ? <a href={c.link} className="link min-w-0 break-words">{c.value}</a> : c.value}
+                  {c.link && <CopyButton value={c.value} label={c.label.toLowerCase()} />}
+                </dd>
               </div>
             ))}
           </dl>

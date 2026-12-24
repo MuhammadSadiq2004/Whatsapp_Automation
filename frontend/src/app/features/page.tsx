@@ -2,6 +2,8 @@ import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import Bubble from '../../components/Bubble';
 import CTABand from '../../components/CTABand';
+import { Check } from '../../components/Icons';
+import OnThisPage from '../../components/OnThisPage';
 import OrderSlip from '../../components/OrderSlip';
 import PublicPage, { PageIntro } from '../../components/PublicPage';
 import Slip, { SlipHead } from '../../components/Slip';
@@ -9,11 +11,12 @@ import Slip, { SlipHead } from '../../components/Slip';
 export const metadata: Metadata = { title: 'Features' };
 
 // Only list what the app really does. Update this page when features change.
-const FEATURES: { title: string; text: string; where: string; points: string[]; example?: ReactNode }[] = [
+// Everything in the examples is made up.
+const FEATURES: { id: string; title: string; text: string; where: string; points: string[]; example: ReactNode }[] = [
   {
-    title: 'Answer customers', where: 'WhatsApp & bot',
+    id: 'answers', title: 'Answer customers', where: 'WhatsApp & bot',
     text: 'The bot replies on your WhatsApp number using your products and the files you upload.',
-    points: ['Says so when the answer isn’t in your information', 'Replies in the customer’s language', 'Sends product photos with the price', 'Friendly, professional, casual or brief'],
+    points: ['Says so when the answer isn’t in your information', 'Replies in the customer’s language', 'Sends product photos with the price', 'Friendly, professional, casual, brief or your own style'],
     example: (
       <div className="space-y-2.5">
         <Bubble from="customer">How long does delivery to Lahore take?</Bubble>
@@ -24,54 +27,112 @@ const FEATURES: { title: string; text: string; where: string; points: string[]; 
     ),
   },
   {
-    title: 'Take orders', where: 'Orders',
+    id: 'orders', title: 'Take orders', where: 'Orders',
     text: 'Customers order in the chat. The bot asks where to deliver, sends a priced summary, and places the order when they confirm.',
     points: ['Totals always use the prices you set', 'New, confirmed, preparing, completed or cancelled', 'Copy an order’s details for your courier'],
-    example: <div className="-rotate-2 max-w-sm mx-auto"><OrderSlip /></div>,
+    example: <Sheet><OrderSlip /></Sheet>,
   },
   {
-    title: 'Step in when it matters', where: 'Inbox',
+    id: 'inbox', title: 'Step in when it matters', where: 'Inbox',
     text: 'Refunds, payment problems and anyone who asks for a person wait for you, and the bot stops replying in that chat.',
     points: ['Chats that need you come first', 'Each complaint has a category and a priority', 'Take over any chat, then hand it back'],
     example: (
-      <div className="rotate-1 max-w-sm mx-auto">
+      <Sheet>
         <Slip paper="pink">
           <SlipHead title="Payment / refund" stamp="High priority" />
           <p className="mt-3 text-[15px]">Paid twice for the same order and wants a refund. The bot is paused in this chat.</p>
         </Slip>
-      </div>
+      </Sheet>
     ),
   },
   {
-    title: 'Keep the bot’s information right', where: 'Products and Knowledge base',
+    id: 'information', title: 'Keep the bot’s information right', where: 'Products and Knowledge base',
     text: 'Prices, stock and descriptions in one list. FAQs, delivery and refund policies as files.',
-    points: ['Add products by hand, or import CSV or JSON', 'Upload PDF, Word and text files', 'Delete a file and the bot stops using it'],
+    points: ['Add products by hand, from your website, or as CSV or JSON', 'Upload PDF, Word and text files', 'Delete a file and the bot stops using it'],
+    example: (
+      <Sheet>
+        <Slip paper="white">
+          <SlipHead title="Products" stamp="3 items" />
+          <Rows rows={[['Classic Tee', 'Rs. 1,500', '24 in stock'], ['Enamel Mug', 'Rs. 700', '6 left'], ['Canvas Tote', 'Rs. 900', 'Out of stock']]} />
+        </Slip>
+      </Sheet>
+    ),
   },
   {
-    title: 'Send offers', where: 'Campaigns, Contacts and Templates',
+    id: 'campaigns', title: 'Send offers', where: 'Campaigns and Contacts',
     text: 'Send a template Meta has approved to customers who agreed to hear from you.',
     points: ['Pause, resume or cancel while it sends', 'See sent, delivered, read and failed counts', 'STOP unsubscribes a customer automatically'],
+    example: (
+      <Sheet>
+        <Slip paper="blue">
+          <SlipHead title="Winter sale" stamp="Completed" />
+          <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-3 tabular-nums">
+            {[['Sent', '182'], ['Delivered', '176'], ['Read', '121'], ['Failed', '2']].map(([label, value]) => (
+              <div key={label}>
+                <dt className="text-sm text-muted">{label}</dt>
+                <dd className="display text-2xl">{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </Slip>
+      </Sheet>
+    ),
   },
   {
-    title: 'See what customers need', where: 'Support analytics',
+    id: 'analytics', title: 'See what customers need', where: 'Support analytics',
     text: 'How many complaints came in, how many were resolved, and what they were about.',
     points: ['Most common issues', 'Typical time to resolve', 'Who is waiting for a person now'],
+    example: (
+      <Sheet>
+        <Slip paper="white">
+          <SlipHead title="Common issues" stamp="Last 30 days" />
+          <ul className="mt-4 space-y-3.5 text-[15px]">
+            {([['Delivery', 9], ['Payment / refund', 6], ['Product quality', 3]] as const).map(([label, count]) => (
+              <li key={label}>
+                <p className="flex justify-between gap-4"><span>{label}</span><span className="font-semibold tabular-nums">{count}</span></p>
+                <span aria-hidden="true" className="mt-1.5 block h-2 rounded-r bg-brand" style={{ width: `${(count / 9) * 100}%` }} />
+              </li>
+            ))}
+          </ul>
+        </Slip>
+      </Sheet>
+    ),
   },
   {
-    title: 'Connect your other tools', where: 'Webhooks',
+    id: 'webhooks', title: 'Connect your other tools', where: 'Webhooks, in the menu under your name',
     text: 'Send new orders, complaints and opt-outs to any web address you choose.',
     points: ['Every message is signed', 'Failed deliveries are retried'],
+    example: (
+      <Sheet>
+        <Slip paper="white">
+          <SlipHead title="Sent to your address" stamp="Signed" />
+          <Rows rows={[['New order', 'Delivered'], ['New complaint', 'Delivered'], ['Customer opted out', 'Retrying']]} />
+        </Slip>
+      </Sheet>
+    ),
   },
 ];
 
-function Points({ feature }: { feature: (typeof FEATURES)[number] }) {
+/** A slip that prints as it comes up the screen and lifts under the pointer. */
+function Sheet({ children }: { children: ReactNode }) {
   return (
-    <>
-      <ul className="mt-5 space-y-2 list-disc pl-5 marker:text-brand text-ink">
-        {feature.points.map((p) => <li key={p}>{p}</li>)}
-      </ul>
-      <p className="text-sm text-muted mt-4">In the app: <span className="text-ink font-medium">{feature.where}</span></p>
-    </>
+    <div className="w-full max-w-sm mx-auto">
+      <div className="scroll-print"><div className="slip-lift">{children}</div></div>
+    </div>
+  );
+}
+
+/** Lines on a slip: a name, then its values on the right. */
+function Rows({ rows }: { rows: string[][] }) {
+  return (
+    <ul className="mt-1 text-[15px] tabular-nums divide-y divide-dashed divide-line-strong">
+      {rows.map(([name, ...values]) => (
+        <li key={name} className="flex flex-wrap justify-between gap-x-4 py-2.5">
+          <span className="font-medium">{name}</span>
+          <span className="flex gap-4 text-muted">{values.map((v) => <span key={v} className="last:text-right last:min-w-[5.5rem]">{v}</span>)}</span>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -79,28 +140,35 @@ export default function FeaturesPage() {
   return (
     <PublicPage>
       <PageIntro title="What it does">Everything here is in the app today, and every account has all of it.</PageIntro>
-      <ul className="page pt-6 md:pt-10">
-        {FEATURES.filter((f) => f.example).map((f) => (
-          <li key={f.title} className="py-10 md:py-14 grid md:grid-cols-2 gap-8 md:gap-16 items-center">
-            <div>
-              <h2 className="display text-[1.75rem] lg:text-4xl leading-[1.1]">{f.title}</h2>
-              <p className="text-[17px] leading-7 text-muted mt-3 max-w-[460px] text-pretty">{f.text}</p>
-              <Points feature={f} />
-            </div>
-            <div className="rounded-xl border border-line bg-canvas px-5 py-10 sm:px-10 md:min-h-[21rem] flex flex-col justify-center">{f.example}</div>
-          </li>
-        ))}
-      </ul>
-      <div className="bg-canvas border-t border-line">
-        <ul className="page section-y grid md:grid-cols-2 gap-x-16 gap-y-10">
-          {FEATURES.filter((f) => !f.example).map((f) => (
-            <li key={f.title} className="border-t border-line-strong pt-5">
-              <h2 className="display text-[22px]">{f.title}</h2>
-              <p className="text-muted mt-2 max-w-md text-pretty">{f.text}</p>
-              <Points feature={f} />
-            </li>
+      <div className="page lg:grid lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-x-14">
+        <OnThisPage items={FEATURES.map(({ id, title }) => ({ id, title }))} />
+        <div className="divide-y divide-line">
+          {FEATURES.map((f) => (
+            <section
+              key={f.id}
+              id={f.id}
+              aria-labelledby={`${f.id}-title`}
+              className="scroll-mt-16 md:scroll-mt-[72px] py-12 lg:py-16 grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] gap-x-12 gap-y-8 xl:items-center"
+            >
+              <div>
+                <h2 id={`${f.id}-title`} className="display text-[1.75rem] md:text-[2rem] leading-[1.15]">{f.title}</h2>
+                <p className="mt-3 text-[17px] leading-7 text-muted max-w-[560px] text-pretty">{f.text}</p>
+                <ul className="mt-5 space-y-3">
+                  {f.points.map((p) => (
+                    <li key={p} className="flex gap-3 text-ink">
+                      <Check className="w-5 h-5 mt-0.5 shrink-0 text-brand-ink" />
+                      {p}
+                    </li>
+                  ))}
+                </ul>
+                <p className="mt-6 text-[15px] text-muted">In the app: <span className="font-medium text-ink">{f.where}</span></p>
+              </div>
+              <div className="rounded-xl border border-line bg-canvas px-5 py-9 sm:px-8 sm:min-h-[19rem] flex flex-col justify-center">
+                <div className="w-full max-w-[520px] mx-auto">{f.example}</div>
+              </div>
+            </section>
           ))}
-        </ul>
+        </div>
       </div>
       <CTABand />
     </PublicPage>

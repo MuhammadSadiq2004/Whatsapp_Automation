@@ -10,7 +10,6 @@ import {
   Bot,
   ChartLine,
   ChevronDown,
-  FileText,
   HelpCircle,
   Inbox,
   LayoutDashboard,
@@ -33,6 +32,8 @@ interface NavItem {
   href: string
   icon: ComponentType<{ className?: string }>
   badge?: 'needs_human'
+  /** A page opened from this one, so it stays marked in the menu */
+  also?: string
 }
 
 // Ordered by how often a shop owner needs each page
@@ -42,6 +43,7 @@ const sections: { title?: string; items: NavItem[] }[] = [
       { name: 'Home', href: '/dashboard', icon: LayoutDashboard },
       { name: 'Inbox', href: '/dashboard/inbox', icon: Inbox, badge: 'needs_human' },
       { name: 'Orders', href: '/dashboard/orders', icon: ShoppingBag },
+      { name: 'Support analytics', href: '/dashboard/analytics', icon: ChartLine },
     ],
   },
   {
@@ -55,19 +57,14 @@ const sections: { title?: string; items: NavItem[] }[] = [
   {
     title: 'Marketing',
     items: [
-      { name: 'Campaigns', href: '/dashboard/campaigns', icon: Megaphone },
+      { name: 'Campaigns', href: '/dashboard/campaigns', icon: Megaphone, also: '/dashboard/templates' },
       { name: 'Contacts', href: '/dashboard/bulk-upload', icon: Users },
-      { name: 'Templates', href: '/dashboard/templates', icon: FileText },
-    ],
-  },
-  {
-    title: 'Insights & settings',
-    items: [
-      { name: 'Support analytics', href: '/dashboard/analytics', icon: ChartLine },
-      { name: 'Webhooks', href: '/dashboard/webhooks', icon: Webhook },
     ],
   },
 ]
+
+// Pages outside the menu, for the browser tab
+const OTHER_PAGES: Record<string, string> = { '/dashboard/templates': 'Templates', '/dashboard/webhooks': 'Webhooks' }
 
 const BADGE_REFRESH_MS = 60000
 
@@ -79,7 +76,7 @@ function WhatsAppStatus({ whatsapp, className }: { whatsapp?: Badges['whatsapp']
   const { connected, via, number } = whatsapp
   return (
     <Link
-      href="/dashboard/chatbot"
+      href="/dashboard/chatbot?view=number"
       className={cn('tap flex items-center gap-2 min-h-[32px] rounded-lg text-[13px] text-muted hover:text-ink transition-colors', className)}
       title={connected && number ? `Connected as ${number}` : undefined}
     >
@@ -124,6 +121,9 @@ function UserMenu({ user, onLogout }: { user: StoredUser; onLogout: () => void }
             <ThemePicker />
           </div>
           <div className="border-t border-line my-1" />
+          <Link href="/dashboard/webhooks" onClick={() => setOpen(false)} className="tap flex items-center gap-2.5 px-2.5 h-9 rounded-lg text-sm text-ink hover:bg-subtle">
+            <Webhook className="w-4 h-4 text-muted" /> Webhooks
+          </Link>
           <Link href="/help" className="tap flex items-center gap-2.5 px-2.5 h-9 rounded-lg text-sm text-ink hover:bg-subtle">
             <HelpCircle className="w-4 h-4 text-muted" /> Help & setup guide
           </Link>
@@ -181,9 +181,9 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
 
   // Browser tab title, so several open tabs can be told apart
   useEffect(() => {
-    const page = sections.flatMap((s) => s.items).find((item) => isActive(pathname, item.href))
+    const page = OTHER_PAGES[pathname] || sections.flatMap((s) => s.items).find((item) => isActive(pathname, item.href))?.name
     const waiting = badges.needs_human ? `(${badges.needs_human}) ` : ''
-    const title = `${waiting}${page ? `${page.name} · ` : ''}${APP_NAME}`
+    const title = `${waiting}${page ? `${page} · ` : ''}${APP_NAME}`
     const apply = () => { if (document.title !== title) document.title = title }
     apply()
     // Next.js can write the site-wide title after this runs, so put ours back
@@ -224,14 +224,14 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
           {section.title && <p className="px-2.5 mb-1 text-[13px] text-muted">{section.title}</p>}
           <ul className="space-y-0.5">
             {section.items.map((item) => {
-              const active = isActive(pathname, item.href)
+              const active = isActive(pathname, item.href) || (!!item.also && isActive(pathname, item.also))
               const Icon = item.icon
               const count = item.badge ? badges[item.badge] || 0 : 0
               return (
                 <li key={item.href}>
                   <Link
                     href={item.href}
-                    aria-current={active ? 'page' : undefined}
+                    aria-current={isActive(pathname, item.href) ? 'page' : active ? 'true' : undefined}
                     className={cn(
                       'tap group flex items-center gap-2.5 h-9 px-2.5 rounded-lg text-sm font-medium transition-colors',
                       active ? 'bg-brand-soft text-brand-ink' : 'text-ink hover:bg-surface'

@@ -337,6 +337,46 @@
     .slip-lift:hover {
       translate: 0 -4px;
     }
+
+    .slip-lift:hover .stamp {
+      animation: stamp 0.28s cubic-bezier(0.3, 0, 0.2, 1);
+    }
+  }
+
+  /* Pressed onto the paper again */
+  @keyframes stamp {
+    from {
+      opacity: 0.2;
+      transform: rotate(-10deg) scale(1.5);
+    }
+  }
+
+  /* The tick after copying */
+  .pop {
+    animation: pop 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  @keyframes pop {
+    from {
+      transform: scale(0.4);
+    }
+  }
+
+  /* Questions slide open. Browsers that can't animate to an automatic height just open them. */
+  @supports (interpolate-size: allow-keywords) {
+    .faq {
+      interpolate-size: allow-keywords;
+    }
+
+    .faq::details-content {
+      height: 0;
+      overflow: clip;
+      transition: height 0.22s ease-out, content-visibility 0.22s allow-discrete;
+    }
+
+    .faq[open]::details-content {
+      height: auto;
+    }
   }
 
   /*
@@ -417,6 +457,19 @@
         }
       }
 
+      /* Example messages arrive, and slips print, as they come up the screen */
+      .scroll-arrive {
+        animation: chat-arrive linear both;
+        animation-timeline: view();
+        animation-range: cover 0% cover 18%;
+      }
+
+      .scroll-print {
+        animation: print linear both;
+        animation-timeline: view();
+        animation-range: cover 2% cover 20%;
+      }
+
       /* The dashboard tips up from the page until it faces the reader */
       .scroll-settle {
         transform-origin: 50% 0;
@@ -466,7 +519,7 @@
 
   @keyframes print {
     from {
-      clip-path: inset(-10px -40px 100% -40px);
+      clip-path: inset(-10px -40px calc(100% + 10px) -40px);
       transform: translateY(-16px);
     }
     to {
@@ -504,4 +557,18 @@
       transform: none;
     }
   }
+}
+
+/*
+ * Theme spread: theme.tsx grows the new theme over the old one. These turn off the
+ * browser's own cross-fade, and keep the page clickable meanwhile.
+ */
+::view-transition {
+  pointer-events: none;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
 }

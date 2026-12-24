@@ -16,6 +16,9 @@ const FIELD_ALIASES = {
   image: ['image_url', 'image', 'image_link', 'picture', 'photo', 'photo_url', 'img']
 };
 
+const PAGE = 1000;
+const BATCH = 200;
+
 const normaliseKey = (key) => String(key).trim().toLowerCase().replace(/[\s-]+/g, '_');
 
 const pick = (record, field) => {
@@ -103,6 +106,64 @@ const toProduct = (record, sourceFile) => {
   };
 };
 
+/** Every product the brand has. Supabase returns 1,000 rows at most, so it is read in pages. */
+const loadExisting = async (tenant) => {
+  const all = [];
+  for (;;) {
+    const { data, error } = await supabase
+      .from('products')
+      .select('id, name, image_url, stock_quantity')
+      .eq('user_uuid', tenant)
+      .order('id', { ascending: true })
+      .range(all.length, all.length + PAGE - 1);
+    if (error) throw new Error(error.message || 'Failed to load products');
+    all.push(...data);
+    if (data.length < PAGE) return all;
+  }
+};
+
+/** Write rows in batches. If a batch fails, its rows go one by one so a bad one doesn't stop the rest. */
+const writeRows = async (rows, write) => {
+  let written = 0;
+  for (let i = 0; i < rows.length; i += BATCH) {
+    const batch = rows.slice(i, i + BATCH);
+    const { error } = await write(batch);
+    if (!error) { written += batch.length; continue; }
+    for (const row of batch) {
+      const { error: rowError } = await write([row]);
+      if (rowError) console.warn(`Product not saved: ${rowError.message}`);
+      else written++;
+    }
+  }
+  return written;
+};
+
+/**
+ * Add new products and update the ones with the same name (ignoring case).
+ * Nothing is deleted. `adjust(row, existing, index)` may change a row first.
+ * Returns { imported, updated, skipped }.
+ */
+const saveProducts = async (tenant, products, adjust = (row) => row) => {
+  const byName = new Map((await loadExisting(tenant)).map((p) => [p.name.trim().toLowerCase(), p]));
+  // The last one wins when a list has the same name twice
+  const rows = new Map();
+  products.forEach((product, index) => {
+    const existing = byName.get(product.name.toLowerCase());
+    rows.set(product.name.toLowerCase(), {
+      ...adjust(product, existing, index),
+      user_uuid: tenant,
+      // A list without a picture keeps the one already saved
+      image_url: product.image_url || existing?.image_url || null,
+      ...(existing ? { id: existing.id, updated_at: new Date().toISOString() } : {})
+    });
+  });
+
+  const all = [...rows.values()];
+  const updated = await writeRows(all.filter((r) => r.id), (batch) => supabase.from('products').upsert(batch, { onConflict: 'id' }));
+  const imported = await writeRows(all.filter((r) => !r.id), (batch) => supabase.from('products').insert(batch));
+  return { imported, updated, skipped: all.length - imported - updated };
+};
+
 /**
  * Import products from an uploaded catalog file.
  * Returns { imported, updated, skipped } (all zero for non-catalog files).
@@ -127,34 +188,12 @@ const importFromFile = async (tenant, fileType, buffer, fileName) => {
   }
   if (!products.length) return summary;
 
-  const { data: existing, error } = await supabase.from('products').select('id, name').eq('user_uuid', tenant);
-  if (error) throw new Error(error.message || 'Failed to load products');
-  const idByName = new Map((existing || []).map((p) => [p.name.trim().toLowerCase(), p.id]));
-
-  for (const product of products) {
-    const id = idByName.get(product.name.toLowerCase());
-    if (id) {
-      const { error: updateError } = await supabase
-        .from('products')
-        .update({ ...product, updated_at: new Date().toISOString() })
-        .eq('id', id)
-        .eq('user_uuid', tenant);
-      if (updateError) { summary.skipped++; continue; }
-      summary.updated++;
-    } else {
-      const { data: inserted, error: insertError } = await supabase
-        .from('products')
-        .insert([{ user_uuid: tenant, ...product }])
-        .select('id')
-        .single();
-      if (insertError) { summary.skipped++; continue; }
-      idByName.set(product.name.toLowerCase(), inserted.id);
-      summary.imported++;
-    }
-  }
-
+  const saved = await saveProducts(tenant, products);
+  summary.imported = saved.imported;
+  summary.updated = saved.updated;
+  summary.skipped += saved.skipped;
   console.log(`📦 Catalog ${fileName} for ${tenant}: ${summary.imported} added, ${summary.updated} updated, ${summary.skipped} skipped`);
   return summary;
 };
 
-module.exports = { importFromFile, parseRecords, toProduct, parsePrice, parseCsvLine };
+module.exports = { importFromFile, saveProducts, parseRecords, toProduct, parsePrice, parseCsvLine };

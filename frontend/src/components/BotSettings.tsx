@@ -1,9 +1,10 @@
 'use client'
 
 import { useEffect, useState, type FormEvent } from 'react'
-import { getBotSettings, saveBotSettings, type BotSettings as Settings, type BotStyle } from '@/lib/botSettingsApi'
-import { Alert, Button, Field, LoadingRows, Textarea, cn } from '@/components/ui'
-import { useToast } from '@/components/ui/feedback'
+import { getBotSettings, saveBotSettings, type BotSettings as Settings, type BotStyle, type SavedStyle } from '@/lib/botSettingsApi'
+import { Alert, Button, Field, Input, LoadingRows, Modal, Textarea, cn } from '@/components/ui'
+import { useConfirm, useToast } from '@/components/ui/feedback'
+import { Edit, Plus } from '@/components/Icons'
 
 // The same answer in each style, so the difference is easy to hear
 const STYLES: { value: BotStyle; label: string; sample: string }[] = [
@@ -13,8 +14,14 @@ const STYLES: { value: BotStyle; label: string; sample: string }[] = [
   { value: 'brief', label: 'Brief', sample: 'Yes, navy in large, Rs. 1,500. Order one?' },
 ]
 const MAX_NOTES = 1000
+const MAX_SAVED = 10
 
-function Toggle({ id, checked, onChange, title, text }: { id: string; checked: boolean; onChange: (v: boolean) => void; title: string; text: string }) {
+const cardClass = (chosen: boolean) => cn(
+  'block rounded-xl border p-4 cursor-pointer transition-colors has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand',
+  chosen ? 'border-brand ring-1 ring-brand' : 'border-line-strong hover:bg-subtle'
+)
+
+export function Toggle({ id, checked, onChange, title, text }: { id: string; checked: boolean; onChange: (v: boolean) => void; title: string; text: string }) {
   return (
     <div className="flex items-start gap-3 py-3">
       <input id={id} type="checkbox" className="checkbox mt-0.5" checked={checked} onChange={(e) => onChange(e.target.checked)} aria-describedby={`${id}-text`} />
@@ -26,8 +33,66 @@ function Toggle({ id, checked, onChange, title, text }: { id: string; checked: b
   )
 }
 
+/** Write or change one of the brand's own styles. Saved at once, apart from the settings form. */
+function StyleDialog({ style, isNew, inUse, onClose, onSave, onDelete }: {
+  style: SavedStyle; isNew: boolean; inUse: boolean; onClose: () => void; onSave: (s: SavedStyle) => Promise<void>; onDelete: () => void
+}) {
+  const [draft, setDraft] = useState(style)
+  const [error, setError] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    setSaving(true)
+    setError(null)
+    try {
+      await onSave(draft)
+    } catch (err: any) {
+      setError(err.message)
+      setSaving(false)
+    }
+  }
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      busy={saving}
+      title={isNew ? 'New style' : 'Edit style'}
+      description={inUse ? 'The bot is using this style, so changes reach customers as soon as you save.' : undefined}
+      footer={
+        <>
+          {!isNew && <Button variant="ghost" className="sm:mr-auto" onClick={onDelete} disabled={saving}>Delete</Button>}
+          <Button onClick={onClose} disabled={saving}>Cancel</Button>
+          <Button type="submit" form="style-form" variant="primary" loading={saving} disabled={!draft.name.trim() || !draft.text.trim()}>Save style</Button>
+        </>
+      }
+    >
+      <form id="style-form" onSubmit={submit} className="space-y-4">
+        {error && <Alert tone="danger">{error}</Alert>}
+        <Field label="Name" htmlFor="style-name">
+          <Input id="style-name" autoFocus required maxLength={40} value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} placeholder="Eid sale" />
+        </Field>
+        <Field label="How should the bot chat?" hint={`Tone, words to use or avoid, how long replies are. ${draft.text.length} of ${MAX_NOTES} characters`} htmlFor="style-text">
+          <Textarea
+            id="style-text"
+            rows={5}
+            required
+            maxLength={MAX_NOTES}
+            value={draft.text}
+            onChange={(e) => setDraft({ ...draft, text: e.target.value })}
+            placeholder="Talk like a polite shopkeeper from Lahore. Greet with “Assalam o alaikum”, keep replies to two sentences and use one emoji at most."
+          />
+        </Field>
+      </form>
+    </Modal>
+  )
+}
+
 export default function BotSettings({ userUuid }: { userUuid: string }) {
   const toast = useToast()
+  const confirm = useConfirm()
+  const [editing, setEditing] = useState<SavedStyle | null>(null)
   const [saved, setSaved] = useState<Settings | null>(null)
   const [form, setForm] = useState<Settings | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -40,7 +105,7 @@ export default function BotSettings({ userUuid }: { userUuid: string }) {
   }, [userUuid])
 
   const set = <K extends keyof Settings>(key: K, value: Settings[K]) => setForm((f) => (f ? { ...f, [key]: value } : f))
-  const changed = !!form && !!saved && (['style', 'instructions', 'ask_address', 'notify_status'] as const).some((k) => (form[k] || '') !== (saved[k] || ''))
+  const changed = !!form && !!saved && (['style', 'custom_style_id', 'instructions', 'ask_address', 'notify_status'] as const).some((k) => (form[k] || '') !== (saved[k] || ''))
 
   const save = async (e: FormEvent) => {
     e.preventDefault()
@@ -48,8 +113,9 @@ export default function BotSettings({ userUuid }: { userUuid: string }) {
     setSaving(true)
     setError(null)
     try {
-      const { available: _, ...fields } = form
-      const next = await saveBotSettings(userUuid, fields)
+      // Only what this form edits: saved styles and product settings are saved in their own dialogs
+      const { style, custom_style_id, instructions, ask_address, notify_status } = form
+      const next = await saveBotSettings(userUuid, { style, custom_style_id, instructions, ask_address, notify_status })
       setSaved(next)
       setForm(next)
       toast.success('Bot settings saved', 'Try them in the test chat.')
@@ -57,6 +123,41 @@ export default function BotSettings({ userUuid }: { userUuid: string }) {
       setError(err.message)
     } finally {
       setSaving(false)
+    }
+  }
+
+  const isNew = !!editing && !form?.saved_styles.some((s) => s.id === editing.id)
+
+  /** Save the list on its own; whatever else is being changed in the form stays as it is */
+  const saveStyles = async (saved_styles: SavedStyle[], pick: Partial<Settings>, also: Partial<Settings> = {}) => {
+    const next = await saveBotSettings(userUuid, { saved_styles, ...also })
+    setSaved(next)
+    setForm((f) => (f ? { ...f, saved_styles: next.saved_styles, ...pick } : next))
+    setEditing(null)
+  }
+
+  const saveStyle = async (style: SavedStyle) => {
+    const list = form!.saved_styles
+    await saveStyles(isNew ? [...list, style] : list.map((s) => (s.id === style.id ? style : s)), isNew ? { style: 'custom', custom_style_id: style.id } : {})
+    toast.success('Style saved', isNew ? 'Click Save below to start using it.' : undefined)
+  }
+
+  const removeStyle = async (style: SavedStyle) => {
+    setEditing(null)
+    const inUse = saved?.custom_style_id === style.id
+    const ok = await confirm({
+      title: `Delete “${style.name}”?`,
+      description: inUse ? 'The bot is using this style. It will switch to Friendly.' : 'This can’t be undone.',
+      confirmLabel: 'Delete',
+      danger: true,
+    })
+    if (!ok) return
+    try {
+      const friendly = { style: 'friendly', custom_style_id: null } as const
+      await saveStyles(form!.saved_styles.filter((s) => s.id !== style.id), form!.custom_style_id === style.id ? friendly : {}, inUse ? { style: 'friendly' } : {})
+      toast.success('Style deleted')
+    } catch (err: any) {
+      toast.error('Couldn’t delete the style', err.message)
     }
   }
 
@@ -81,20 +182,35 @@ export default function BotSettings({ userUuid }: { userUuid: string }) {
               {STYLES.map((s) => (
                 <label
                   key={s.value}
-                  className={cn(
-                    'block rounded-xl border p-4 cursor-pointer transition-colors has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand',
-                    form.style === s.value ? 'border-brand ring-1 ring-brand' : 'border-line-strong hover:bg-subtle'
-                  )}
+                  className={cardClass(form.style === s.value)}
                 >
                   <span className="flex items-center gap-2.5 text-sm font-semibold text-ink">
-                    <input type="radio" name="style" value={s.value} checked={form.style === s.value} onChange={() => set('style', s.value)} className="w-4 h-4 accent-brand" />
+                    <input type="radio" name="style" value={s.value} checked={form.style === s.value} onChange={() => setForm({ ...form, style: s.value, custom_style_id: null })} className="w-4 h-4 accent-brand" />
                     {s.label}
                   </span>
                   <span className="block mt-2.5 rounded-2xl rounded-bl-md bg-brand-soft text-ink text-sm px-3 py-2">{s.sample}</span>
                 </label>
               ))}
+              {form.saved_styles.map((s) => (
+                <div key={s.id} className="relative">
+                  <label className={cn(cardClass(form.custom_style_id === s.id), 'h-full')}>
+                    <span className="flex items-center gap-2.5 pr-9 text-sm font-semibold text-ink">
+                      <input type="radio" name="style" value={s.id} checked={form.custom_style_id === s.id} onChange={() => setForm({ ...form, style: 'custom', custom_style_id: s.id })} className="shrink-0 w-4 h-4 accent-brand" />
+                      <span className="min-w-0 break-words">{s.name}</span>
+                    </span>
+                    <span className="mt-2.5 text-sm text-muted break-words line-clamp-2">{s.text}</span>
+                  </label>
+                  <Button variant="ghost" size="icon-sm" icon={Edit} className="absolute top-2 right-2" aria-label={`Edit ${s.name}`} title="Edit" onClick={() => setEditing(s)} />
+                </div>
+              ))}
             </div>
           </fieldset>
+          <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
+            <Button size="sm" icon={Plus} disabled={!form.available || form.saved_styles.length >= MAX_SAVED} onClick={() => setEditing({ id: `s${Date.now().toString(36)}`, name: '', text: '' })}>New style</Button>
+            <p className="text-[13px] text-muted">
+              {form.saved_styles.length >= MAX_SAVED ? `You have ${MAX_SAVED} styles of your own, the most you can save.` : 'Describe in your own words how the bot should chat.'}
+            </p>
+          </div>
 
           <Field label="Notes for the bot (optional)" hint={`${(form.instructions || '').length} of ${MAX_NOTES} characters`} className="mt-5" htmlFor="bot-notes">
             <Textarea
@@ -121,12 +237,16 @@ export default function BotSettings({ userUuid }: { userUuid: string }) {
               checked={form.notify_status}
               onChange={(v) => set('notify_status', v)}
               title="Tell customers when their order moves on"
-              text="Sends a WhatsApp message when you mark an order confirmed, preparing, completed or cancelled. Only works within 24 hours of the customer’s last message."
+              text="Sends a WhatsApp message when you mark an order confirmed, preparing, completed or cancelled. With a WhatsApp Business number, this only works within 24 hours of the customer’s last message."
             />
           </div>
 
-          <Button type="submit" variant="primary" className="mt-4" loading={saving} disabled={!changed || !form.available}>Save</Button>
+          <Button type="submit" variant="primary" className="mt-4" loading={saving} disabled={!changed || !form.available || (form.style === 'custom' && !form.custom_style_id)}>Save</Button>
         </form>
+      )}
+      {/* Outside the form above: a form can't sit inside another */}
+      {editing && (
+        <StyleDialog key={editing.id} style={editing} isNew={isNew} inUse={saved?.custom_style_id === editing.id} onClose={() => setEditing(null)} onSave={saveStyle} onDelete={() => removeStyle(editing)} />
       )}
     </section>
   )

@@ -2,6 +2,7 @@
 
 import { useState, type ReactNode } from 'react';
 import Bubble from './Bubble';
+import PlusMinus from './PlusMinus';
 import Slip, { SlipHead } from './Slip';
 import { cn } from './ui';
 
@@ -73,16 +74,6 @@ function Scene({ chat, place, children }: { chat: ReactNode; place: string; chil
   );
 }
 
-/** A plus that turns into a minus */
-function PlusMinus({ open }: { open: boolean }) {
-  return (
-    <span aria-hidden="true" className={cn('relative w-8 h-8 shrink-0 rounded-lg border transition-colors duration-200', open ? 'border-ink' : 'border-line-strong bg-surface group-hover:border-ink')}>
-      <span className="absolute left-1/2 top-1/2 -ml-[7px] -mt-px w-3.5 h-0.5 bg-current" />
-      <span className={cn('absolute left-1/2 top-1/2 -ml-px -mt-[7px] w-0.5 h-3.5 bg-current transition-transform duration-200', open && 'rotate-90')} />
-    </span>
-  );
-}
-
 const ChatOutcomes = () => {
   // The example stays on the last case picked, also after its row is closed
   const [picked, setPicked] = useState(CASES[0].key);
@@ -93,7 +84,7 @@ const ChatOutcomes = () => {
     <section className="bg-surface">
       <div className="page section-y">
         <h2 className="display-section">Not every chat is an order</h2>
-        <div className="mt-8 lg:mt-12 grid lg:grid-cols-2 gap-8 lg:gap-16 items-start">
+        <div className="mt-8 lg:mt-12 grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-16 items-start">
           <ul className="border-t border-line">
             {CASES.map((c) => {
               const active = expanded && c.key === picked;
@@ -114,7 +105,7 @@ const ChatOutcomes = () => {
                       <span className={cn('block w-5 h-[26px] rounded-sm bg-surface ring-1 ring-line-strong transition-transform duration-200', active && '-rotate-12')} />
                     </span>
                     <span className="flex-1">{c.title}</span>
-                    <PlusMinus open={active} />
+                    <PlusMinus />
                   </button>
                   <div id={`case-${c.key}`} className={cn('relative grid transition-[grid-template-rows,visibility] duration-200', active ? 'grid-rows-[1fr] visible' : 'grid-rows-[0fr] invisible')}>
                     <div className="overflow-hidden">

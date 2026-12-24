@@ -21,7 +21,7 @@ import {
   type TextareaHTMLAttributes,
 } from 'react'
 import { createPortal } from 'react-dom'
-import { AlertTriangle, CheckCircle, Info, Loader, X, XCircle } from '../Icons'
+import { AlertTriangle, ArrowRight, CheckCircle, Info, Loader, X, XCircle } from '../Icons'
 
 export const cn = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(' ')
 
@@ -145,11 +145,16 @@ export function Badge({ tone = 'neutral', dot, children, className }: { tone?: T
 /* -------------------------------------------------------------- PageHeader */
 
 export function PageHeader({
-  title, description, actions,
-}: { title: ReactNode; description?: ReactNode; actions?: ReactNode }) {
+  title, description, actions, back,
+}: { title: ReactNode; description?: ReactNode; actions?: ReactNode; back?: { href: string; label: string } }) {
   return (
     <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3 mb-6">
       <div className="min-w-0 flex-1 basis-56">
+        {back && (
+          <Link href={back.href} className="tap inline-flex items-center gap-1 mb-1 text-sm text-muted hover:text-ink transition-colors">
+            <ArrowRight className="w-4 h-4 rotate-180" /> {back.label}
+          </Link>
+        )}
         <h1 className="display text-[1.75rem] leading-tight sm:text-[2rem]">{title}</h1>
         {description && <p className="text-sm text-muted mt-1 max-w-2xl">{description}</p>}
       </div>

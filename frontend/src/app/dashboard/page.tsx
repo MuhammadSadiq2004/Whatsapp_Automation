@@ -49,7 +49,7 @@ function getTasks(data: Overview) {
   }
   // Before the first customer this is only a setup step, shown below
   if (!data.whatsapp.connected && customers) {
-    tasks.push({ paper: 'pink', title: 'WhatsApp is not connected', text: 'The bot can’t receive or answer messages.', action: 'Reconnect', href: '/dashboard/chatbot' })
+    tasks.push({ paper: 'pink', title: 'WhatsApp is not connected', text: 'The bot can’t receive or answer messages.', action: 'Reconnect', href: '/dashboard/chatbot?view=number' })
   }
   if (pending_orders) {
     tasks.push({
@@ -125,7 +125,7 @@ export default function DashboardPage() {
           <ol className="mt-3 divide-y divide-line">
             {data.setup.map((step, i) => (
               <li key={step.key}>
-                <Link href={step.href} className={cn('tap flex items-center gap-3 py-2.5 text-sm', step.done ? 'text-muted' : 'text-ink hover:text-brand-ink')}>
+                <Link href={step.key === 'whatsapp' ? '/dashboard/chatbot?view=number' : step.href} className={cn('tap flex items-center gap-3 py-2.5 text-sm', step.done ? 'text-muted' : 'text-ink hover:text-brand-ink')}>
                   <span
                     className={cn(
                       'w-6 h-6 shrink-0 rounded-full flex items-center justify-center text-xs font-semibold tabular-nums border',

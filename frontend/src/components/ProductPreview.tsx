@@ -1,13 +1,13 @@
-import { Book, Bot, FileText, Inbox, LayoutDashboard, Megaphone, MessageCircle, Package, ShoppingBag, Users } from './Icons';
+import { Book, Bot, ChartLine, Inbox, LayoutDashboard, Megaphone, MessageCircle, Package, ShoppingBag, Users } from './Icons';
 import { Logo } from './Logo';
 import TaskSlips from './TaskSlips';
 import { Badge, ButtonLink, Stat, StatRow } from './ui';
 
 // The dashboard's real menu
 const MENU = [
-  { items: [{ label: 'Home', icon: LayoutDashboard }, { label: 'Inbox', icon: Inbox, count: 1 }, { label: 'Orders', icon: ShoppingBag }] },
+  { items: [{ label: 'Home', icon: LayoutDashboard }, { label: 'Inbox', icon: Inbox, count: 1 }, { label: 'Orders', icon: ShoppingBag }, { label: 'Support analytics', icon: ChartLine }] },
   { title: 'Your bot', items: [{ label: 'WhatsApp & bot', icon: Bot }, { label: 'Products', icon: Package }, { label: 'Knowledge base', icon: Book }] },
-  { title: 'Marketing', items: [{ label: 'Campaigns', icon: Megaphone }, { label: 'Contacts', icon: Users }, { label: 'Templates', icon: FileText }] },
+  { title: 'Marketing', items: [{ label: 'Campaigns', icon: Megaphone }, { label: 'Contacts', icon: Users }] },
 ];
 
 const ACTIVITY = [

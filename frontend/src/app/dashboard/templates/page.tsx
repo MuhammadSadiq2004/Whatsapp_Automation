@@ -53,6 +53,7 @@ export default function TemplatesPage() {
   return (
     <div className="space-y-6">
       <PageHeader
+        back={{ href: '/dashboard/campaigns', label: 'Campaigns' }}
         title="Templates"
         description="WhatsApp only allows promotional messages through templates that Meta has approved. Create them in WhatsApp Manager, then sync them here."
         actions={
