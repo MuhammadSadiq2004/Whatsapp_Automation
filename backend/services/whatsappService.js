@@ -8,9 +8,9 @@ const fs = require('fs');
 const activeSockets = new Map();
 // Requests waiting for the next QR code, per user (several dashboard polls can wait at once)
 const qrWaiters = new Map(); // Map<userUuid, Set<{ resolve, reject, timeoutId }>>
-// Most recent QR code per user, so polls that arrive after it was generated still get it
-const latestQr = new Map(); // Map<userUuid, { dataUrl, at }>
-const QR_TTL_MS = 20000; // WhatsApp rotates the QR code about every 20 seconds
+// Current QR code per user, for polls that arrive after it was generated. It stays valid until
+// WhatsApp sends the next one (60 seconds for the first, then every 20) or the connection closes.
+const latestQr = new Map(); // Map<userUuid, dataUrl>
 // Store connection status for each user
 const connectionStatus = new Map();
 // Store connection timeout timers
@@ -383,7 +383,7 @@ const createWhatsAppClient = async (userUuid, startTimeout) => {
         console.log(`📱 QR Code generated for user ${userUuid}`);
         try {
           const qrCodeDataURL = await qrcode.toDataURL(qr);
-          latestQr.set(userUuid, { dataUrl: qrCodeDataURL, at: Date.now() });
+          latestQr.set(userUuid, qrCodeDataURL);
           settleQrWaiters(userUuid, { value: qrCodeDataURL });
         } catch (error) {
           console.error('Error generating QR code:', error);
@@ -569,11 +569,7 @@ const getQRCode = async (userUuid, timeout = 30000) => {
       };
     }
 
-    // A QR code generated before this request arrived is still valid for a while
-    const cached = latestQr.get(userUuid);
-    if (cached && Date.now() - cached.at < QR_TTL_MS) {
-      return cached.dataUrl;
-    }
+    if (latestQr.has(userUuid)) return latestQr.get(userUuid);
 
     // Initialize client if not already initializing
     if (!socket || status === 'disconnected') {
