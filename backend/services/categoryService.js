@@ -1,6 +1,7 @@
 const supabase = require('../config/supabase');
 const geminiService = require('./geminiService');
 const { asLine } = require('./promptSafety');
+const { textsFor, LANGUAGES } = require('./botTexts');
 
 /**
  * Product categories, kept in products.metadata.category.
@@ -19,7 +20,7 @@ const LIST_SIZE = 8;           // products in one message
 const MIN_ITEMS = 9;           // with fewer products, categories only add a step
 const SORT_BATCH = 150;        // products per AI call
 const OTHER = 'Other';
-const FOOTER = 'Reply with a number or a name';
+const FOOTERS = Object.values(LANGUAGES).map((T) => T.listFooter);
 
 const MORE_PATTERN = /^\s*(more|show more|next|aur|aur (dikhao|dikhaen|dikhayen|bhejo)|mazeed|مزید|اور)\s*[.!]*\s*$/i;
 
@@ -99,20 +100,20 @@ const findCategory = (menu, name) => {
   return (key && menu?.find((c) => sameKey(c.name) === key)) || null;
 };
 
-const menuText = (menu) =>
-  `*What are you looking for?*\n${menu.slice(0, MAX_LISTED).map((c, i) => `${i + 1}. ${c.name}`).join('\n')}\n\n${FOOTER}${menu.length > MAX_LISTED ? ', or tell me what you need' : ''}.`;
+const menuText = (menu, T = textsFor()) =>
+  `*${T.lookingFor}*\n${menu.slice(0, MAX_LISTED).map((c, i) => `${i + 1}. ${c.name}`).join('\n')}\n\n${T.listFooter}${menu.length > MAX_LISTED ? T.orTellMe : ''}.`;
 
 /** `priceOf(product)` and `soldOut(product)` come from the bot, which knows the brand's settings. */
-const itemsText = (category, { from = 0, priceOf, soldOut }) => {
+const itemsText = (category, { from = 0, priceOf, soldOut, T = textsFor() }) => {
   const total = category.items.length;
   const shown = category.items.slice(from, from + LIST_SIZE);
   const lines = shown.map((item, i) => {
     const cheapest = item.products.reduce((a, b) => (Number(b.price) < Number(a.price) ? b : a));
     const varies = item.products.some((p) => Number(p.price) !== Number(cheapest.price));
-    return `${from + i + 1}. ${item.name} — ${varies ? 'from ' : ''}${priceOf(cheapest)}${item.products.every(soldOut) ? ' (sold out)' : ''}`;
+    return `${from + i + 1}. ${item.name} — ${varies ? T.from(priceOf(cheapest)) : priceOf(cheapest)}${item.products.every(soldOut) ? ` (${T.soldOutMark})` : ''}`;
   });
   const more = from + shown.length < total;
-  return `*${category.name}* (${from + 1}–${from + shown.length} of ${total})\n${lines.join('\n')}\n\n${FOOTER} to see it${more ? ', or *more* for the next ones' : ''}.`;
+  return `*${category.name}* (${from + 1}–${from + shown.length} ${T.of} ${total})\n${lines.join('\n')}\n\n${T.listFooter}${T.toSeeIt}${more ? T.orMore : ''}.`;
 };
 
 /**
@@ -122,8 +123,8 @@ const itemsText = (category, { from = 0, priceOf, soldOut }) => {
  *   null                nothing to do with a list
  */
 const readChoice = (menu, body, lastBotMessage) => {
-  const list = lastBotMessage?.includes(FOOTER) ? lastBotMessage : '';
-  const header = /^\*(.+)\* \(\d+–(\d+) of (\d+)\)$/m.exec(list);
+  const list = FOOTERS.some((f) => lastBotMessage?.includes(f)) ? lastBotMessage : '';
+  const header = /^\*(.+)\* \(\d+–(\d+) (?:of|\/) (\d+)\)$/m.exec(list);
   if (header && MORE_PATTERN.test(body)) {
     const category = findCategory(menu, header[1]);
     const from = Number(header[2]);

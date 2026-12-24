@@ -4,34 +4,34 @@ import type { ReactNode } from 'react'
 import Faq from '../../components/Faq'
 import OnThisPage from '../../components/OnThisPage'
 import PublicPage, { PageIntro } from '../../components/PublicPage'
-import Slip, { SlipHead } from '../../components/Slip'
+import Slip, { ExamplePanel, Sheet, SlipHead, type Paper } from '../../components/Slip'
 import { ButtonLink } from '../../components/ui'
 import { ArrowRight } from '../../components/Icons'
 import { SHOPIFY_SOON } from '@/lib/release'
 
 export const metadata: Metadata = { title: 'Setup guide' }
 
-const STEPS: { id: string; title: string; text: string; points: string[]; href: string; link: string; optional?: boolean; aside: ReactNode }[] = [
+const STEPS: { id: string; title: string; text: string; points: string[]; href: string; link: string; optional?: boolean; paper?: Paper; aside: ReactNode }[] = [
   {
     id: 'connect', title: 'Connect your WhatsApp number',
     text: 'The bot then answers customers on that number.',
     points: ['Open WhatsApp & bot', 'Enter the Phone number ID and access token from Meta', 'Not sure where they are? The page shows where to find both'],
     href: '/dashboard/chatbot?view=number', link: 'Open WhatsApp & bot',
-    aside: <Note title="What you need" items={['A WhatsApp Business account', 'The Phone number ID', 'An access token']} />,
+    aside: <Note title="What you need" stamp="From Meta" items={['A WhatsApp Business account', 'The Phone number ID', 'An access token']} />,
   },
   {
     id: 'products', title: 'Add your products',
     text: 'Customers order by product name, and prices always come from this list.',
     points: ['Add products one by one on the Products page', 'Or give your website’s address and choose which products to import', 'Or upload a CSV or JSON file in Knowledge base. Each product needs a name and a price', 'With 9 or more products, click Categories so customers can browse by kind'],
     href: '/dashboard/products', link: 'Open Products',
-    aside: <Table title="Example CSV" head={['name', 'price', 'stock']} rows={[['Classic Tee', '1500', '24'], ['Enamel Mug', '700', '6'], ['Canvas Tote', '900', '0']]} />,
+    aside: <Table title="Your products" head={['name', 'price', 'stock']} rows={[['Classic Tee', '1500', '24'], ['Enamel Mug', '700', '6'], ['Canvas Tote', '900', '0']]} />,
   },
   {
     id: 'teach', title: 'Teach the bot about your shop',
     text: 'The bot answers from your files when customers ask.',
     points: ['Upload your FAQs, delivery and refund policies', 'When something changes, delete the old file and upload the new one'],
     href: '/dashboard/upload', link: 'Open Knowledge base',
-    aside: <Note title="Files you can use" items={['PDF', 'Word', 'Text']} />,
+    aside: <Note title="Files you can use" stamp="3 types" items={['PDF', 'Word', 'Text']} />,
   },
   {
     id: 'test', title: 'Try it in the test chat',
@@ -39,14 +39,14 @@ const STEPS: { id: string; title: string; text: string; points: string[]; href: 
     points: ['Open the test chat on the WhatsApp & bot page', 'Write as a customer: ask questions, place an order, make a complaint'],
     href: '/dashboard/chatbot', link: 'Open the test chat',
     aside: (
-      <Note title="Things to write" items={['How long does delivery take?', '2 classic tees in large please', 'I was charged twice. I want a refund.']} />
+      <Note title="Things to write" stamp="Examples" items={['How long does delivery take?', '2 classic tees in large please', 'I was charged twice. I want a refund.']} />
     ),
   },
   {
     id: 'inbox', title: 'Handle what the bot can’t',
     text: 'Anyone who asks for a person, or is very unhappy, waits for you in the Inbox.',
     points: ['Look for the red badge in the menu', 'Complaints become tickets with a category and a priority', 'Reply yourself, then hand the chat back to the bot'],
-    href: '/dashboard/inbox', link: 'Open Inbox',
+    href: '/dashboard/inbox', link: 'Open Inbox', paper: 'pink',
     aside: (
       <Note title="Payment / refund" stamp="Needs you" items={['Charged twice and wants a refund', 'The bot is paused in this chat']} />
     ),
@@ -55,8 +55,8 @@ const STEPS: { id: string; title: string; text: string; points: string[]; href: 
     id: 'campaign', title: 'Send a campaign', optional: true,
     text: 'Anyone who replies STOP is skipped.',
     points: ['Import customers who agreed to hear from you', 'Sync an approved Marketing template from Meta', 'Choose the template and send'],
-    href: '/dashboard/campaigns', link: 'Open Campaigns',
-    aside: <Table title="Example contacts file" head={['phone', 'name', 'tags']} rows={[['+92 300 0000001', 'Ayesha', 'lahore'], ['+92 300 0000002', 'Bilal', 'new']]} />,
+    href: '/dashboard/campaigns', link: 'Open Campaigns', paper: 'blue',
+    aside: <Table title="Your contacts" head={['phone', 'name', 'tags']} rows={[['+92 300 0000001', 'Ayesha', 'lahore'], ['+92 300 0000002', 'Bilal', 'new']]} />,
   },
 ]
 
@@ -64,7 +64,7 @@ function Note({ title, stamp, items }: { title: string; stamp?: string; items: s
   return (
     <>
       <SlipHead title={title} stamp={stamp} />
-      <ul className="mt-1 divide-y divide-line text-[15px] leading-[22px]">
+      <ul className="mt-1 divide-y divide-dashed divide-line-strong text-[15px] leading-[22px]">
         {items.map((i) => <li key={i} className="py-2.5 last:pb-0">{i}</li>)}
       </ul>
     </>
@@ -74,11 +74,11 @@ function Note({ title, stamp, items }: { title: string; stamp?: string; items: s
 function Table({ title, head, rows }: { title: string; head: string[]; rows: string[][] }) {
   return (
     <table className="w-full text-left text-[15px] leading-[22px] tabular-nums">
-      <caption className="mb-1 text-left"><SlipHead title={title} /></caption>
+      <caption className="mb-1 text-left"><SlipHead title={title} stamp="CSV" /></caption>
       <thead>
         <tr className="border-b border-line-strong">{head.map((h) => <th key={h} scope="col" className="py-2 pr-3 font-medium text-muted">{h}</th>)}</tr>
       </thead>
-      <tbody className="divide-y divide-line">
+      <tbody className="divide-y divide-dashed divide-line-strong">
         {rows.map((r) => <tr key={r[0]}>{r.map((v) => <td key={v} className="py-2 pr-3 text-ink">{v}</td>)}</tr>)}
       </tbody>
     </table>
@@ -101,6 +101,18 @@ const FAQ = [
   {
     q: 'How does a customer confirm an order?',
     a: 'The bot sends a priced summary and the customer replies YES. The order then appears in Orders, marked New. To message customers when you move an order along, open WhatsApp & bot and switch on “Tell customers when their order moves on” in the bot’s settings.',
+  },
+  {
+    q: 'How do customers pay?',
+    a: 'Open WhatsApp & bot, switch on “Send my payment details after each order” and write down your Easypaisa, JazzCash or bank details. The bot sends them after an order and asks for a screenshot. It appears with the order in Orders. Check in your own account that the money arrived, then choose “Payment received” or “Not received”. The bot never marks an order as paid by itself.',
+  },
+  {
+    q: 'How do I send a tracking number?',
+    a: 'In Orders, click “Send out for delivery” and paste the number from your courier. The customer gets it on WhatsApp if they wrote to you in the last 24 hours.',
+  },
+  {
+    q: 'What happens with voice messages?',
+    a: 'AI writes them down and the bot answers them like typed messages. You can read what was said in the Inbox. If a recording can’t be understood, the bot asks the customer to send it again or type it.',
   },
   {
     q: 'Why can’t I write my own campaign text?',
@@ -139,7 +151,7 @@ export default function HelpPage() {
         <OnThisPage items={SECTIONS} />
         <div className="divide-y divide-line">
           {STEPS.map((step, i) => (
-            <section key={step.id} id={step.id} aria-labelledby={`${step.id}-title`} className={`${SECTION} grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_21rem] gap-x-12 gap-y-7 items-start`}>
+            <section key={step.id} id={step.id} aria-labelledby={`${step.id}-title`} className={`${SECTION} grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] gap-x-12 gap-y-8 xl:items-center`}>
               <div>
                 <p className="flex items-center gap-3 text-[15px] font-medium text-muted">
                   Step {i + 1}
@@ -155,7 +167,7 @@ export default function HelpPage() {
                   <ArrowRight className="w-4 h-4 text-brand-ink transition-transform duration-200 group-hover/link:translate-x-1" />
                 </Link>
               </div>
-              <div className="w-full max-w-[520px]"><Slip paper="white">{step.aside}</Slip></div>
+              <ExamplePanel className="sm:min-h-[19rem]"><Sheet><Slip paper={step.paper || 'white'}>{step.aside}</Slip></Sheet></ExamplePanel>
             </section>
           ))}
 

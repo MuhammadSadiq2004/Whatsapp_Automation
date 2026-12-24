@@ -15,6 +15,8 @@ const STYLES: { value: BotStyle; label: string; sample: string }[] = [
 ]
 const MAX_NOTES = 1000
 const MAX_SAVED = 10
+// What the form below edits. Saved styles and product settings are saved in their own dialogs.
+const FORM_KEYS = ['style', 'custom_style_id', 'instructions', 'ask_address', 'notify_status', 'remind_unconfirmed', 'ask_payment', 'payment_details', 'allow_cod'] as const
 
 const cardClass = (chosen: boolean) => cn(
   'block rounded-xl border p-4 cursor-pointer transition-colors has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand',
@@ -105,7 +107,8 @@ export default function BotSettings({ userUuid }: { userUuid: string }) {
   }, [userUuid])
 
   const set = <K extends keyof Settings>(key: K, value: Settings[K]) => setForm((f) => (f ? { ...f, [key]: value } : f))
-  const changed = !!form && !!saved && (['style', 'custom_style_id', 'instructions', 'ask_address', 'notify_status'] as const).some((k) => (form[k] || '') !== (saved[k] || ''))
+  const changedKeys = form && saved ? FORM_KEYS.filter((k) => (form[k] || '') !== (saved[k] || '')) : []
+  const missingDetails = !!form?.ask_payment && !form.payment_details?.trim()
 
   const save = async (e: FormEvent) => {
     e.preventDefault()
@@ -113,9 +116,11 @@ export default function BotSettings({ userUuid }: { userUuid: string }) {
     setSaving(true)
     setError(null)
     try {
-      // Only what this form edits: saved styles and product settings are saved in their own dialogs
-      const { style, custom_style_id, instructions, ask_address, notify_status } = form
-      const next = await saveBotSettings(userUuid, { style, custom_style_id, instructions, ask_address, notify_status })
+      const { style, custom_style_id } = form
+      const next = await saveBotSettings(userUuid, {
+        ...Object.fromEntries(changedKeys.map((k) => [k, form[k]])),
+        ...(changedKeys.includes('style') || changedKeys.includes('custom_style_id') ? { style, custom_style_id } : {}),
+      })
       setSaved(next)
       setForm(next)
       toast.success('Bot settings saved', 'Try them in the test chat.')
@@ -237,11 +242,51 @@ export default function BotSettings({ userUuid }: { userUuid: string }) {
               checked={form.notify_status}
               onChange={(v) => set('notify_status', v)}
               title="Tell customers when their order moves on"
-              text="Sends a WhatsApp message when you mark an order confirmed, preparing, completed or cancelled. With a WhatsApp Business number, this only works within 24 hours of the customer’s last message."
+              text="Sends a WhatsApp message when you mark an order confirmed, preparing, out for delivery, completed or cancelled. With a WhatsApp Business number, this only works within 24 hours of the customer’s last message."
+            />
+            <Toggle
+              id="remind-unconfirmed"
+              checked={form.remind_unconfirmed}
+              onChange={(v) => set('remind_unconfirmed', v)}
+              title="Remind customers who didn’t confirm"
+              text="One WhatsApp message, about 3 hours after an order summary got no answer. Only between 9 am and 9 pm, and never to someone who replied STOP."
             />
           </div>
 
-          <Button type="submit" variant="primary" className="mt-4" loading={saving} disabled={!changed || !form.available || (form.style === 'custom' && !form.custom_style_id)}>Save</Button>
+          <h3 className="mt-6 font-semibold text-ink">Payment</h3>
+          <div className="mt-1 divide-y divide-line border-y border-line">
+            <Toggle
+              id="ask-payment"
+              checked={form.ask_payment}
+              onChange={(v) => set('ask_payment', v)}
+              title="Send my payment details after each order"
+              text="The customer is asked for a screenshot. It appears with the order, and you decide whether the money arrived."
+            />
+            {form.ask_payment && (
+              <>
+                <Field label="How customers can pay you" hint={`Sent exactly as you write it. ${(form.payment_details || '').length} of ${MAX_NOTES} characters`} className="py-4" htmlFor="payment-details">
+                  <Textarea
+                    id="payment-details"
+                    rows={3}
+                    maxLength={MAX_NOTES}
+                    required
+                    value={form.payment_details || ''}
+                    onChange={(e) => set('payment_details', e.target.value)}
+                    placeholder={'Easypaisa: 0300 0000000, Tee House\nMeezan Bank: PK00 MEZN 0000 0000 0000 0000'}
+                  />
+                </Field>
+                <Toggle
+                  id="allow-cod"
+                  checked={form.allow_cod}
+                  onChange={(v) => set('allow_cod', v)}
+                  title="Cash on delivery is fine too"
+                  text="The message then says customers can also pay when the order arrives."
+                />
+              </>
+            )}
+          </div>
+
+          <Button type="submit" variant="primary" className="mt-4" loading={saving} disabled={!changedKeys.length || missingDetails || !form.available || (form.style === 'custom' && !form.custom_style_id)}>Save</Button>
         </form>
       )}
       {/* Outside the form above: a form can't sit inside another */}

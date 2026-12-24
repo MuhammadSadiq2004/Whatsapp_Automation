@@ -3,6 +3,8 @@ const fileProcessingService = require('../services/fileProcessingService');
 const embeddingService = require('../services/embeddingService');
 const whatsappService = require('../services/whatsappService');
 const orderService = require('../services/orderService');
+const paymentService = require('../services/paymentService');
+const { asLine } = require('../services/promptSafety');
 const categoryService = require('../services/categoryService');
 const botService = require('../services/botService');
 const botSettings = require('../services/botSettingsService');
@@ -300,13 +302,24 @@ const getOrders = async (req, res) => {
   }
 };
 
+/** Courier or tracking number as the shop typed it: one line, without WhatsApp's formatting marks. */
+const cleanDetail = (value, what) => {
+  if (value !== null && typeof value !== 'string') throw Object.assign(new Error(`${what} must be text`), { status: 400 });
+  const text = asLine(value).replace(/[*_~`]/g, '');
+  if (text.length > 60) throw Object.assign(new Error(`${what} is too long (60 characters at most)`), { status: 400 });
+  return text || null;
+};
+
 /**
- * Update order status (only for orders that belong to the logged-in account)
+ * Update order status (only for orders that belong to the logged-in account).
+ * With status "shipped" also { courier, tracking_number }. `notify` true or
+ * false decides whether this update is sent to the customer; without it the
+ * brand's setting does.
  */
 const updateOrderStatus = async (req, res) => {
   try {
     const { order_id } = req.params;
-    const { status } = req.body;
+    const { status, notify } = req.body;
 
     if (!status) {
       return res.status(400).json({
@@ -323,7 +336,12 @@ const updateOrderStatus = async (req, res) => {
     }
 
     const current = await orderService.getOrderById(order_id, req.tenant);
-    const updatedOrder = current && await orderService.updateOrderStatus(order_id, status, req.tenant);
+    const delivery = {};
+    if (status === 'shipped') {
+      if (req.body.courier !== undefined) delivery.courier = cleanDetail(req.body.courier, 'The courier');
+      if (req.body.tracking_number !== undefined) delivery.tracking_number = cleanDetail(req.body.tracking_number, 'The tracking number');
+    }
+    const updatedOrder = current && await orderService.updateOrderStatus(order_id, status, req.tenant, delivery);
 
     if (!updatedOrder) {
       return res.status(404).json({
@@ -332,7 +350,8 @@ const updateOrderStatus = async (req, res) => {
       });
     }
 
-    const notified = current.status === status ? null : await messagingService.notifyOrderStatus(req.tenant, updatedOrder);
+    const changed = current.status !== status || Object.keys(delivery).some((key) => (current[key] ?? null) !== updatedOrder[key]);
+    const notified = changed ? await messagingService.notifyOrderStatus(req.tenant, updatedOrder, typeof notify === 'boolean' ? notify : undefined) : null;
 
     res.status(200).json({
       success: true,
@@ -350,6 +369,28 @@ const updateOrderStatus = async (req, res) => {
   }
 };
 
+/** The payment screenshots a customer sent for an order */
+const getPaymentProofs = async (req, res) => {
+  try {
+    res.status(200).json({ success: true, data: await paymentService.listProofs(req.tenant, req.params.order_id) });
+  } catch (error) {
+    console.error('Error loading payment pictures:', error.message);
+    res.status(error.status || 500).json({ success: false, message: error.status ? error.message : 'Failed to load the pictures' });
+  }
+};
+
+/** A person at the shop says whether the money arrived: { paid: true | false }. The customer is told. */
+const decidePayment = async (req, res) => {
+  try {
+    if (typeof req.body?.paid !== 'boolean') return res.status(400).json({ success: false, message: 'paid must be true or false' });
+    const order = await paymentService.decide(req.tenant, req.params.order_id, req.body.paid);
+    res.status(200).json({ success: true, data: order, notified: await messagingService.notifyPayment(req.tenant, order) });
+  } catch (error) {
+    console.error('Error updating payment:', error.message);
+    res.status(error.status || 500).json({ success: false, message: error.status ? error.message : 'Failed to update the payment' });
+  }
+};
+
 /** The pending order as the browser sent it back. Only ever used in the test chat. */
 const cleanTestDraft = (draft) => {
   if (!draft || typeof draft !== 'object' || !Array.isArray(draft.items)) return null;
@@ -361,6 +402,7 @@ const cleanTestDraft = (draft) => {
     })),
     total: Number(draft.total) || 0,
     currency: text(draft.currency),
+    language: text(draft.language),
     address: text(draft.address),
     partial_address: text(draft.partial_address)
   };
@@ -492,6 +534,8 @@ module.exports = {
   createProduct,
   getOrders,
   updateOrderStatus,
+  getPaymentProofs,
+  decidePayment,
   sendMessage,
   getDocuments
 };

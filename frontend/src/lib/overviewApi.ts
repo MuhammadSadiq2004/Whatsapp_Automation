@@ -30,6 +30,7 @@ export interface Overview {
     replies: number
     orders: number
     pending_orders: number
+    payments_to_check?: number
     revenue: number
     currency: string | null
     open_tickets: number

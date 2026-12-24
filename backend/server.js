@@ -13,6 +13,7 @@ const campaignRoutes = require('./routes/campaignRoutes');
 const webhookSettingsRoutes = require('./routes/webhookSettingsRoutes');
 const ticketService = require('./services/ticketService');
 const campaignService = require('./services/campaignService');
+const reminderService = require('./services/reminderService');
 const webhookService = require('./services/webhookService');
 const whatsappService = require('./services/whatsappService');
 const shopifyRoutes = require('./routes/shopifyRoutes');
@@ -159,6 +160,15 @@ app.listen(PORT, async () => {
   setInterval(() => {
     ticketService.autoResolveStale().catch((error) => console.error('❌ Auto-resolve failed:', error.message));
   }, 15 * 60 * 1000).unref();
+
+  // Remind customers of an order they never confirmed (every 5 minutes, one round at a time)
+  let remindersBusy = false;
+  setInterval(async () => {
+    if (remindersBusy) return;
+    remindersBusy = true;
+    await reminderService.sendDue().catch((error) => console.error('❌ Reminders:', error.message));
+    remindersBusy = false;
+  }, 5 * 60 * 1000).unref();
 
   // Shopify: read shops again at intervals, and finish orders that are still waiting (every minute, one round at a time)
   let shopifyBusy = false;

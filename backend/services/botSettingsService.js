@@ -16,7 +16,8 @@ const STYLES = {
 };
 
 const PRODUCT_DEFAULTS = { track_stock: false, send_photos: true, suggest_products: false };
-const DEFAULTS = { style: 'friendly', custom_style: null, saved_styles: [], instructions: null, ask_address: true, notify_status: false, ...PRODUCT_DEFAULTS };
+const PAYMENT_DEFAULTS = { ask_payment: false, payment_details: null, allow_cod: true, remind_unconfirmed: false }; // migration 013
+const DEFAULTS = { style: 'friendly', custom_style: null, saved_styles: [], instructions: null, ask_address: true, notify_status: false, ...PRODUCT_DEFAULTS, ...PAYMENT_DEFAULTS };
 const MAX_INSTRUCTIONS = 1000; // also the limit for the text of a saved style
 const MAX_SAVED = 10;
 const MAX_NAME = 40;
@@ -84,12 +85,17 @@ const saveSettings = async (tenant, input = {}) => {
   }
   if (input.instructions !== undefined) row.instructions = cleanText(input.instructions, 'The notes text');
   if (input.saved_styles !== undefined) row.saved_styles = cleanStyles(input.saved_styles);
-  for (const key of ['ask_address', 'notify_status', ...Object.keys(PRODUCT_DEFAULTS)]) {
+  if (input.payment_details !== undefined) row.payment_details = cleanText(input.payment_details, 'The payment details');
+  for (const key of ['ask_address', 'notify_status', 'ask_payment', 'allow_cod', 'remind_unconfirmed', ...Object.keys(PRODUCT_DEFAULTS)]) {
     if (input[key] === undefined) continue;
     if (typeof input[key] !== 'boolean') throw badRequest(`${key} must be true or false`);
     row[key] = input[key];
   }
   if (!Object.keys(row).length) throw badRequest('Nothing to change');
+  if ('ask_payment' in row || 'payment_details' in row) {
+    const next = { ...(await getSettings(tenant)), ...row };
+    if (next.ask_payment && !next.payment_details) throw badRequest('Write down how customers can pay you first');
+  }
   // Keep custom_style the text of the saved style in use, also after an edit
   if (row.style === 'custom' || row.saved_styles) {
     const current = await getSettings(tenant);
@@ -107,9 +113,11 @@ const saveSettings = async (tenant, input = {}) => {
   if (isMissingTable(error)) {
     throw Object.assign(new Error('Bot settings need a database update first: run backend/migrations/008_bot_settings_and_delivery.sql'), { status: 503 });
   }
-  // Column or style value not known yet: migration 009, 010 or 011 hasn't been run
+  // Column or style value not known yet: migration 009, 010, 011 or 013 hasn't been run
   if (error && ['PGRST204', '42703', '23514'].includes(error.code)) {
-    const message = Object.keys(PRODUCT_DEFAULTS).some((key) => key in row)
+    const message = Object.keys(PAYMENT_DEFAULTS).some((key) => key in row)
+      ? 'Payment and reminder settings need a database update first: run backend/migrations/013_delivery_payments_reminders.sql'
+      : Object.keys(PRODUCT_DEFAULTS).some((key) => key in row)
       ? 'Product settings need a database update first: run backend/migrations/011_product_settings.sql'
       : 'Your own styles need a database update first: run migrations 009 and 010 in backend/migrations';
     throw Object.assign(new Error(message), { status: 503 });

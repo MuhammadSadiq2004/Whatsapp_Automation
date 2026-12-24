@@ -131,7 +131,26 @@ const createFakeSupabase = (migrationFiles) => {
     }
   }
 
-  return { client: { from: (table) => new Query(table) }, db, ready };
+  // Private file storage, kept in memory: "bucket/path" -> { data, contentType }
+  const files = new Map();
+  const storage = {
+    from: (bucket) => ({
+      upload: async (path, data, { contentType } = {}) => {
+        files.set(`${bucket}/${path}`, { data, contentType });
+        return { data: { path }, error: null };
+      },
+      remove: async (paths) => { paths.forEach((p) => files.delete(`${bucket}/${p}`)); return { data: [], error: null }; },
+      createSignedUrls: async (paths) => ({
+        data: paths.map((path) => {
+          const file = files.get(`${bucket}/${path}`);
+          return { path, signedUrl: file ? `data:${file.contentType};base64,${file.data.toString('base64')}` : null, error: file ? null : 'Not found' };
+        }),
+        error: null
+      })
+    })
+  };
+
+  return { client: { from: (table) => new Query(table), storage }, db, ready, files };
 };
 
 module.exports = { createFakeSupabase };

@@ -6,7 +6,7 @@ import { Check } from '../../components/Icons';
 import OnThisPage from '../../components/OnThisPage';
 import OrderSlip from '../../components/OrderSlip';
 import PublicPage, { PageIntro } from '../../components/PublicPage';
-import Slip, { SlipHead } from '../../components/Slip';
+import Slip, { ExamplePanel, Sheet, SlipHead } from '../../components/Slip';
 import { SHOPIFY_SOON } from '@/lib/release';
 
 export const metadata: Metadata = { title: 'Features' };
@@ -17,7 +17,7 @@ const FEATURES: { id: string; title: string; text: string; where: string; points
   {
     id: 'answers', title: 'Answer customers', where: 'WhatsApp & bot',
     text: 'The bot replies on your WhatsApp number using your products and the files you upload.',
-    points: ['Says so when the answer isn’t in your information', 'Replies in the customer’s language', 'Sends product photos with the price', 'Friendly, professional, casual, brief or your own style'],
+    points: ['Says so when the answer isn’t in your information', 'Replies in the customer’s language', 'Understands voice messages', 'Sends product photos with the price', 'Friendly, professional, casual, brief or your own style'],
     example: (
       <div className="space-y-2.5">
         <Bubble from="customer">How long does delivery to Lahore take?</Bubble>
@@ -43,7 +43,7 @@ const FEATURES: { id: string; title: string; text: string; where: string; points
   {
     id: 'orders', title: 'Take orders', where: 'Orders',
     text: 'Customers order in the chat. The bot asks where to deliver, sends a priced summary, and places the order when they confirm.',
-    points: ['Totals always use the prices you set, whatever the customer writes', 'New, confirmed, preparing, completed or cancelled', 'Optional WhatsApp update at each step, within 24 hours of the customer’s last message', 'Copy an order’s details for your courier'],
+    points: ['Totals always use the prices you set, whatever the customer writes', 'Send your Easypaisa, JazzCash or bank details after an order, and check the screenshots yourself', 'Tracking numbers sent to the customer when an order goes out', 'Optional WhatsApp update at each step, within 24 hours of the customer’s last message', 'Optional reminder for an order that was never confirmed'],
     example: <Sheet><OrderSlip /></Sheet>,
   },
   {
@@ -141,15 +141,6 @@ const FEATURES: { id: string; title: string; text: string; where: string; points
   },
 ];
 
-/** A slip that prints as it comes up the screen and lifts under the pointer. */
-function Sheet({ children }: { children: ReactNode }) {
-  return (
-    <div className="w-full max-w-sm mx-auto">
-      <div className="scroll-print"><div className="slip-lift">{children}</div></div>
-    </div>
-  );
-}
-
 /** A numbered list inside a chat message. */
 function Lines({ items }: { items: string[] }) {
   return <>{items.map((i) => <span key={i} className="block">{i}</span>)}</>;
@@ -197,9 +188,7 @@ export default function FeaturesPage() {
                 </ul>
                 <p className="mt-6 text-[15px] text-muted">In the app: <span className="font-medium text-ink">{f.where}</span></p>
               </div>
-              <div className="rounded-xl border border-line bg-canvas px-5 py-9 sm:px-8 sm:min-h-[19rem] flex flex-col justify-center">
-                <div className="w-full max-w-[520px] mx-auto">{f.example}</div>
-              </div>
+              <ExamplePanel className="sm:min-h-[19rem]">{f.example}</ExamplePanel>
             </section>
           ))}
         </div>

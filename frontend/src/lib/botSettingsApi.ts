@@ -22,6 +22,10 @@ export interface BotSettings extends ProductSettings {
   instructions: string | null
   ask_address: boolean
   notify_status: boolean
+  remind_unconfirmed: boolean
+  ask_payment: boolean
+  payment_details: string | null
+  allow_cod: boolean
   available: boolean // false until the database has been updated for these settings
 }
 

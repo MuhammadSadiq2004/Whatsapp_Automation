@@ -47,6 +47,10 @@ const DAY_MS = 24 * 60 * 60 * 1000
 
 const displayName = (c: { contact_name: string | null; contact_phone: string }) => c.contact_name || `+${c.contact_phone}`
 
+/** What to show for a message that had no words */
+const wordless = (body?: string | null) =>
+  body === '[audio message]' ? 'Voice message the bot couldn’t understand' : body === '[image message]' ? 'Picture' : body === '[document message]' ? 'File' : null
+
 const dayLabel = (iso: string) => {
   const d = new Date(iso)
   const today = new Date()
@@ -265,7 +269,7 @@ export default function InboxPage() {
                           </span>
                           <span className="block text-[13px] text-muted truncate mt-0.5">
                             {c.last_message?.direction === 'outgoing' ? (c.last_message.sender?.startsWith('agent:') ? 'You: ' : 'Bot: ') : ''}
-                            {c.last_message?.body || 'No messages'}
+                            {wordless(c.last_message?.body) || c.last_message?.body || 'No messages'}
                           </span>
                           {(c.ticket || c.bot_paused) && (
                             <span className="flex gap-1.5 mt-1.5 flex-wrap">
@@ -372,8 +376,9 @@ export default function InboxPage() {
                               {agent ? `You${m.sender && m.sender.length > 6 ? ` (${m.sender.slice(6)})` : ''}` : 'Bot'}
                             </p>
                           )}
-                          {m.message_type === 'image' && <p className="text-[13px] text-muted">Photo sent with this caption:</p>}
-                          <p className="text-sm whitespace-pre-wrap break-words leading-relaxed">{m.body}</p>
+                          {m.message_type === 'image' && !wordless(m.body) && <p className="text-[13px] text-muted">Photo sent with this caption:</p>}
+                          {m.message_type === 'audio' && !wordless(m.body) && <p className="text-[13px] text-muted">Voice message, written down by AI:</p>}
+                          <p dir="auto" className="text-sm whitespace-pre-wrap break-words leading-relaxed">{wordless(m.body) || m.body}</p>
                           <div className="flex gap-1.5 justify-end items-center mt-0.5 text-xs text-muted">
                             {!outgoing && m.sentiment === 'negative' && <span className="text-danger-ink font-medium">Unhappy</span>}
                             {!outgoing && m.intent && INTENT_LABEL[m.intent] && <span>{INTENT_LABEL[m.intent]}</span>}

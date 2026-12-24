@@ -302,7 +302,7 @@ export interface Order {
   user_uuid: string;
   contact_phone: string;
   total_amount: number;
-  status: 'pending' | 'confirmed' | 'processing' | 'completed' | 'cancelled';
+  status: 'pending' | 'confirmed' | 'processing' | 'shipped' | 'completed' | 'cancelled';
   created_at: string;
   items: OrderItem[];
 }

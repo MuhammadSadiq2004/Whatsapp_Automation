@@ -48,6 +48,8 @@ router.delete('/website-import/:user_uuid', ownAccount, websiteImportController.
 // Order routes
 router.get('/orders/:user_uuid', ownAccount, chatbotController.getOrders);
 router.patch('/orders/:order_id/status', requireAuth, chatbotController.updateOrderStatus);
+router.get('/orders/:order_id/payment-proofs', requireAuth, chatbotController.getPaymentProofs);
+router.patch('/orders/:order_id/payment', requireAuth, chatbotController.decidePayment);
 
 // Bot style and order settings
 router.get('/bot-settings/:user_uuid', ownAccount, chatbotController.getBotSettings);

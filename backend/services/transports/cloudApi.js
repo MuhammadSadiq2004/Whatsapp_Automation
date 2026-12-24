@@ -191,6 +191,29 @@ const fetchPhoneNumber = async (phoneNumberId, accessToken) => {
   };
 };
 
+/**
+ * Download a voice message or picture a customer sent. The webhook only gives
+ * its id; Meta answers that with a link that needs the token too.
+ */
+const downloadMedia = async (accessToken, mediaId, maxBytes) => {
+  const media = await graphRequest('GET', encodeURIComponent(mediaId), accessToken);
+  if (!media?.url) throw new Error('WhatsApp gave no link for this file');
+  if (Number(media.file_size) > maxBytes) throw new Error('The file is too large');
+  const response = await fetch(media.url, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+  });
+  if (!response.ok) throw new Error(`Downloading the file returned ${response.status}`);
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of response.body) {
+    size += chunk.length;
+    if (size > maxBytes) throw new Error('The file is too large');
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
+};
+
 module.exports = {
   CloudApiError,
   sendText,
@@ -199,6 +222,7 @@ module.exports = {
   sendTemplate,
   listTemplates,
   markAsRead,
+  downloadMedia,
   fetchPhoneNumber,
   GRAPH_VERSION,
   ERROR_OUTSIDE_24H_WINDOW,

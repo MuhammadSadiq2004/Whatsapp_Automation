@@ -1,4 +1,4 @@
-const { default: makeWASocket, useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion } = require('@whiskeysockets/baileys');
+const { default: makeWASocket, useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, downloadMediaMessage, normalizeMessageContent } = require('@whiskeysockets/baileys');
 const pino = require('pino');
 const qrcode = require('qrcode');
 const path = require('path');
@@ -524,12 +524,16 @@ const createWhatsAppClient = async (userUuid, startTimeout) => {
         }
 
         const from = message.key.remoteJid;
-        const body = message.message.conversation ||
-                     message.message.extendedTextMessage?.text ||
+        // Unwraps messages from chats with disappearing messages
+        const content = normalizeMessageContent(message.message) || {};
+        const media = readMedia(message, content, socket);
+        const body = content.conversation ||
+                     content.extendedTextMessage?.text ||
+                     content.imageMessage?.caption ||
                      '';
 
         // Only one-to-one chats: skip groups, status updates and channels
-        if (!from || !isPersonalChat(from) || !body) {
+        if (!from || !isPersonalChat(from) || (!body && !media)) {
           continue;
         }
 
@@ -541,7 +545,9 @@ const createWhatsAppClient = async (userUuid, startTimeout) => {
           contactPhone: numberFromJid(from),
           contactName: message.pushName || null,
           replyTo: from,
-          body,
+          body: body || `[${media.kind} message]`,
+          media,
+          unsupported: !body,
           externalId: message.key.id
         });
       }
@@ -556,6 +562,20 @@ const createWhatsAppClient = async (userUuid, startTimeout) => {
     clearConnectionTimeout(userUuid);
     throw error;
   }
+};
+
+/** A voice message or picture to download, or null. */
+const readMedia = (message, content, socket) => {
+  const file = content.audioMessage || content.imageMessage;
+  if (!file) return null;
+  return {
+    kind: content.audioMessage ? 'audio' : 'image',
+    mimeType: file.mimetype,
+    download: (maxBytes) => {
+      if (Number(file.fileLength) > maxBytes) throw new Error('The file is too large');
+      return downloadMediaMessage(message, 'buffer', {}, { logger: pino({ level: 'silent' }), reuploadRequest: socket.updateMediaMessage });
+    }
+  };
 };
 
 /**

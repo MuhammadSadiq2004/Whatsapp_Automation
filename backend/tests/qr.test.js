@@ -16,8 +16,17 @@ fake.exports = {
   useMultiFileAuthState: async () => ({ state: {}, saveCreds: async () => {} }),
   fetchLatestBaileysVersion: async () => ({ version: [2, 3000, 1] }),
   DisconnectReason: { loggedOut: 401, restartRequired: 515 },
+  normalizeMessageContent: (m) => m?.ephemeralMessage?.message || m,
+  downloadMediaMessage: async (m) => Buffer.from(`file of ${m.key.id}`),
 };
 require.cache[file] = fake;
+
+// These are never used here: messages are caught before anything is stored or sent
+for (const [rel, value] of [['../config/supabase', {}], ['../services/botService', {}]]) {
+  const at = require.resolve(rel);
+  const m = new Module(at); m.filename = at; m.loaded = true; m.exports = value;
+  require.cache[at] = m;
+}
 
 const { getQRCode, disconnectWhatsApp, getConnectionStatus, getUserUuidByWhatsAppNumber } = require('../services/whatsappService');
 
@@ -47,6 +56,23 @@ const within = (promise, ms) => Promise.race([promise.catch(() => 'error'), slee
   await sleep(300);
   const second = await within(getQRCode(user), 1000);
   check('a new code replaces the old one', String(second).startsWith('data:image/') && second !== first);
+
+  // ---------- voice messages and pictures ----------
+  const messagingService = require('../services/messagingService');
+  const realInbound = messagingService.handleInbound;
+  const got = [];
+  messagingService.handleInbound = async (m) => { got.push(m); };
+  const arrive = (id, message) => ev.emit('messages.upsert', { messages: [{ key: { remoteJid: '923001234567@s.whatsapp.net', id }, message }] });
+  arrive('V1', { audioMessage: { mimetype: 'audio/ogg; codecs=opus', fileLength: 900 } });
+  arrive('I1', { ephemeralMessage: { message: { imageMessage: { mimetype: 'image/jpeg', caption: 'paid', fileLength: 5000 } } } });
+  arrive('R1', { reactionMessage: { text: 'x' } });
+  arrive('T1', { conversation: 'hello' });
+  await sleep(50);
+  check('a voice message is passed on with its recording', got[0]?.media?.kind === 'audio' && got[0].unsupported && (await got[0].media.download(1000)).toString() === 'file of V1');
+  check('one that is too big is not downloaded', await (async () => got[0].media.download(100))().then(() => false, (e) => /too large/.test(e.message)));
+  check('a picture keeps its caption, also with disappearing messages on', got[1]?.media?.kind === 'image' && got[1].body === 'paid' && !got[1].unsupported);
+  check('reactions are left alone, text works as before', got.length === 3 && got[2].body === 'hello' && !got[2].media && !got[2].unsupported);
+  messagingService.handleInbound = realInbound;
 
   // ---------- disconnecting ----------
   const saved = path.join(process.env.WHATSAPP_AUTH_DIR, user);

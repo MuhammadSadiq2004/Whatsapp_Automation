@@ -8,6 +8,9 @@ const contactService = require('./contactService');
 const campaignService = require('./campaignService');
 const webhookService = require('./webhookService');
 const { downloadImage } = require('./imageService');
+const voiceService = require('./voiceService');
+const paymentService = require('./paymentService');
+const { textsFor } = require('./botTexts');
 
 /**
  * One path for every WhatsApp message, whichever transport carried it:
@@ -21,9 +24,6 @@ const { downloadImage } = require('./imageService');
 
 const MAX_TEXT_LENGTH = 4096; // WhatsApp's limit for one text message
 const MAX_BUTTON_TEXT = 1024; // ...and for a message with buttons, or a caption
-const UNSUPPORTED_REPLY = "Sorry, I can only read text messages for now. Please type your question.";
-const BUSY_REPLY = "I'm processing many requests right now. Please try again in a minute!";
-const ERROR_REPLY = "I'm having trouble processing your message right now. Please try again later.";
 
 // Delivery receipts can arrive out of order; never move a message backwards.
 const STATUS_RANK = { pending: 0, sent: 1, delivered: 2, read: 3 };
@@ -167,11 +167,13 @@ const sendText = async ({ tenant, provider, account, conversationId, replyTo, te
  * @param {string} inbound.body          message text
  * @param {string} [inbound.externalId]  WhatsApp message id, for de-duplication
  * @param {string} [inbound.buttonId]   id of the reply button the customer tapped
- * @param {boolean} [inbound.unsupported] true for media and other non-text messages
+ * @param {object} [inbound.media]      { kind: 'audio'|'image', mimeType, download(maxBytes) } of a voice message or picture
+ * @param {boolean} [inbound.unsupported] true when the message has no text
  * @returns {{ duplicate: boolean, reply?: string }}
  */
 const handleInbound = async (inbound) => {
-  const { tenant, provider, account, contactPhone, contactName, replyTo, body, externalId, buttonId, unsupported } = inbound;
+  const { tenant, provider, account, contactPhone, contactName, replyTo, externalId, buttonId, media } = inbound;
+  let { body, unsupported } = inbound;
 
   const conversation = await touchConversation(tenant, contactPhone, contactName, provider, replyTo);
 
@@ -182,12 +184,27 @@ const handleInbound = async (inbound) => {
     direction: 'incoming',
     body,
     provider,
+    message_type: media?.kind || 'text',
     external_id: externalId || null
   });
 
   if (!stored) {
     console.log(`⏭️ Duplicate delivery of ${externalId} for ${tenant} - already handled`);
     return { duplicate: true };
+  }
+
+  // A voice message is written down first and is then a message like any other,
+  // also for the staff, who read it in the Inbox
+  let voiceError = null;
+  if (media?.kind === 'audio') {
+    try {
+      body = await voiceService.transcribe({ ...media, language: conversation.language });
+      unsupported = false;
+      await updateMessage(stored.id, { body });
+    } catch (error) {
+      voiceError = error;
+      console.error(`❌ Voice message from ${contactPhone} not understood:`, error.message);
+    }
   }
 
   console.log(`📨 [${provider}] ${tenant} <- ${contactPhone}: "${body.slice(0, 100)}"`);
@@ -207,16 +224,27 @@ const handleInbound = async (inbound) => {
   }
   if (keyword) {
     // Answered even while a person handles the chat: opting out must always work
-    await updateMessage(stored.id, { intent: `opt_${keyword.keyword === 'stop' ? 'out' : 'in'}` }).catch(() => {});
+    await updateMessage(stored.id, { intent: `opt_${keyword === 'stop' ? 'out' : 'in'}` }).catch(() => {});
     if (provider === 'cloud_api' && externalId) {
       cloudApi.markAsRead(account, whatsappAccountService.getAccessToken(account), externalId).catch(() => {});
     }
+    const text = textsFor(conversation.language)[keyword === 'stop' ? 'stopped' : 'started'];
     try {
-      await sendText({ tenant, provider, account, conversationId: conversation.id, replyTo, text: keyword.reply, intent: 'opt_out_confirmation' });
+      await sendText({ tenant, provider, account, conversationId: conversation.id, replyTo, text, intent: 'opt_out_confirmation' });
     } catch {
       // Already logged and stored as 'failed'
     }
-    return { duplicate: false, reply: keyword.reply, keyword: keyword.keyword };
+    return { duplicate: false, reply: text, keyword };
+  }
+
+  // A picture from someone who still has to pay is kept with their order, also while a person has the chat
+  let proofReply = null;
+  if (media?.kind === 'image') {
+    try {
+      proofReply = await paymentService.receivePicture({ ...media, tenant, contactPhone, caption: unsupported ? '' : body, language: conversation.language });
+    } catch (error) {
+      console.error(`❌ Picture from ${contactPhone} not checked for a payment:`, error.message);
+    }
   }
 
   if (conversation.bot_paused) {
@@ -240,8 +268,15 @@ const handleInbound = async (inbound) => {
   let buttons = [];
   let cards = [];
   let intent = null;
-  if (unsupported) {
-    reply = UNSUPPORTED_REPLY;
+  // After the bot has answered, the conversation's language is the one of this message
+  const say = () => textsFor(conversation.language);
+  if (proofReply) {
+    reply = proofReply;
+    intent = 'payment_proof';
+  } else if (voiceError) {
+    reply = voiceError.isQuotaError || voiceError.isServiceError ? say().busy : say().voiceFailed;
+  } else if (unsupported) {
+    reply = say().unsupported;
   } else {
     try {
       const outcome = await botService.generateReply({
@@ -275,11 +310,11 @@ const handleInbound = async (inbound) => {
       }
     } catch (error) {
       console.error(`❌ Bot failed for ${tenant}:`, error.message);
-      reply = error.isQuotaError || error.isServiceError ? BUSY_REPLY : ERROR_REPLY;
+      reply = error.isQuotaError || error.isServiceError ? say().busy : say().error;
     }
   }
 
-  if (!reply || !reply.trim()) reply = ERROR_REPLY;
+  if (!reply || !reply.trim()) reply = say().error;
 
   try {
     const channel = { tenant, provider, account, conversationId: conversation.id, replyTo, intent };
@@ -366,7 +401,7 @@ const loadChannel = async (tenant, conversationId) => {
   const replyTo = conversation.reply_to ||
     (provider === 'cloud_api' ? conversation.contact_phone : `${conversation.contact_phone}@s.whatsapp.net`);
 
-  return { tenant, provider, account, conversationId: conversation.id, replyTo };
+  return { tenant, provider, account, conversationId: conversation.id, replyTo, language: conversation.language };
 };
 
 /**
@@ -387,25 +422,15 @@ const sendAgentReply = async ({ tenant, conversationId, text, agent }) => {
   return rows;
 };
 
-const STATUS_MESSAGES = {
-  confirmed: 'is confirmed.',
-  processing: 'is being prepared.',
-  completed: 'is complete. Thank you for ordering with us!',
-  cancelled: 'has been cancelled. Reply here if you have a question about it.'
-};
-
 /**
- * Tell the customer their order moved on, if the brand switched that on.
- * Never throws: the order is already updated. Returns { sent, reason }, or
- * null when there was nothing to send.
+ * Tell the customer something about their order. `write(T, number)` makes the
+ * text. Never throws: the order is already updated. Returns { sent, reason }.
  */
-const notifyOrderStatus = async (tenant, order) => {
-  const message = STATUS_MESSAGES[order.status];
-  if (!message || !order.conversation_id) return null;
+const tellAboutOrder = async (tenant, order, write) => {
+  if (!order.conversation_id) return { sent: false, reason: 'This order has no WhatsApp chat' };
   try {
-    if (!(await botSettings.getSettings(tenant)).notify_status) return null;
     const channel = await loadChannel(tenant, order.conversation_id);
-    await sendText({ ...channel, text: `Your order *${botService.orderNumber(order)}* ${message}`, intent: 'order_update' });
+    await sendText({ ...channel, text: write(textsFor(channel.language), botService.orderNumber(order)), intent: 'order_update' });
     return { sent: true };
   } catch (error) {
     return {
@@ -417,12 +442,36 @@ const notifyOrderStatus = async (tenant, order) => {
   }
 };
 
+/**
+ * Tell the customer their order moved on. `wanted` is the shop's choice for
+ * this one update; without it the brand's setting decides. Returns null when
+ * there was nothing to send.
+ */
+const notifyOrderStatus = async (tenant, order, wanted) => {
+  if (!textsFor().status[order.status] || (!order.conversation_id && !wanted)) return null;
+  try {
+    if (!(wanted ?? (await botSettings.getSettings(tenant)).notify_status)) return null;
+  } catch (error) {
+    return { sent: false, reason: error.message };
+  }
+  return tellAboutOrder(tenant, order, (T, number) => [
+    T.status[order.status](number),
+    order.status === 'shipped' && order.courier && `${T.courier}: ${order.courier}`,
+    order.status === 'shipped' && order.tracking_number && `${T.tracking}: ${order.tracking_number}`
+  ].filter(Boolean).join('\n'));
+};
+
+/** Tell the customer whether their payment arrived. */
+const notifyPayment = (tenant, order) =>
+  tellAboutOrder(tenant, order, (T, number) => (order.payment_status === 'paid' ? T.paid(number) : T.payAgain(number)));
+
 module.exports = {
   handleInbound,
   sendAgentReply,
   notifyOrderStatus,
+  notifyPayment,
+  loadChannel,
   handleStatus,
   sendText,
-  splitText,
-  UNSUPPORTED_REPLY
+  splitText
 };

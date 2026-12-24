@@ -1,5 +1,6 @@
 const supabase = require('../config/supabase');
 const webhookService = require('./webhookService');
+const { textsFor } = require('./botTexts');
 
 /**
  * Complaint tickets and handing conversations to a person.
@@ -13,7 +14,6 @@ const webhookService = require('./webhookService');
  * Inbox. Resolving the last open ticket turns the bot back on.
  */
 
-const HANDOFF_REPLY = "I've passed this to our team. A person will reply to you here as soon as possible.";
 const NEGATIVE_STREAK = 3; // this many negative customer messages in a row -> a person takes over
 const SEVERITY_RANK = { low: 0, medium: 1, high: 2 };
 const CATEGORIES = ['delivery', 'product_quality', 'wrong_item', 'payment_refund', 'pricing', 'service', 'human_request', 'other'];
@@ -166,9 +166,8 @@ const applyOutcome = async ({ tenant, conversation, message, outcome, body }) =>
   console.log(`🙋 ${tenant}: conversation with ${conversation.contact_phone} handed to a person (${reason})`);
 
   // For complaints keep the bot's apology, then explain the handoff
-  const reply = complaint && outcome.text && outcome.text !== HANDOFF_REPLY
-    ? `${outcome.text}\n\n${HANDOFF_REPLY}`
-    : HANDOFF_REPLY;
+  const { handoff } = textsFor(conversation.language);
+  const reply = complaint && outcome.text ? `${outcome.text}\n\n${handoff}` : handoff;
   return { ticket, escalated: true, reply };
 };
 
@@ -265,7 +264,6 @@ module.exports = {
   setPaused,
   autoResolveStale,
   escalationReason,
-  HANDOFF_REPLY,
   HUMAN_REQUEST_PATTERN,
   THANKS_PATTERN
 };

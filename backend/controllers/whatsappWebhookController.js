@@ -1,6 +1,7 @@
 const crypto = require('crypto');
 const messagingService = require('../services/messagingService');
 const whatsappAccountService = require('../services/whatsappAccountService');
+const cloudApi = require('../services/transports/cloudApi');
 
 /**
  * WhatsApp Cloud API webhook.
@@ -66,7 +67,7 @@ const verifySignature = (req, res, next) => {
 };
 
 /**
- * Text of an incoming message, or null for types we can't read yet (media, location...).
+ * Text of an incoming message, or null for types without any (voice, location...).
  */
 const extractText = (message) => {
   switch (message.type) {
@@ -76,9 +77,25 @@ const extractText = (message) => {
       return message.button?.text || null;
     case 'interactive':
       return message.interactive?.button_reply?.title || message.interactive?.list_reply?.title || null;
+    case 'image':
+      return message.image?.caption || null;
     default:
       return null;
   }
+};
+
+/** A voice message or picture to download, or null. Screenshots are sometimes sent as a file. */
+const extractMedia = (message, account) => {
+  const file = message.type === 'audio' ? message.audio
+    : message.type === 'image' ? message.image
+    : message.type === 'document' && /^image\//.test(message.document?.mime_type || '') ? message.document
+    : null;
+  if (!file?.id) return null;
+  return {
+    kind: message.type === 'audio' ? 'audio' : 'image',
+    mimeType: file.mime_type,
+    download: (maxBytes) => cloudApi.downloadMedia(whatsappAccountService.getAccessToken(account), file.id, maxBytes)
+  };
 };
 
 /**
@@ -121,6 +138,7 @@ const processWebhookPayload = async (payload) => {
             body: text ?? `[${message.type || 'unknown'} message]`,
             externalId: message.id,
             buttonId: message.interactive?.button_reply?.id || null,
+            media: extractMedia(message, account),
             unsupported: text === null
           });
         } catch (error) {

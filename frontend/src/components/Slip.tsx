@@ -29,3 +29,21 @@ export function SlipHead({ title, stamp, compact, pressed }: { title: string; st
     </div>
   );
 }
+
+/** The panel an example sits in, on the public pages. */
+export function ExamplePanel({ children, className = '' }: { children: ReactNode; className?: string }) {
+  return (
+    <div className={`rounded-xl border border-line bg-canvas px-5 py-9 sm:px-8 flex flex-col justify-center ${className}`}>
+      <div className="w-full max-w-[520px] mx-auto">{children}</div>
+    </div>
+  );
+}
+
+/** Holds an example slip: it prints as it comes up the screen and lifts under the pointer. */
+export function Sheet({ children }: { children: ReactNode }) {
+  return (
+    <div className="w-full max-w-sm mx-auto">
+      <div className="scroll-print"><div className="slip-lift">{children}</div></div>
+    </div>
+  );
+}

@@ -126,9 +126,10 @@ const classifyError = (error) => {
 
 /**
  * Ask Gemini for JSON matching `responseSchema`, with instructions kept
- * separate from the (untrusted) conversation text. Returns the parsed object.
+ * separate from the (untrusted) conversation text. `audio` is an optional
+ * recording to listen to: { mimeType, data (base64) }. Returns the parsed object.
  */
-const generateStructured = async ({ systemInstruction, prompt, responseSchema, temperature = 0.4, maxTokens = 4096 }) => {
+const generateStructured = async ({ systemInstruction, prompt, audio, responseSchema, temperature = 0.4, maxTokens = 4096 }) => {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
     throw new Error('GEMINI_API_KEY is not set in environment variables');
@@ -139,7 +140,7 @@ const generateStructured = async ({ systemInstruction, prompt, responseSchema, t
   try {
     const result = await withFallback((name) =>
       genAI.getGenerativeModel({ model: name, systemInstruction }).generateContent({
-        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+        contents: [{ role: 'user', parts: [...(audio ? [{ inlineData: audio }] : []), { text: prompt }] }],
         generationConfig: {
           temperature,
           maxOutputTokens: maxTokens,

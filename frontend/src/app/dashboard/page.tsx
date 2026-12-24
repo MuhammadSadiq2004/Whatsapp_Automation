@@ -21,6 +21,7 @@ const STATUS: Record<string, { label: string; tone: Tone }> = {
   pending: { label: 'New', tone: 'warn' },
   confirmed: { label: 'Confirmed', tone: 'info' },
   processing: { label: 'Preparing', tone: 'violet' },
+  shipped: { label: 'Out for delivery', tone: 'info' },
   completed: { label: 'Completed', tone: 'ok' },
   cancelled: { label: 'Cancelled', tone: 'neutral' },
   sending: { label: 'Sending', tone: 'info' },
@@ -39,7 +40,7 @@ const ACTIVITY_PAPER: Record<ActivityItem['type'], string> = { order: 'paper-yel
 
 /** What is waiting for the shop owner right now, most urgent first. */
 function getTasks(data: Overview) {
-  const { needs_human, pending_orders, customers } = data.numbers
+  const { needs_human, pending_orders, payments_to_check = 0, customers } = data.numbers
   const tasks: Task[] = []
   if (needs_human) {
     tasks.push({
@@ -50,6 +51,12 @@ function getTasks(data: Overview) {
   // Before the first customer this is only a setup step, shown below
   if (!data.whatsapp.connected && customers) {
     tasks.push({ paper: 'pink', title: 'WhatsApp is not connected', text: 'The bot can’t receive or answer messages.', action: 'Reconnect', href: '/dashboard/chatbot?view=number' })
+  }
+  if (payments_to_check) {
+    tasks.push({
+      paper: 'pink', count: number(payments_to_check), title: payments_to_check === 1 ? 'payment to check' : 'payments to check',
+      text: 'Customers sent a screenshot. See if the money arrived.', action: 'Check payments', href: '/dashboard/orders?show=payment',
+    })
   }
   if (pending_orders) {
     tasks.push({

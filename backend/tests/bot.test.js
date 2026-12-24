@@ -279,7 +279,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     // ---------- unit checks ----------
     const bot = require(path.join(backend, 'services', 'botService.js'));
     check('YES pattern: accepts short yes words, rejects sentences',
-      ['YES', 'yes!', 'ok', 'Haan', ' confirm '].every((t) => bot.YES_PATTERN.test(t)) && !['yes but change it', 'yesterday', 'okay so what about'].some((t) => bot.YES_PATTERN.test(t)));
+      ['YES', 'yes!', 'ok', 'Haan', ' confirm ', 'ji haan', 'theek hai', 'جی ہاں۔', 'ہاں', 'ٹھیک ہے', 'جی'].every((t) => bot.YES_PATTERN.test(t)) && !['yes but change it', 'yesterday', 'okay so what about', 'haan lekin 2', 'ہاں لیکن دو', 'نہیں', 'جی نہیں'].some((t) => bot.YES_PATTERN.test(t)));
     const merged = bot.priceItems([{ product_ref: 'P1', quantity: 1 }, { product_ref: 'p1', quantity: 2 }], [{ ref: 'P1', id: 'x', name: 'A', price: '1.10', metadata: {} }]);
     check('same product listed twice is merged; totals rounded to cents', merged.draft.items.length === 1 && merged.draft.items[0].quantity === 3 && merged.draft.total === 3.3, merged);
   } catch (e) {

@@ -61,6 +61,7 @@ const getOverview = async (tenant) => {
     needsHuman,
     resolvedTickets,
     sendingCampaigns,
+    paymentsToCheck,
     orders,
     recentOrders,
     recentTickets,
@@ -78,6 +79,7 @@ const getOverview = async (tenant) => {
     count('tickets', (q) => forTenant(q).neq('status', 'resolved').eq('needs_human', true)),
     count('tickets', (q) => forTenant(q).eq('status', 'resolved').gte('resolved_at', since)),
     count('campaigns', (q) => forTenant(q).eq('status', 'sending')),
+    count('orders', (q) => forTenant(q).eq('payment_status', 'review').neq('status', 'cancelled')).catch(() => 0), // before migration 013
     fetchAll(
       () => supabase.from('orders').select('id, total_price, currency, status').eq('user_uuid', tenant).gte('created_at', since).order('created_at', { ascending: false }).order('id'),
       { max: 20000, what: 'orders' }
@@ -141,6 +143,7 @@ const getOverview = async (tenant) => {
       replies,
       orders: live.length,
       pending_orders: live.filter((o) => o.status === 'pending').length,
+      payments_to_check: paymentsToCheck,
       revenue: Math.round(revenue * 100) / 100,
       currency: currency || null,
       open_tickets: openTickets,

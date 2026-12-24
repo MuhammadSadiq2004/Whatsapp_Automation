@@ -7,6 +7,8 @@ const botSettings = require('./botSettingsService');
 const orderService = require('./orderService');
 const shopifyOrders = require('./shopifyOrderService');
 const categoryService = require('./categoryService');
+const paymentService = require('./paymentService');
+const { textsFor, nextLanguage } = require('./botTexts');
 const { asData, asLine, keepKnownLinks, withoutLinks } = require('./promptSafety');
 
 /**
@@ -37,8 +39,8 @@ const COMPLAINT_CATEGORIES = ['delivery', 'product_quality', 'wrong_item', 'paym
 const SENTIMENTS = ['positive', 'neutral', 'negative'];
 
 // Clear one-word answers to "confirm this order?" skip the AI call entirely
-const YES_PATTERN = /^\s*(yes|y|yeah|yep|yup|ok|okay|confirm|confirmed|sure|done|haan|han|ji|jee)\s*[.!👍]*\s*$/i;
-const NO_PATTERN = /^\s*(no|n|nope|cancel|stop|nahi|nahin|nai)\s*[.!]*\s*$/i;
+const YES_PATTERN = /^\s*(yes|yes please|y|yeah|yep|yup|ok|okay|confirm|confirmed|sure|done|haa?n|haa?n ?ji|ji|jee|ji ?haa?n|(theek|thik|theak) hai|(confirm|order) kar(o|ein|en| ?dein| ?do)|[جﺝ][یيى]|([جﺝ][یيى] ?)?[ہه]ا[ںن]( ?[جﺝ][یيى])?|ٹھیک [ہه]ے|کنفرم)\s*[.!۔👍]*\s*$/iu;
+const NO_PATTERN = /^\s*(no|no thanks|n|nope|cancel|stop|(ji ?)?nah(i|in|een)|nai|cancel kar(o|ein|en| ?dein| ?do)|([جﺝ][یيى] ?)?ن[ہه][یيى][ںن]|کینسل|منسوخ)\s*[.!۔]*\s*$/iu;
 
 // ---------------------------------------------------------------------------
 // Gemini output schema
@@ -83,6 +85,11 @@ const RESPONSE_SCHEMA = {
       nullable: true,
       description: 'Only when the message comes with CATEGORIES: "all" to show the categories, or the name of one to show its products'
     },
+    show_payment: {
+      type: 'boolean',
+      nullable: true,
+      description: 'True when the customer asks how or where to pay, or for the account details'
+    },
     complaint: {
       type: 'object',
       nullable: true,
@@ -99,14 +106,15 @@ const RESPONSE_SCHEMA = {
     sentiment: enumOf(SENTIMENTS, "The customer's mood in this message")
   },
   required: ['intent', 'language', 'reply', 'sentiment'],
-  propertyOrdering: ['intent', 'language', 'reply', 'order_items', 'delivery_address', 'address_complete', 'show_products', 'browse', 'complaint', 'sentiment']
+  propertyOrdering: ['intent', 'language', 'reply', 'order_items', 'delivery_address', 'address_complete', 'show_products', 'browse', 'show_payment', 'complaint', 'sentiment']
 };
 
 /** Rules that only apply with some settings, numbered on from the fixed ones. */
-const extraRules = ({ track_stock, suggest_products }, hasCategories) => [
+const extraRules = ({ track_stock, suggest_products, ...settings }, hasCategories) => [
   track_stock && `Never offer or accept an order for a product marked "sold out". Say it is sold out and, if the CATALOG has something similar, offer that.`,
   suggest_products && 'When the customer asks about a product, you may add one short sentence suggesting one other CATALOG product that goes with it. At most once in a conversation, and never to a customer who is complaining.',
-  hasCategories && `The business has many products, so customers pick a category first. When they ask what you sell, or for the catalog, menu or price list, set browse to "all". When they ask for a whole kind of product, like "show me shirts", set browse to the matching name from CATEGORIES. The system adds the list after your reply, so then write only one short friendly line, name no products or categories yourself and leave show_products empty. When they ask about a particular product, or say what it should be like (a budget, colour, size or occasion), answer from the CATALOG with show_products instead and leave browse out.`
+  hasCategories && `The business has many products, so customers pick a category first. When they ask what you sell, or for the catalog, menu or price list, set browse to "all". When they ask for a whole kind of product, like "show me shirts", set browse to the matching name from CATEGORIES. The system adds the list after your reply, so then write only one short friendly line, name no products or categories yourself and leave show_products empty. When they ask about a particular product, or say what it should be like (a budget, colour, size or occasion), answer from the CATALOG with show_products instead and leave browse out.`,
+  paymentService.isAsked(settings) && 'When the customer asks how or where to pay, or for the account details, set show_payment to true. The system adds the exact details after your reply, so never write account numbers or IBANs yourself. You cannot see whether money has arrived, so never say a payment was received unless CUSTOMER\'S ORDERS says "paid".'
 ].filter(Boolean).map((rule, i) => `\n${i + 9}. ${rule}`).join('');
 
 const buildSystemInstruction = ({ style, custom_style, instructions, ...settings }, hasCategories = false) => `You are the WhatsApp assistant of a business, talking with one of its customers.
@@ -254,7 +262,8 @@ const loadRecentOrders = async (tenant, contactPhone) => {
   return data || [];
 };
 
-const STATUS_WORDS = { pending: 'received, not confirmed by the shop yet', confirmed: 'confirmed', processing: 'being prepared', completed: 'completed', cancelled: 'cancelled' };
+const STATUS_WORDS = { pending: 'received, not confirmed by the shop yet', confirmed: 'confirmed', processing: 'being prepared', shipped: 'out for delivery', completed: 'completed', cancelled: 'cancelled' };
+const PAYMENT_WORDS = { awaiting: 'payment not received yet', review: 'payment picture received, the team is checking it', rejected: 'payment could not be confirmed', paid: 'paid' };
 
 const ordersText = (orders) =>
   orders.length
@@ -264,6 +273,8 @@ const ordersText = (orders) =>
         asLine(o.description),
         formatMoney(o.total_price, o.currency || DEFAULT_CURRENCY),
         STATUS_WORDS[o.status] || o.status,
+        PAYMENT_WORDS[o.payment_status],
+        o.status === 'shipped' && [o.courier && `courier ${asLine(o.courier)}`, o.tracking_number && `tracking number ${asLine(o.tracking_number)}`].filter(Boolean).join(', '),
         o.delivery_address ? `deliver to ${asLine(o.delivery_address)}` : ''
       ].filter(Boolean).join(' | ')).join('\n')
     : '(none)';
@@ -303,13 +314,13 @@ const pendingDraft = (conversation) => {
   return draft;
 };
 
-const draftSummary = (draft) =>
+const draftSummary = (draft, T = textsFor()) =>
   draft.items.map((i) => {
-    const each = i.quantity > 1 && i.unit_price ? ` (${formatMoney(i.unit_price, draft.currency)} each)` : '';
+    const each = i.quantity > 1 && i.unit_price ? ` (${T.each(formatMoney(i.unit_price, draft.currency))})` : '';
     return `• ${i.quantity} x ${i.name} — ${formatMoney(i.line_total, draft.currency)}${each}`;
   }).join('\n') +
-  `\n\n*Total: ${formatMoney(draft.total, draft.currency)}*` +
-  (draft.address ? `\n\n*Deliver to:*\n${draft.address}${draft.address_reused ? '\n_(same as your last order)_' : ''}` : '');
+  `\n\n*${T.total}: ${formatMoney(draft.total, draft.currency)}*` +
+  (draft.address ? `\n\n*${T.deliverTo}*\n${draft.address}${draft.address_reused ? `\n_(${T.sameAddress})_` : ''}` : '');
 
 /**
  * The draft with the address the AI read from the customer's message, or the
@@ -327,10 +338,10 @@ const withAddress = (draft, ai, settings) => {
 };
 
 // Titles are limited to 20 characters by WhatsApp
-const draftButtons = (draft) => [
-  { id: `order:confirm:${draft.id}`, title: 'Confirm order' },
-  { id: `order:change:${draft.id}`, title: 'Change something' },
-  { id: `order:cancel:${draft.id}`, title: 'Cancel order' }
+const draftButtons = (draft, T) => [
+  { id: `order:confirm:${draft.id}`, title: T.confirmButton },
+  { id: `order:change:${draft.id}`, title: T.changeButton },
+  { id: `order:cancel:${draft.id}`, title: T.cancelButton }
 ];
 
 const parseButton = (id) => {
@@ -384,10 +395,36 @@ const priceItems = (orderItems, catalog, { track_stock = false } = {}) => {
   return { draft };
 };
 
-const shortText = (name, left) =>
-  left > 0
-    ? `Sorry, we only have ${left} of *${name}* left. How many would you like?`
-    : `Sorry, *${name}* is sold out right now. Would you like something else?`;
+const shortText = (T, name, left) => (left > 0 ? T.onlyLeft(name, left) : T.soldOut(name));
+
+/** The question that ends an order summary: the address first, then the YES. */
+const addressQuestion = (draft, T) => (draft.partial_address ? T.askFullAddress(draft.partial_address) : T.askAddress);
+
+/** The reminder for an order nobody confirmed: { text, buttons }. */
+const reminderFor = (draft, settings, language) => {
+  const T = textsFor(language || draft.language);
+  const text = `${T.reminder}\n${draftSummary(draft, T)}`;
+  return settings.ask_address && !draft.address
+    ? { text: `${text}\n\n${addressQuestion(draft, T)}` }
+    : { text: `${text}\n\n${T.reminderYes}`, buttons: draftButtons(draft, T) };
+};
+
+/**
+ * The language our own messages are in from now on. Kept on the conversation,
+ * because a YES or a tapped button doesn't show it.
+ */
+const setLanguage = async (ctx, spoken, body) => {
+  const { conversation, dryRun } = ctx;
+  const language = nextLanguage(ctx.language, spoken, body);
+  ctx.language = language;
+  ctx.T = textsFor(language);
+  if (!conversation || dryRun || conversation.language === language) return;
+  const known = 'language' in conversation; // not before migration 013
+  conversation.language = language;
+  if (!known) return;
+  const { error } = await supabase.from('chatbot_conversations').update({ language }).eq('id', conversation.id);
+  if (error) console.error('Language not saved:', error.message);
+};
 
 const setConversationState = async (conversationId, state, orderData) => {
   const { error } = await supabase
@@ -409,7 +446,7 @@ const claimDraft = async (conversationId) => {
   return data.length > 0;
 };
 
-const saveOrder = async ({ tenant, conversation, contactPhone, contactName, draft }) => {
+const saveOrder = async ({ tenant, conversation, contactPhone, contactName, draft, askPayment }) => {
   const shopifyFields = await shopifyOrders.newOrderFields(tenant);
   const { data, error } = await supabase
     .from('orders')
@@ -425,6 +462,7 @@ const saveOrder = async ({ tenant, conversation, contactPhone, contactName, draf
       items: draft.items,
       // Left out when there is none, so this works before migration 008 too
       ...(draft.address ? { delivery_address: draft.address } : {}),
+      ...(askPayment ? { payment_status: 'awaiting' } : {}),
       ...shopifyFields,
       status: 'pending'
     }])
@@ -472,7 +510,10 @@ const loadKnowledge = async (body, tenant) => {
 const PAYMENT = /\b(pay|paid|payments?|cash|c\.?o\.?d|bank|transfer|easy ?paisa|jazz ?cash|raast|iban|cards?|visa|wallet|stripe|paypal|advance)\b|ادائیگی|نقد/i;
 
 const buildPrompt = ({ knowledge, menu, catalog, partial, draft, orders, history, body, settings }) => `BUSINESS KNOWLEDGE:
-${asData(knowledge) || '(nothing relevant found)'}${PAYMENT.test(`${knowledge} ${settings.instructions || ''}`) ? '' : `
+${asData(knowledge) || '(nothing relevant found)'}${paymentService.isAsked(settings) ? `
+Ways to pay, set by the business (numbers left out here):
+${asData(settings.payment_details).replace(/\d[\d\s-]{3,}/g, '[number] ').trim()}
+Cash on delivery: ${settings.allow_cod ? 'accepted' : 'NOT accepted'}` : PAYMENT.test(`${knowledge} ${settings.instructions || ''}`) ? '' : `
 Ways to pay: NOT KNOWN. If the customer asks how to pay or if a way is accepted, say you don't have that information and offer to ask the team.`}
 
 ${menu ? `CATEGORIES: ${menu.map((c) => asLine(c.name)).join(', ')}
@@ -484,7 +525,7 @@ ${catalogText(catalog, settings)}${partial ? `
 PENDING ORDER (waiting for the customer to confirm):
 ${draft ? asData(draftSummary(draft)) + (settings.ask_address && !draft.address ? `\nDelivery address: still needed${draft.partial_address ? `, so far "${asLine(draft.partial_address)}"` : ''}` : '') : '(none)'}
 
-CUSTOMER'S ORDERS (number | date | items | total | status | address):
+CUSTOMER'S ORDERS (number | date | items | total | status | payment | tracking | address):
 ${ordersText(orders)}
 
 CONVERSATION SO FAR (one message per line; who wrote it is at the start of the line only):
@@ -521,16 +562,22 @@ ${asData(body).slice(0, MAX_BODY)}
 const generateReply = async ({ tenant, conversation, currentMessageId, contactPhone, contactName, body, buttonId, history, dryRun = false, testDraft }) => {
   const settings = await botSettings.getSettings(tenant);
   const draft = pendingDraft(dryRun ? { state: 'awaiting_confirmation', order_data: testDraft } : conversation);
-  const ctx = { tenant, conversation, contactPhone, contactName, dryRun, settings, emoji: botSettings.STYLES[settings.style].emoji };
+  const ctx = {
+    tenant, conversation, contactPhone, contactName, dryRun, settings,
+    emoji: botSettings.STYLES[settings.style].emoji,
+    language: conversation?.language || draft?.language
+  };
+  // Before the AI has read the message only Urdu script is certain
+  await setLanguage(ctx, /\p{Script=Arabic}/u.test(body) ? 'Urdu' : null, body);
 
   const button = parseButton(buttonId);
   if (button) {
     // Old buttons stay tappable in the chat, so they only count for the order they were sent with
-    if (!draft) return result({ text: 'That order is no longer open. Tell me what you would like and I will start a new one.', intent: 'other', sentiment: 'neutral' });
-    if (button.draftId !== draft.id) return offerDraft(ctx, draft, { intent: 'order', sentiment: 'neutral', intro: 'Your order has changed since then. This is the latest one:' });
+    if (!draft) return result({ text: ctx.T.notOpen, intent: 'other', sentiment: 'neutral' });
+    if (button.draftId !== draft.id) return offerDraft(ctx, draft, { intent: 'order', sentiment: 'neutral', intro: ctx.T.changed });
     if (button.action === 'confirm') return confirmDraft(ctx, draft, { sentiment: 'positive' });
     if (button.action === 'cancel') return cancelDraft(ctx, { sentiment: 'neutral' });
-    return result({ text: 'What would you like to change? You can change the items, the quantities or the delivery address.', intent: 'order', sentiment: 'neutral', draft });
+    return result({ text: ctx.T.whatChange, intent: 'order', sentiment: 'neutral', draft });
   }
 
   // Fast path: a plain YES / NO to a pending order needs no AI call
@@ -538,9 +585,14 @@ const generateReply = async ({ tenant, conversation, currentMessageId, contactPh
   if (draft && NO_PATTERN.test(body)) return cancelDraft(ctx, { sentiment: 'neutral' });
 
   const recentMessages = history ? Promise.resolve(history.slice(-HISTORY_LIMIT)) : loadHistory(conversation?.id, currentMessageId);
-  const [menu, pastMessages] = await Promise.all([categoryService.loadMenu(tenant), recentMessages]);
+  const [menu, chat] = await Promise.all([categoryService.loadMenu(tenant), recentMessages]);
+  // Our own payment message is in the chat too; the AI must not copy an account number from it
+  const pastMessages = settings.payment_details
+    ? chat.map((m) => ({ ...m, text: m.text.replaceAll(settings.payment_details, '[payment details]') }))
+    : chat;
   const itemsText = (category, from) => categoryService.itemsText(category, {
     from,
+    T: ctx.T,
     priceOf: (p) => formatMoney(p.price, productCurrency(p)),
     soldOut: (p) => stockWords(p, settings) === 'sold out'
   });
@@ -568,13 +620,15 @@ const generateReply = async ({ tenant, conversation, currentMessageId, contactPh
     2000
   );
 
+  await setLanguage(ctx, ai.language, body);
+  const { T } = ctx;
   const knowledgeFound = Boolean(knowledge && knowledge.trim());
   const intent = INTENTS.includes(ai.intent) ? ai.intent : 'other';
   const sentiment = SENTIMENTS.includes(ai.sentiment) ? ai.sentiment : 'neutral';
   const complaint = intent === 'complaint' && ai.complaint ? ai.complaint : null;
   // The bot only passes on links the business has given
   const aiReply = keepKnownLinks(String(ai.reply || '').trim(), [
-    knowledge, settings.instructions, settings.custom_style,
+    knowledge, settings.instructions, settings.custom_style, settings.payment_details,
     ...catalog.flatMap((p) => [p.name, p.description]),
     ...pastMessages.filter((m) => m.role === 'assistant').map((m) => m.text)
   ]);
@@ -584,9 +638,9 @@ const generateReply = async ({ tenant, conversation, currentMessageId, contactPh
     const { draft: priced, problem, name, left } = priceItems(ai.order_items, catalog, settings);
     if (problem) {
       const text = problem === 'bad_quantity'
-        ? `Please tell me a quantity between 1 and ${MAX_QUANTITY}.`
-        : problem === 'short' ? shortText(name, left)
-        : "Sorry, I couldn't find that product in our catalog. Could you tell me the exact product name?";
+        ? T.quantity(MAX_QUANTITY)
+        : problem === 'short' ? shortText(T, name, left)
+        : T.notFound;
       return result({ text, draft, ...outcome });
     }
     const lastAddress = orders.find((o) => o.delivery_address)?.delivery_address;
@@ -610,14 +664,15 @@ const generateReply = async ({ tenant, conversation, currentMessageId, contactPh
     const all = String(ai.browse).trim().toLowerCase() === 'all';
     const category = categoryService.findCategory(menu, ai.browse);
     if (all || category) {
-      return result({ text: [aiReply, category ? itemsText(category, 0) : categoryService.menuText(menu)].filter(Boolean).join('\n\n'), draft, knowledgeFound, ...outcome });
+      return result({ text: [aiReply, category ? itemsText(category, 0) : categoryService.menuText(menu, T)].filter(Boolean).join('\n\n'), draft, knowledgeFound, ...outcome });
     }
   }
 
   const cards = complaint ? [] : productCards(ai.show_products, catalog, settings);
   const plainCards = cards.filter((c) => !c.image_url).map((c) => c.text);
+  const payment = ai.show_payment === true && !complaint && paymentService.isAsked(settings) ? paymentService.howToPay(settings, T) : '';
   return result({
-    text: [aiReply || (cards.length ? '' : "Sorry, I didn't quite get that. Could you rephrase?"), ...plainCards].filter(Boolean).join('\n\n') || "Here's what I found:",
+    text: [aiReply || (cards.length || payment ? '' : T.rephrase), ...plainCards, payment].filter(Boolean).join('\n\n') || T.found,
     cards: cards.filter((c) => c.image_url),
     draft,
     complaint,
@@ -635,20 +690,17 @@ const TEST_NOTE = '\n\n(Test chat: orders are not saved here.)';
 
 /** Save the draft and show it, asking for the address first and then for the YES. */
 const offerDraft = async (ctx, changes, { intro, ...outcome }) => {
-  const { settings, dryRun, emoji } = ctx;
-  const draft = { ...changes, id: crypto.randomBytes(4).toString('hex') };
+  const { settings, dryRun, emoji, T, language } = ctx;
+  const draft = { ...changes, language, id: crypto.randomBytes(4).toString('hex') };
   if (!dryRun) await setConversationState(ctx.conversation.id, 'awaiting_confirmation', draft);
 
-  const summary = `${intro || `${emoji ? '🛒 ' : ''}*Here's your order:*`}\n${draftSummary(draft)}`;
+  const summary = `${intro || `${emoji ? '🛒 ' : ''}*${T.yourOrder}*`}\n${draftSummary(draft, T)}`;
   if (settings.ask_address && !draft.address) {
-    const ask = draft.partial_address
-      ? `I have "${draft.partial_address}". Please send the full address so the courier can find you: house and street (or a landmark), area and city.`
-      : '*Where should we deliver it?* Please send the full address: house and street, area and city.';
-    return result({ text: `${summary}\n\n${ask}${dryRun ? TEST_NOTE : ''}`, draft, ...outcome });
+    return result({ text: `${summary}\n\n${addressQuestion(draft, T)}${dryRun ? TEST_NOTE : ''}`, draft, ...outcome });
   }
   return result({
-    text: `${summary}\n\n${draft.address ? 'Is everything right, including the address? ' : ''}Reply *YES* to confirm, or tell me what to change.${dryRun ? TEST_NOTE : ''}`,
-    buttons: draftButtons(draft),
+    text: `${summary}\n\n${draft.address ? `${T.checkAddress} ` : ''}${T.replyYes}${dryRun ? TEST_NOTE : ''}`,
+    buttons: draftButtons(draft, T),
     draft,
     ...outcome
   });
@@ -656,11 +708,12 @@ const offerDraft = async (ctx, changes, { intro, ...outcome }) => {
 
 const cancelDraft = async (ctx, { text, ...outcome }) => {
   if (!ctx.dryRun) await setConversationState(ctx.conversation.id, 'idle', {});
-  return result({ text: text || "No problem, I've cancelled that order. Anything else I can help with?", ...outcome, intent: 'cancel_order' });
+  return result({ text: text || ctx.T.cancelled, ...outcome, intent: 'cancel_order' });
 };
 
 const confirmDraft = async (ctx, draft, outcome) => {
-  const { tenant, conversation, contactPhone, contactName, settings, dryRun, emoji } = ctx;
+  const { tenant, conversation, contactPhone, contactName, settings, dryRun, emoji, T } = ctx;
+  const askPayment = paymentService.isAsked(settings);
   // No address, no order: ask again instead of placing something nobody can deliver
   if (settings.ask_address && !draft.address) return offerDraft(ctx, draft, { ...outcome, intent: 'confirm_order' });
 
@@ -668,17 +721,17 @@ const confirmDraft = async (ctx, draft, outcome) => {
   if (!dryRun) {
     // Only one message can take the draft, so a double tap can't place two orders
     if (!(await claimDraft(conversation.id))) {
-      return result({ text: 'That order is already placed.', ...outcome, intent: 'confirm_order' });
+      return result({ text: T.alreadyPlaced, ...outcome, intent: 'confirm_order' });
     }
     let items = draft.items;
     try {
       if (settings.track_stock) {
         // Someone else may have bought the last one since the summary was sent
         const short = await orderService.takeStock(tenant, items);
-        if (short) return result({ text: shortText(short.name, short.left), ...outcome, intent: 'order' });
+        if (short) return result({ text: shortText(T, short.name, short.left), ...outcome, intent: 'order' });
         items = items.map((i) => ({ ...i, stock_taken: true }));
       }
-      order = await saveOrder({ tenant, conversation, contactPhone, contactName, draft: { ...draft, items } });
+      order = await saveOrder({ tenant, conversation, contactPhone, contactName, draft: { ...draft, items }, askPayment });
     } catch (error) {
       if (items !== draft.items) await orderService.returnStock(tenant, items);
       await setConversationState(conversation.id, 'awaiting_confirmation', draft);
@@ -688,7 +741,7 @@ const confirmDraft = async (ctx, draft, outcome) => {
   }
   const number = order ? orderNumber(order) : 'TEST1234';
   return result({
-    text: `${emoji ? '✅ ' : ''}*Order placed!*\nYour order number is *${number}*.\n\n${draftSummary(draft)}\n\nWe'll process it shortly. You can ask about it here any time.${dryRun ? TEST_NOTE : ''}`,
+    text: `${emoji ? '✅ ' : ''}*${T.placed}*\n${T.number(number)}\n\n${draftSummary(draft, T)}\n\n${askPayment ? `${paymentService.howToPay(settings, T)}\n\n` : ''}${T.processing}${dryRun ? TEST_NOTE : ''}`,
     ...outcome,
     intent: 'confirm_order',
     order
@@ -700,6 +753,7 @@ module.exports = {
   retryWithBackoff,
   priceItems,
   pendingDraft,
+  reminderFor,
   formatMoney,
   orderNumber,
   cleanAddress,

@@ -17,8 +17,6 @@ const webhookService = require('./webhookService');
 const STOP_PATTERN = /^\s*(stop|stop all|stop promotions?|unsubscribe|opt[\s-]?out|cancel subscription|band karo|bund karo)\s*[.!]*\s*$/i;
 const START_PATTERN = /^\s*(start|subscribe|opt[\s-]?in|unstop)\s*[.!]*\s*$/i;
 
-const STOP_REPLY = "You've been unsubscribed and won't receive promotional messages from us. Reply START to subscribe again. You can still message us any time.";
-const START_REPLY = "You're subscribed again and will receive our offers. Reply STOP any time to unsubscribe.";
 
 const DEFAULT_COUNTRY_CODE = String(process.env.DEFAULT_COUNTRY_CODE || '92').replace(/\D/g, '');
 const MAX_TAGS = 20;
@@ -116,19 +114,19 @@ const saveOptOut = async (tenant, phone, optedOut, reason) => {
 };
 
 /**
- * If the message is STOP or START, update consent and return the reply to
- * send (the bot doesn't see the message). Otherwise null.
+ * If the message is STOP or START, update consent and return which it was
+ * (the bot doesn't see the message). Otherwise null.
  */
 const handleKeyword = async (tenant, phone, body) => {
   if (STOP_PATTERN.test(body || '')) {
     await setOptOut(tenant, phone, true, 'Replied STOP');
     console.log(`🔕 ${tenant}: ${phone} opted out of marketing`);
-    return { keyword: 'stop', reply: STOP_REPLY };
+    return 'stop';
   }
   if (START_PATTERN.test(body || '')) {
     await setOptOut(tenant, phone, false);
     console.log(`🔔 ${tenant}: ${phone} opted back in to marketing`);
-    return { keyword: 'start', reply: START_REPLY };
+    return 'start';
   }
   return null;
 };
@@ -267,7 +265,5 @@ module.exports = {
   listContacts,
   getContact,
   STOP_PATTERN,
-  START_PATTERN,
-  STOP_REPLY,
-  START_REPLY
+  START_PATTERN
 };

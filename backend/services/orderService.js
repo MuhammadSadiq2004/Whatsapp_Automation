@@ -307,9 +307,9 @@ const getOrderById = async (orderId, userUuid) => {
 
 /**
  * Allowed order statuses (kept in step with the CHECK constraint in
- * migrations/001_initial_schema.sql and the dashboard's Order type)
+ * migrations/013_delivery_payments_reminders.sql and the dashboard's Order type)
  */
-const ORDER_STATUSES = ['pending', 'confirmed', 'processing', 'completed', 'cancelled'];
+const ORDER_STATUSES = ['pending', 'confirmed', 'processing', 'shipped', 'completed', 'cancelled'];
 
 /**
  * Add `by` (negative to take) to a product's stock. The update only goes through
@@ -365,8 +365,9 @@ const takeStock = async (userUuid, items) => {
  * Update order status. Only touches the order if it belongs to `userUuid`;
  * returns null when no such order exists for that account. Cancelling an order
  * that took stock puts it back; un-cancelling takes it again.
+ * `delivery`: { courier, tracking_number } to save with it, if given.
  */
-const updateOrderStatus = async (orderId, status, userUuid) => {
+const updateOrderStatus = async (orderId, status, userUuid, delivery = {}) => {
   try {
     if (!userUuid) {
       throw new Error('user UUID is required');
@@ -385,6 +386,7 @@ const updateOrderStatus = async (orderId, status, userUuid) => {
       .from('orders')
       .update({
         status,
+        ...delivery,
         updated_at: new Date().toISOString(),
         ...(moving.length ? { items: current.items.map((i) => (moving.includes(i) ? { ...i, stock_taken: keepsStock } : i)) } : {})
       })
@@ -399,6 +401,9 @@ const updateOrderStatus = async (orderId, status, userUuid) => {
       // An id that is not a valid UUID can't match any order
       if (error.code === '22P02') {
         return null;
+      }
+      if (['23514', '42703', 'PGRST204'].includes(error.code)) {
+        throw Object.assign(new Error('Out for delivery needs a database update first: run backend/migrations/013_delivery_payments_reminders.sql'), { status: 503 });
       }
       console.error('Error updating order status:', error);
       throw new Error(error.message || 'Failed to update order status');
