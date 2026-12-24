@@ -1,11 +1,10 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import Link from 'next/link'
 import { authFetch, getUserEmail } from '@/lib/auth'
-import { ArrowRight, MessageCircle, ShoppingBag, RefreshCw } from '@/components/Icons'
+import { MessageCircle, ShoppingBag, RefreshCw } from '@/components/Icons'
 import {
-  Alert, Avatar, Badge, Button, ButtonLink, EmptyState, LoadingRows, PageHeader, SearchInput, Segmented, Select, cn, timeAgo, type Tone,
+  Alert, Button, ButtonLink, EmptyState, LoadingRows, PageHeader, SearchInput, Segmented, Select, cn, timeAgo,
 } from '@/components/ui'
 import { useConfirm, useToast } from '@/components/ui/feedback'
 
@@ -35,15 +34,14 @@ interface Order {
   updated_at: string
 }
 
-const STATUS: Record<Status, { label: string; tone: Tone }> = {
-  pending: { label: 'New', tone: 'warn' },
-  confirmed: { label: 'Confirmed', tone: 'info' },
-  processing: { label: 'Preparing', tone: 'violet' },
-  completed: { label: 'Completed', tone: 'ok' },
-  cancelled: { label: 'Cancelled', tone: 'neutral' },
+const STATUS: Record<Status, { label: string; dot: string }> = {
+  pending: { label: 'New', dot: 'bg-warn' },
+  confirmed: { label: 'Confirmed', dot: 'bg-info' },
+  processing: { label: 'Preparing', dot: 'bg-violet' },
+  completed: { label: 'Completed', dot: 'bg-ok' },
+  cancelled: { label: 'Cancelled', dot: 'bg-faint' },
 }
 const ORDER: Status[] = ['pending', 'confirmed', 'processing', 'completed', 'cancelled']
-const FLOW: Status[] = ['pending', 'confirmed', 'processing', 'completed']
 // The usual next step for each status (one click)
 const NEXT: Partial<Record<Status, { to: Status; label: string }>> = {
   pending: { to: 'confirmed', label: 'Confirm order' },
@@ -57,23 +55,8 @@ const isOpen = (s: Status) => s === 'pending' || s === 'confirmed' || s === 'pro
 const money = (amount: number | string, currency?: string | null) =>
   `${currency ? `${currency} ` : ''}${Number(amount || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}`
 
-/** Little progress line: New → Confirmed → Preparing → Completed */
-function Progress({ status }: { status: Status }) {
-  const at = FLOW.indexOf(status)
-  return (
-    <ol className="flex items-center gap-1.5" aria-label={`Progress: ${STATUS[status].label}`}>
-      {FLOW.map((s, i) => (
-        <li key={s} className="flex items-center gap-1.5 flex-1 last:flex-none">
-          <span className={cn('flex items-center gap-1.5 text-[11px] font-medium whitespace-nowrap', i <= at ? 'text-brand-ink' : 'text-faint')}>
-            <span className={cn('w-2 h-2 rounded-full', i <= at ? 'bg-brand' : 'bg-line-strong', i === at && 'ring-4 ring-brand/20')} />
-            <span className={cn(i !== at && 'hidden sm:inline')}>{STATUS[s].label}</span>
-          </span>
-          {i < FLOW.length - 1 && <span className={cn('h-px flex-1 min-w-3', i < at ? 'bg-brand' : 'bg-line')} />}
-        </li>
-      ))}
-    </ol>
-  )
-}
+// On phones each row becomes a stacked block. The explicit roles keep it a table for screen readers.
+const cell = 'block md:table-cell md:align-top md:px-3 md:py-4 md:first:pl-0 md:last:pr-0'
 
 export default function OrdersPage() {
   const toast = useToast()
@@ -173,7 +156,7 @@ export default function OrdersPage() {
     <div>
       <PageHeader
         title="Orders"
-        description="Orders customers placed on WhatsApp. Move each one along as you prepare it."
+        description="Placed by customers on WhatsApp. Move each one along as you prepare it."
         actions={<Button size="sm" variant="ghost" icon={RefreshCw} loading={refreshing} onClick={load}>Refresh</Button>}
       />
 
@@ -198,104 +181,93 @@ export default function OrdersPage() {
       )}
 
       {loading ? (
-        <div className="card"><LoadingRows rows={4} /></div>
+        <LoadingRows rows={4} />
       ) : orders.length === 0 ? (
-        <div className="card">
-          <EmptyState
-            icon={ShoppingBag}
-            title="No orders yet"
-            action={<ButtonLink href="/dashboard/chatbot" variant="primary">Try an order in the test chat</ButtonLink>}
-          >
-            When a customer orders on WhatsApp and replies YES to the summary, the order appears here.
-          </EmptyState>
-        </div>
+        <EmptyState
+          icon={ShoppingBag}
+          title="No orders yet"
+          action={<ButtonLink href="/dashboard/chatbot" variant="primary">Try an order in the test chat</ButtonLink>}
+        >
+          When a customer orders on WhatsApp and replies YES to the summary, the order appears here.
+        </EmptyState>
       ) : shown.length === 0 ? (
-        <div className="card">
-          <EmptyState icon={ShoppingBag} title={search ? 'No matches' : 'Nothing here right now'} compact>
-            {search ? `No orders match “${search}”.` : filter === 'open' ? 'Every order is handled. Nice work.' : 'No orders with this status.'}
-          </EmptyState>
-        </div>
+        <EmptyState icon={ShoppingBag} title={search ? 'No matches' : 'Nothing here right now'} compact>
+          {search ? `No orders match “${search}”.` : filter === 'open' ? 'Every order is completed or cancelled.' : 'No orders with this status.'}
+        </EmptyState>
       ) : (
         <>
           {filter === 'open' && counts.open > 0 && (
-            <p className="text-sm text-muted mb-3">
-              {counts.open} open order{counts.open === 1 ? '' : 's'} worth <span className="font-semibold text-ink">{money(openValue.total, openValue.currency)}</span>
+            <p className="flex flex-wrap items-baseline gap-x-3 mb-4 mt-6 text-muted">
+              <span className="display text-3xl sm:text-4xl tabular-nums">{money(openValue.total, openValue.currency)}</span>
+              in {counts.open} open order{counts.open === 1 ? '' : 's'}
             </p>
           )}
-          <ul className="grid gap-3 lg:grid-cols-2">
-            {shown.map((order) => {
-              const items = Array.isArray(order.items) && order.items.length ? order.items : null
-              const next = NEXT[order.status]
-              const busy = updating === order.id
-              const name = order.customer_name || (order.contact ? `+${order.contact.replace(/^\+/, '')}` : 'Customer')
-              return (
-                <li key={order.id} className="card flex flex-col">
-                  <div className="flex items-start gap-3 p-4 pb-3">
-                    <Avatar name={name} />
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <h2 className="text-sm font-semibold text-ink truncate">{name}</h2>
-                        {/* Open orders show their status in the progress line below */}
-                        {!isOpen(order.status) && <Badge tone={STATUS[order.status]?.tone} dot>{STATUS[order.status]?.label || order.status}</Badge>}
-                      </div>
-                      <p className="text-xs text-muted mt-0.5">
-                        {order.customer_name && order.contact ? `+${order.contact.replace(/^\+/, '')} · ` : ''}
-                        <span title={new Date(order.created_at).toLocaleString()}>{timeAgo(order.created_at)}</span> · #{order.id.slice(0, 8)}
+          <table role="table" aria-label="Orders" className="block md:table w-full text-sm border-t border-line">
+            <thead role="rowgroup" className="sr-only md:not-sr-only md:table-header-group">
+              <tr role="row" className="text-left text-[13px] text-muted">
+                {['Customer', 'Items', 'Total', 'Status', 'Next step'].map((h) => (
+                  <th key={h} role="columnheader" scope="col" className={cn('font-medium px-3 py-2.5 first:pl-0 last:pr-0', h === 'Total' && 'text-right')}>{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody role="rowgroup" className="block md:table-row-group">
+              {shown.map((order) => {
+                const items = Array.isArray(order.items) && order.items.length ? order.items : null
+                const next = NEXT[order.status]
+                const busy = updating === order.id
+                const phone = order.contact ? `+${order.contact.replace(/^\+/, '')}` : null
+                const name = order.customer_name || phone || 'Customer'
+                return (
+                  <tr key={order.id} role="row" className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-3 py-4 md:py-0 md:table-row border-b md:border-b-0 md:border-t border-line">
+                    <td role="cell" className={cell}>
+                      <p className="font-semibold text-ink break-words">{name}</p>
+                      <p className="text-[13px] text-muted tabular-nums">
+                        {order.customer_name && phone && <span className="block">{phone}</span>}
+                        <span className="block" title={new Date(order.created_at).toLocaleString()}>{timeAgo(order.created_at)} · #{order.id.slice(0, 8)}</span>
                       </p>
-                    </div>
-                    <p className="text-lg font-semibold text-ink tabular-nums whitespace-nowrap">{money(order.total_price, order.currency)}</p>
-                  </div>
-
-                  <div className="px-4">
-                    {items ? (
-                      <ul className="rounded-lg bg-subtle/70 ring-1 ring-inset ring-line divide-y divide-line text-sm">
-                        {items.map((item, i) => (
-                          <li key={i} className="flex justify-between gap-4 px-3 py-2">
-                            <span className="text-ink"><span className="text-muted tabular-nums">{item.quantity} ×</span> {item.name}</span>
-                            {item.line_total != null && <span className="text-muted tabular-nums">{money(item.line_total, order.currency)}</span>}
-                          </li>
-                        ))}
-                      </ul>
-                    ) : (
-                      order.description && <p className="text-sm text-ink rounded-lg bg-subtle/70 px-3 py-2">{order.description}</p>
-                    )}
-                  </div>
-
-                  {isOpen(order.status) && (
-                    <div className="px-4 pt-3.5 pb-1">
-                      <Progress status={order.status} />
-                    </div>
-                  )}
-
-                  <div className="mt-auto flex flex-wrap items-center gap-2 p-4 pt-3">
-                    {next && (
-                      <Button size="sm" variant="primary" loading={busy} onClick={() => setStatus(order, next.to)}>
-                        {next.label} {!busy && <ArrowRight className="w-3.5 h-3.5" />}
-                      </Button>
-                    )}
-                    <label className="sr-only" htmlFor={`status-${order.id}`}>Change status</label>
-                    <Select
-                      id={`status-${order.id}`}
-                      value={order.status}
-                      disabled={busy}
-                      onChange={(e) => setStatus(order, e.target.value as Status)}
-                      className="w-auto h-8 py-0 text-[13px]"
-                    >
-                      {ORDER.map((s) => <option key={s} value={s}>{STATUS[s].label}</option>)}
-                    </Select>
-                    {order.conversation_id && (
-                      <Link
-                        href={`/dashboard/inbox?conversation=${order.conversation_id}`}
-                        className="tap ml-auto inline-flex items-center gap-1.5 text-[13px] font-medium text-muted hover:text-ink"
-                      >
-                        <MessageCircle className="w-4 h-4" /> Open chat
-                      </Link>
-                    )}
-                  </div>
-                </li>
-              )
-            })}
-          </ul>
+                    </td>
+                    <td role="cell" className={cn(cell, 'row-start-2 col-span-2')}>
+                      {items ? (
+                        <ul className="space-y-1">
+                          {items.map((item, i) => (
+                            <li key={i} className="flex justify-between gap-4 md:max-w-xs">
+                              <span className="text-ink"><span className="tabular-nums">{item.quantity} ×</span> {item.name}</span>
+                              {items.length > 1 && item.line_total != null && <span className="text-muted tabular-nums whitespace-nowrap md:hidden xl:inline">{money(item.line_total, order.currency)}</span>}
+                            </li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <p className="text-ink">{order.description || 'No item details'}</p>
+                      )}
+                    </td>
+                    <td role="cell" className={cn(cell, 'text-right font-semibold text-ink tabular-nums whitespace-nowrap')}>{money(order.total_price, order.currency)}</td>
+                    <td role="cell" className={cn(cell, 'row-start-3 md:!py-3')}>
+                      <div className="relative w-36">
+                        <span className={cn('absolute left-3 top-1/2 -translate-y-1/2 w-2 h-2 rounded-full pointer-events-none', STATUS[order.status]?.dot)} aria-hidden />
+                        <Select
+                          aria-label={`Status of the order from ${name}`}
+                          value={order.status}
+                          disabled={busy}
+                          onChange={(e) => setStatus(order, e.target.value as Status)}
+                          className="h-9 py-0 pl-7 !pr-2"
+                        >
+                          {ORDER.map((s) => <option key={s} value={s}>{STATUS[s].label}</option>)}
+                        </Select>
+                      </div>
+                    </td>
+                    <td role="cell" className={cn(cell, 'row-start-3 md:!py-3')}>
+                      <div className="flex items-center justify-end md:justify-start gap-1">
+                        {next && <Button loading={busy} onClick={() => setStatus(order, next.to)}>{next.label}</Button>}
+                        {order.conversation_id && (
+                          <ButtonLink href={`/dashboard/inbox?conversation=${order.conversation_id}`} variant="ghost" size="icon" icon={MessageCircle} label={`Open the chat with ${name}`} />
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
         </>
       )}
     </div>

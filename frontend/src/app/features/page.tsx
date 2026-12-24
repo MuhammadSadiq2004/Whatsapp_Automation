@@ -1,95 +1,108 @@
-import type { ComponentType } from 'react';
-import Header from '../../components/Header';
-import Footer from '../../components/Footer';
-import {
-  AlertTriangle, Book, Bot, ChartLine, Check, Inbox, Megaphone, Package, ShoppingBag, Webhook,
-} from '../../components/Icons';
-import { ButtonLink } from '../../components/ui';
+import type { Metadata } from 'next';
+import type { ReactNode } from 'react';
+import Bubble from '../../components/Bubble';
+import CTABand from '../../components/CTABand';
+import OrderSlip from '../../components/OrderSlip';
+import PublicPage, { PageIntro } from '../../components/PublicPage';
+import Slip, { SlipHead } from '../../components/Slip';
+
+export const metadata: Metadata = { title: 'Features' };
 
 // Only list what the app really does. Update this page when features change.
-const FEATURES: { icon: ComponentType<{ className?: string }>; title: string; text: string; points: string[] }[] = [
+const FEATURES: { title: string; text: string; where: string; points: string[]; example?: ReactNode }[] = [
   {
-    icon: Bot, title: 'Chatbot on WhatsApp',
-    text: 'Answers customers using your products and the files you upload.',
-    points: ['Says so when it doesn’t know', 'Stops replying when a customer asks for a person', 'Test chat to try it before customers do'],
+    title: 'Answer customers', where: 'WhatsApp & bot',
+    text: 'The bot replies on your WhatsApp number using your products and the files you upload.',
+    points: ['Says so when the answer isn’t in your information', 'Replies in the customer’s language', 'Has a test chat, so you can try it first'],
+    example: (
+      <div className="space-y-2.5">
+        <Bubble from="customer">How long does delivery to Lahore take?</Bubble>
+        <Bubble from="bot">Delivery to Lahore takes 2 to 3 working days.</Bubble>
+        <Bubble from="customer">And do you gift wrap?</Bubble>
+        <Bubble from="bot">I don’t have that information. Would you like to talk to someone from our team?</Bubble>
+      </div>
+    ),
   },
   {
-    icon: ShoppingBag, title: 'Orders',
-    text: 'Customers order in the chat, and the order lands on your Orders page.',
-    points: ['Sends a priced summary and waits for a YES', 'Always uses the prices you set', 'Track each order from new to completed'],
+    title: 'Take orders', where: 'Orders',
+    text: 'Customers order in the chat. The bot sends a priced summary, and the order is placed when they reply YES.',
+    points: ['Totals always use the prices you set', 'New, confirmed, preparing, completed or cancelled', 'Open the customer’s chat from the order'],
+    example: <div className="-rotate-2 max-w-sm mx-auto"><OrderSlip /></div>,
   },
   {
-    icon: AlertTriangle, title: 'Complaints',
-    text: 'Each complaint becomes a ticket with a category and priority.',
-    points: ['Refunds and angry customers go to a person', 'Resolve tickets with a note for your team'],
+    title: 'Step in when it matters', where: 'Inbox',
+    text: 'Refunds, payment problems and anyone who asks for a person wait for you, and the bot stops replying in that chat.',
+    points: ['Chats that need you come first', 'Each complaint has a category and a priority', 'Take over any chat, then hand it back'],
+    example: (
+      <div className="rotate-1 max-w-sm mx-auto">
+        <Slip paper="pink">
+          <SlipHead title="Payment / refund" stamp="High priority" />
+          <p className="mt-3 text-[15px]">Paid twice for the same order and wants a refund. The bot is paused in this chat.</p>
+        </Slip>
+      </div>
+    ),
   },
   {
-    icon: Inbox, title: 'Shared inbox',
-    text: 'See every conversation and step in when you’re needed.',
-    points: ['Chats that need you come first', 'Take over from the bot, then hand back'],
+    title: 'Keep the bot’s information right', where: 'Products and Knowledge base',
+    text: 'Prices, stock and descriptions in one list. FAQs, delivery and refund policies as files.',
+    points: ['Add products by hand, or import CSV or JSON', 'Upload PDF, Word and text files', 'Delete a file and the bot stops using it'],
   },
   {
-    icon: Megaphone, title: 'Campaigns',
-    text: 'Send an approved WhatsApp template to customers who agreed to hear from you.',
-    points: ['Pause, resume or cancel while sending', 'See sent, delivered, read and failed counts', 'STOP unsubscribes a customer automatically'],
+    title: 'Send offers', where: 'Campaigns, Contacts and Templates',
+    text: 'Send a template Meta has approved to customers who agreed to hear from you.',
+    points: ['Pause, resume or cancel while it sends', 'See sent, delivered, read and failed counts', 'STOP unsubscribes a customer automatically'],
   },
   {
-    icon: ChartLine, title: 'Support analytics',
+    title: 'See what customers need', where: 'Support analytics',
     text: 'How many complaints came in, how many were resolved, and what they were about.',
-    points: ['Most common issues', 'Complaints waiting for a person'],
+    points: ['Most common issues', 'Typical time to resolve', 'Who is waiting for a person now'],
   },
   {
-    icon: Package, title: 'Products',
-    text: 'Keep prices, stock and descriptions in one place.',
-    points: ['Add products by hand', 'Import a CSV or JSON file'],
-  },
-  {
-    icon: Book, title: 'Knowledge base',
-    text: 'Upload your FAQs and your delivery and refund policies for the bot to answer from.',
-    points: ['PDF, Word and text files', 'Delete a file and the bot stops using it'],
-  },
-  {
-    icon: Webhook, title: 'Webhooks',
-    text: 'Send new orders, complaints and opt-outs to your other tools.',
+    title: 'Connect your other tools', where: 'Webhooks',
+    text: 'Send new orders, complaints and opt-outs to any web address you choose.',
     points: ['Every message is signed', 'Failed deliveries are retried'],
   },
 ];
 
+function Points({ feature }: { feature: (typeof FEATURES)[number] }) {
+  return (
+    <>
+      <ul className="mt-5 space-y-2 list-disc pl-5 marker:text-brand text-ink">
+        {feature.points.map((p) => <li key={p}>{p}</li>)}
+      </ul>
+      <p className="text-sm text-muted mt-4">In the app: <span className="text-ink font-medium">{feature.where}</span></p>
+    </>
+  );
+}
+
 export default function FeaturesPage() {
   return (
-    <div className="App">
-      <Header />
-      <main className="pt-16 bg-canvas">
-        <section className="max-w-6xl mx-auto px-4 sm:px-6 py-16">
-          <div className="text-center max-w-2xl mx-auto">
-            <h1 className="text-3xl md:text-5xl font-bold tracking-tight text-ink">What it does</h1>
-            <p className="text-lg text-muted mt-4">Everything here is in the app today.</p>
-          </div>
-          <ul className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5 mt-12">
-            {FEATURES.map((f) => (
-              <li key={f.title} className="card p-6">
-                <span className="w-10 h-10 rounded-xl bg-brand-soft text-brand-ink flex items-center justify-center">
-                  <f.icon className="w-5 h-5" />
-                </span>
-                <h2 className="text-lg font-semibold text-ink mt-4">{f.title}</h2>
-                <p className="text-sm text-muted mt-1.5">{f.text}</p>
-                <ul className="mt-4 space-y-2">
-                  {f.points.map((p) => (
-                    <li key={p} className="flex gap-2 text-sm text-ink">
-                      <Check className="w-4 h-4 text-brand-ink shrink-0 mt-0.5" /> {p}
-                    </li>
-                  ))}
-                </ul>
-              </li>
-            ))}
-          </ul>
-          <div className="flex flex-wrap justify-center gap-3 mt-12">
-            <ButtonLink href="/signup" variant="primary" size="lg">Create an account</ButtonLink>
-            <ButtonLink href="/help" size="lg">Read the setup guide</ButtonLink>
-          </div>
-        </section>
-      </main>
-      <Footer />
-    </div>
+    <PublicPage>
+      <PageIntro title="What it does">Everything here is in the app today, and every account has all of it.</PageIntro>
+      <ul className="max-w-6xl mx-auto px-4 sm:px-6 pt-6 md:pt-10">
+        {FEATURES.filter((f) => f.example).map((f) => (
+          <li key={f.title} className="py-10 md:py-14 grid md:grid-cols-2 gap-8 md:gap-16 items-center">
+            <div>
+              <h2 className="display text-3xl md:text-[2.75rem] md:leading-[1.05]">{f.title}</h2>
+              <p className="text-lg text-muted mt-4 max-w-md text-pretty">{f.text}</p>
+              <Points feature={f} />
+            </div>
+            <div className="rounded-2xl bg-canvas px-5 py-10 sm:px-10 md:min-h-[24rem] flex flex-col justify-center">{f.example}</div>
+          </li>
+        ))}
+      </ul>
+      <div className="bg-canvas border-t border-line">
+        <ul className="max-w-6xl mx-auto px-4 sm:px-6 py-14 md:py-20 grid md:grid-cols-2 gap-x-16 gap-y-12">
+          {FEATURES.filter((f) => !f.example).map((f) => (
+            <li key={f.title} className="border-t-2 border-ink pt-5">
+              <h2 className="display text-2xl">{f.title}</h2>
+              <p className="text-muted mt-2 max-w-md text-pretty">{f.text}</p>
+              <Points feature={f} />
+            </li>
+          ))}
+        </ul>
+      </div>
+      <CTABand />
+    </PublicPage>
   );
 }

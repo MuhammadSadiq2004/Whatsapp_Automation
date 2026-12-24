@@ -8,7 +8,7 @@
  */
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { AlertTriangle, CheckCircle, Info, X, XCircle } from '../Icons'
+import { CheckCircle, Info, X, XCircle } from '../Icons'
 import { Button, Modal, cn } from './index'
 
 type ToastTone = 'success' | 'error' | 'info'
@@ -40,7 +40,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
   const toast = useCallback((tone: ToastTone, title: string, detail?: string) => {
     const id = nextId.current++
     setToasts((list) => [...list.slice(-3), { id, tone, title, detail }])
-    setTimeout(() => dismiss(id), tone === 'error' ? 7000 : 3500)
+    setTimeout(() => dismiss(id), tone === 'error' ? 10000 : 5000)
   }, [dismiss])
 
   const confirm = useCallback((options: ConfirmOptions) => new Promise<boolean>((resolve) => setDialog({ ...options, resolve })), [])
@@ -60,16 +60,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
         open={!!dialog}
         onClose={() => close(false)}
         size="sm"
-        title={
-          <span className="flex items-center gap-2.5">
-            {dialog?.danger && (
-              <span className="w-8 h-8 rounded-full bg-danger-soft text-danger-ink flex items-center justify-center shrink-0">
-                <AlertTriangle className="w-4 h-4" />
-              </span>
-            )}
-            {dialog?.title}
-          </span>
-        }
+        title={dialog?.title}
         description={dialog?.description}
         footer={
           <>

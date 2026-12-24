@@ -2,7 +2,8 @@
 
 import { useState, useRef } from 'react';
 import { uploadFile } from '@/lib/whatsappApi';
-import { CheckCircle, Upload, X, XCircle } from '@/components/Icons';
+import { X } from '@/components/Icons';
+import { Alert, Button, buttonClass } from '@/components/ui';
 
 interface FileUploaderProps {
   userUuid: string;
@@ -89,8 +90,8 @@ export default function FileUploader({ userUuid, onUploadSuccess, onUploadError 
   return (
     <div className="space-y-3">
       <div
-        className={`relative border-2 border-dashed rounded-xl p-8 text-center transition-colors ${
-          dragActive ? 'border-brand bg-brand-soft' : 'border-line-strong hover:border-line-strong'
+        className={`relative border border-dashed rounded-xl p-6 sm:p-8 text-center transition-colors ${
+          dragActive ? 'border-brand bg-brand-soft' : 'border-control'
         }`}
         onDragEnter={handleDrag}
         onDragLeave={handleDrag}
@@ -109,16 +110,14 @@ export default function FileUploader({ userUuid, onUploadSuccess, onUploadError 
 
         {!selectedFile ? (
           <div className="rounded-lg peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-4 peer-focus-visible:outline-brand">
-            <Upload className="w-10 h-10 mx-auto text-faint mb-3" />
-            <p className="text-ink font-medium mb-1">Drag a file here</p>
-            <p className="text-sm text-muted mb-4">or</p>
             <label
               htmlFor="file-upload-input"
-              className="inline-block px-5 py-2 bg-brand text-white rounded-lg cursor-pointer hover:bg-brand-strong transition-colors font-medium"
+              className={buttonClass('primary', 'md', 'cursor-pointer')}
             >
               Choose a file
             </label>
-            <p className="text-xs text-faint mt-4">CSV, JSON, PDF, TXT or DOCX · up to 50 MB</p>
+            <p className="text-sm text-ink mt-3">or drop it here</p>
+            <p className="text-[13px] text-muted mt-1">CSV, JSON, PDF, TXT or DOCX, up to 50 MB</p>
           </div>
         ) : (
           <div className="space-y-4 text-left">
@@ -135,26 +134,23 @@ export default function FileUploader({ userUuid, onUploadSuccess, onUploadError 
             </div>
 
             {uploading && (
-              <div className="space-y-2" role="status">
-                <div className="w-full bg-line rounded-full h-2 overflow-hidden">
-                  <div className="bg-brand h-2 rounded-full transition-all duration-300" style={{ width: `${progress}%` }} />
+              <div className="space-y-2">
+                <div className="w-full bg-line rounded-full h-2 overflow-hidden" role="progressbar" aria-label="Upload" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}>
+                  <div className="bg-brand h-2 rounded-full transition-[width] duration-200" style={{ width: `${progress}%` }} />
                 </div>
-                <p className="text-sm text-muted text-center">
-                  {progress < 50 ? 'Uploading…' : progress < 90 ? 'Reading the file…' : 'Teaching the bot… large files can take a minute'}
+                {/* The percentage is the real upload. How long reading takes isn't known, so no number for that. */}
+                <p className="text-sm text-muted" role="status">
+                  {progress < 100 ? `Uploading ${progress}%` : 'Uploaded. Now reading the file; a large one can take a minute.'}
                 </p>
               </div>
             )}
 
-            <div className="flex gap-3">
-              <button
-                onClick={handleUpload}
-                disabled={uploading}
-                className="flex-1 px-5 py-2.5 bg-brand hover:bg-brand-strong text-white rounded-lg font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {uploading ? 'Processing…' : 'Upload and teach the bot'}
-              </button>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="primary" loading={uploading} onClick={handleUpload}>
+                {uploading ? 'Working…' : 'Upload and teach the bot'}
+              </Button>
               {!uploading && (
-                <label htmlFor="file-upload-input" className="px-5 py-2.5 bg-subtle text-ink rounded-lg font-medium hover:bg-line-strong cursor-pointer">
+                <label htmlFor="file-upload-input" className={buttonClass('secondary', 'md', 'cursor-pointer')}>
                   Change file
                 </label>
               )}
@@ -163,17 +159,7 @@ export default function FileUploader({ userUuid, onUploadSuccess, onUploadError 
         )}
       </div>
 
-      {message && (
-        <p
-          role={message.ok ? 'status' : 'alert'}
-          className={`flex items-start gap-2 text-sm rounded-lg p-3 ${
-            message.ok ? 'bg-ok-soft text-ok-ink border border-ok/30' : 'bg-danger-soft text-danger-ink border border-danger/30'
-          }`}
-        >
-          {message.ok ? <CheckCircle className="w-4 h-4 mt-0.5 shrink-0" /> : <XCircle className="w-4 h-4 mt-0.5 shrink-0" />}
-          {message.text}
-        </p>
-      )}
+      {message && <Alert tone={message.ok ? 'ok' : 'danger'}>{message.text}</Alert>}
     </div>
   );
 }

@@ -254,7 +254,7 @@ export default function WhatsAppConnection({
   const badge = statusBadge[status] || statusBadge.disconnected
 
   return (
-    <div className="rounded-xl ring-1 ring-inset ring-line bg-surface p-5">
+    <div className="border-t border-line pt-4">
       <div className="flex items-center justify-between gap-3 mb-4">
         <p className="text-sm font-medium text-ink">Personal WhatsApp (QR code)</p>
         <Badge tone={badge.tone} dot>{badge.text}</Badge>

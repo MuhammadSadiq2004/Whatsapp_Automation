@@ -1,23 +1,23 @@
 import '../index.css'
 import type { Metadata, Viewport } from 'next'
 import type { ReactNode } from 'react'
-import { Inter } from 'next/font/google'
-import MotionProvider from '../components/MotionProvider'
+import { Archivo } from 'next/font/google'
 
-const inter = Inter({ subsets: ['latin'], variable: '--font-sans', display: 'swap' })
+// One family for everything: normal width for reading, wider for headings (see .display)
+const archivo = Archivo({ subsets: ['latin'], axes: ['wdth'], variable: '--font-sans', display: 'swap' })
 
 export const metadata: Metadata = {
   title: {
-    default: 'WhatsApp Auto',
-    template: '%s · WhatsApp Auto',
+    default: 'Chatslip',
+    template: '%s · Chatslip',
   },
-  description: 'Answer customers, take orders and run campaigns on WhatsApp with an AI assistant.',
+  description: 'Answers product questions on WhatsApp, takes orders, and hands the chat to you when a customer needs a person.',
 }
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#f6f7f9' },
-    { media: '(prefers-color-scheme: dark)', color: '#0c0e12' },
+    { media: '(prefers-color-scheme: light)', color: '#0b3d2b' },
+    { media: '(prefers-color-scheme: dark)', color: '#092b1f' },
   ],
 }
 
@@ -27,11 +27,11 @@ const themeScript = `(function(){try{var t=localStorage.getItem('theme');var d=t
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className={inter.variable} suppressHydrationWarning>
+    <html lang="en" className={archivo.variable} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
-      <body><MotionProvider>{children}</MotionProvider></body>
+      <body>{children}</body>
     </html>
   )
 }

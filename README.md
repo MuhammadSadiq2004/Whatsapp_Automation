@@ -1,4 +1,4 @@
-# WhatsApp Automation Platform with RAG Chatbot
+# Chatslip: WhatsApp automation platform with a RAG chatbot
 
 ## 🎯 New: RAG Implementation
 

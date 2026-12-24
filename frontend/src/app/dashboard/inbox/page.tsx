@@ -14,7 +14,8 @@ import {
   type InboxMessage,
   type Ticket,
 } from '@/lib/inboxApi'
-import { AlertTriangle, Bot, Check, CheckCircle, ChevronLeft, Clock, Inbox as InboxIcon, MessageCircle, Phone, Send, User, XCircle } from '@/components/Icons'
+import { AlertTriangle, Bot, Check, CheckCircle, ChevronLeft, Clock, Inbox as InboxIcon, MessageCircle, Send, User, XCircle } from '@/components/Icons'
+import Slip from '@/components/Slip'
 import {
   Alert, Avatar, Badge, Button, EmptyState, Field, LoadingRows, Modal, SearchInput, Segmented, Textarea, cn, timeAgo, type Tone,
 } from '@/components/ui'
@@ -208,40 +209,35 @@ export default function InboxPage() {
     Date.now() - new Date(conversation.last_inbound_at).getTime() > DAY_MS
 
   const emptyText =
-    filter === 'needs_human' ? 'Nobody is waiting for you. The bot is handling everything.' : filter === 'complaints' ? 'No open complaints.' : 'No conversations yet.'
+    filter === 'needs_human' ? 'Nobody is waiting for you.' : filter === 'complaints' ? 'No open complaints.' : 'When a customer writes to your WhatsApp number, the chat appears here.'
 
   return (
-    <div className="flex flex-col h-[calc(100dvh-3.5rem-3rem)] lg:h-[calc(100dvh-3.5rem-4rem)] min-h-[520px]">
-      <div className="flex flex-wrap items-end justify-between gap-3 mb-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-ink">Inbox</h1>
-          <p className="text-sm text-muted mt-1">Chats the bot handed to you, complaints, and every customer conversation.</p>
-        </div>
-        <Segmented
-          label="Show"
-          value={filter}
-          onChange={(v) => { setFilter(v); setSelectedId(null) }}
-          items={[
-            { value: 'needs_human', label: 'Needs you', count: counts.needs_human, tone: 'danger' },
-            { value: 'complaints', label: 'Complaints', count: counts.complaints },
-            { value: 'all', label: 'All chats', count: counts.all },
-          ]}
-        />
-      </div>
+    <div className="flex flex-col h-full min-h-[420px]">
+      {error && <Alert tone="danger" className="m-3" onDismiss={() => setError(null)}>{error}</Alert>}
 
-      {error && <Alert tone="danger" className="mb-4" onDismiss={() => setError(null)}>{error}</Alert>}
-
-      <div className="flex-1 min-h-0 card overflow-hidden flex">
+      <div className="flex-1 min-h-0 flex">
         {/* Conversation list */}
-        <aside className={cn('w-full md:w-72 lg:w-[300px] shrink-0 border-r border-line flex flex-col min-h-0', selectedId && 'hidden md:flex')}>
-          <div className="p-3 border-b border-line">
-            <SearchInput value={search} onChange={setSearch} placeholder="Search name, number or message" />
+        <aside className={cn('w-full md:w-[300px] xl:w-[340px] shrink-0 border-r border-line flex flex-col min-h-0', selectedId && 'hidden md:flex')}>
+          <div className="p-4 pb-3 space-y-3 border-b border-line">
+            <h1 className="display text-2xl">Inbox</h1>
+            <Segmented
+              label="Show"
+              size="sm"
+              value={filter}
+              onChange={(v) => { setFilter(v); setSelectedId(null) }}
+              items={[
+                { value: 'needs_human', label: 'Needs you', count: counts.needs_human, tone: 'danger' },
+                { value: 'complaints', label: 'Complaints', count: counts.complaints },
+                { value: 'all', label: 'All', count: counts.all },
+              ]}
+            />
+            <SearchInput value={search} onChange={setSearch} placeholder="Name, number or message" label="Search conversations" />
           </div>
           <div className="flex-1 overflow-y-auto">
             {listLoading ? (
               <LoadingRows rows={5} />
             ) : shown.length === 0 ? (
-              <EmptyState icon={InboxIcon} title={search ? 'No matches' : 'All clear'} compact>
+              <EmptyState icon={InboxIcon} title={search ? 'No matches' : filter === 'all' ? 'No chats yet' : 'All clear'} compact>
                 {search ? `Nothing matches “${search}”.` : emptyText}
               </EmptyState>
             ) : (
@@ -254,18 +250,18 @@ export default function InboxPage() {
                         onClick={() => setSelectedId(c.id)}
                         aria-current={active ? 'true' : undefined}
                         className={cn(
-                          'w-full text-left flex gap-3 px-3.5 py-3 border-b border-line/70 transition-colors',
-                          active ? 'bg-brand-soft/60' : 'hover:bg-subtle'
+                          'w-full text-left flex gap-3 px-4 py-3 border-b border-line transition-colors focus-visible:-outline-offset-2',
+                          active ? 'bg-brand-soft' : 'hover:bg-subtle'
                         )}
                       >
                         <span className="relative">
                           <Avatar name={displayName(c)} />
-                          {c.needs_human && <span className="absolute -top-0.5 -right-0.5 w-3 h-3 rounded-full bg-danger ring-2 ring-surface" title="Needs a person" />}
+                          {c.needs_human && <span className="absolute -top-0.5 -right-0.5 w-3 h-3 rounded-full bg-danger ring-2 ring-surface"><span className="sr-only">Needs a person</span></span>}
                         </span>
                         <span className="flex-1 min-w-0">
                           <span className="flex items-baseline justify-between gap-2">
                             <span className="text-sm font-semibold text-ink truncate">{displayName(c)}</span>
-                            <span className="text-[11px] text-faint whitespace-nowrap">{c.last_message_at ? timeAgo(c.last_message_at) : ''}</span>
+                            <span className="text-xs text-muted whitespace-nowrap">{c.last_message_at ? timeAgo(c.last_message_at) : ''}</span>
                           </span>
                           <span className="block text-[13px] text-muted truncate mt-0.5">
                             {c.last_message?.direction === 'outgoing' ? (c.last_message.sender?.startsWith('agent:') ? 'You: ' : 'Bot: ') : ''}
@@ -294,7 +290,7 @@ export default function InboxPage() {
           {!selectedId ? (
             <div className="flex-1 flex items-center justify-center">
               <EmptyState icon={MessageCircle} title="Pick a conversation">
-                Choose a chat on the left to read it, reply, or hand it back to the bot.
+                Choose a chat to read it, reply, or hand it back to the bot.
               </EmptyState>
             </div>
           ) : !thread || !conversation ? (
@@ -306,11 +302,11 @@ export default function InboxPage() {
                 <Button variant="ghost" size="icon-sm" className="md:hidden -ml-1" onClick={() => setSelectedId(null)} aria-label="Back to conversations">
                   <ChevronLeft className="w-5 h-5" />
                 </Button>
-                <Avatar name={displayName(conversation)} />
+                <Avatar name={displayName(conversation)} className="hidden sm:flex" />
                 <div className="flex-1 min-w-0">
                   <h2 className="text-sm font-semibold text-ink truncate">{displayName(conversation)}</h2>
                   <p className="text-xs text-muted truncate">
-                    {conversation.bot_paused ? 'You are replying · bot paused' : 'Bot is replying'}
+                    {conversation.bot_paused ? 'You are replying' : 'Bot is replying'}
                   </p>
                 </div>
                 <Button
@@ -325,19 +321,30 @@ export default function InboxPage() {
                     )
                   }
                 >
-                  {conversation.bot_paused ? 'Hand back to bot' : 'Take over'}
+                  {conversation.bot_paused ? <span>Hand back<span className="hidden sm:inline"> to bot</span></span> : 'Take over'}
                 </Button>
               </div>
 
               {conversation.bot_paused && (
-                <div className="px-4 py-2 text-xs bg-warn-soft text-warn-ink border-b border-warn/20 flex items-center gap-2">
+                <div className="px-4 py-2 text-[13px] bg-warn-soft text-warn-ink flex items-center gap-2">
                   <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                   <span>Bot paused: {conversation.paused_reason || 'a person is handling this chat'}. New messages wait for your reply.</span>
                 </div>
               )}
 
+              {/* The details panel is hidden on smaller screens, so the complaint sits here */}
+              {openTicket && (
+                <div className="xl:hidden px-4 py-2.5 border-b border-line flex items-center gap-3">
+                  <div className="flex-1 min-w-0">
+                    <p className="text-[13px] text-muted">{CATEGORY_LABELS[openTicket.category] || openTicket.category} · {SEVERITY[openTicket.severity]?.label} priority</p>
+                    <p className="text-sm text-ink line-clamp-2">{openTicket.summary}</p>
+                  </div>
+                  <Button size="sm" onClick={() => { setResolving(openTicket); setResolveNote('') }}>Resolve</Button>
+                </div>
+              )}
+
               {/* Messages */}
-              <div ref={scroller} className="flex-1 overflow-y-auto px-4 py-4 bg-canvas/60">
+              <div ref={scroller} className="flex-1 overflow-y-auto px-4 py-4 bg-canvas" tabIndex={0} role="log" aria-label="Messages">
                 {thread.messages.length === 0 && <p className="text-center text-sm text-muted py-10">No messages yet.</p>}
                 {thread.messages.map((m, i) => {
                   const outgoing = m.direction === 'outgoing'
@@ -348,32 +355,32 @@ export default function InboxPage() {
                     <Fragment key={m.id}>
                       {newDay && (
                         <div className="flex justify-center my-3">
-                          <span className="text-[11px] font-medium text-muted bg-surface ring-1 ring-line rounded-full px-2.5 py-0.5">{dayLabel(m.created_at)}</span>
+                          <span className="text-xs font-medium text-muted">{dayLabel(m.created_at)}</span>
                         </div>
                       )}
                       <div className={cn('flex', outgoing ? 'justify-end' : 'justify-start', sameSide ? 'mt-1' : 'mt-3')}>
                         <div
                           className={cn(
-                            'max-w-[78%] sm:max-w-[70%] rounded-2xl px-3.5 py-2 shadow-sm',
+                            'max-w-[78%] sm:max-w-[70%] rounded-2xl px-3.5 py-2',
                             outgoing
-                              ? agent ? 'bg-info-soft text-ink rounded-br-md ring-1 ring-info/15' : 'bg-brand-soft text-ink rounded-br-md ring-1 ring-brand/15'
+                              ? agent ? 'bg-info-soft text-ink rounded-br-md' : 'bg-brand-soft text-ink rounded-br-md'
                               : 'bg-surface text-ink rounded-bl-md ring-1 ring-line'
                           )}
                         >
                           {outgoing && !sameSide && (
-                            <p className={cn('text-[11px] font-semibold mb-0.5', agent ? 'text-info-ink' : 'text-brand-ink')}>
+                            <p className={cn('text-xs font-semibold mb-0.5', agent ? 'text-info-ink' : 'text-brand-ink')}>
                               {agent ? `You${m.sender && m.sender.length > 6 ? ` (${m.sender.slice(6)})` : ''}` : 'Bot'}
                             </p>
                           )}
                           <p className="text-sm whitespace-pre-wrap break-words leading-relaxed">{m.body}</p>
-                          <div className="flex gap-1.5 justify-end items-center mt-0.5 text-[11px] text-faint">
+                          <div className="flex gap-1.5 justify-end items-center mt-0.5 text-xs text-muted">
                             {!outgoing && m.sentiment === 'negative' && <span className="text-danger-ink font-medium">Unhappy</span>}
                             {!outgoing && m.intent && INTENT_LABEL[m.intent] && <span>{INTENT_LABEL[m.intent]}</span>}
                             <span title={new Date(m.created_at).toLocaleString()}>{clock(m.created_at)}</span>
                             {outgoing && <Ticks status={m.status} />}
                           </div>
                           {m.status === 'failed' && (
-                            <p className="text-xs text-danger-ink mt-1 flex items-center gap-1"><XCircle className="w-3.5 h-3.5" /> Not delivered{m.error ? `: ${m.error}` : ''}</p>
+                            <p className="text-[13px] text-danger-ink mt-1 flex items-start gap-1"><XCircle className="w-3.5 h-3.5 mt-0.5 shrink-0" /> Not delivered{m.error ? `: ${m.error}` : ''}</p>
                           )}
                         </div>
                       </div>
@@ -385,7 +392,7 @@ export default function InboxPage() {
               {/* Composer */}
               <div className="border-t border-line p-3 shrink-0 bg-surface">
                 {windowClosed && (
-                  <p className="text-xs text-warn-ink bg-warn-soft rounded-lg px-3 py-2 mb-2">
+                  <p className="text-[13px] text-warn-ink bg-warn-soft rounded-lg px-3 py-2 mb-2">
                     Their last message was over 24 hours ago, so WhatsApp will refuse a normal reply until they write again.
                   </p>
                 )}
@@ -410,9 +417,7 @@ export default function InboxPage() {
                     {!busy && <Send className="w-[18px] h-[18px]" />}
                   </Button>
                 </div>
-                <p className="text-[11px] text-faint mt-1.5 hidden sm:block">
-                  <span className="kbd">Enter</span> to send · <span className="kbd">Shift</span> + <span className="kbd">Enter</span> for a new line
-                </p>
+                <p className="text-xs text-muted mt-1.5 hidden sm:block">Enter sends. Shift + Enter starts a new line.</p>
               </div>
             </>
           )}
@@ -422,33 +427,31 @@ export default function InboxPage() {
         {conversation && (
           <aside className="hidden xl:flex w-64 shrink-0 border-l border-line flex-col overflow-y-auto">
             <div className="p-4 border-b border-line">
-              <h3 className="text-xs font-medium text-faint mb-2">Customer</h3>
-              <p className="text-sm text-ink flex items-center gap-1.5 tabular-nums">
-                <Phone className="w-3.5 h-3.5 text-faint" /> +{conversation.contact_phone}
+              <h3 className="text-[13px] font-medium text-muted mb-2">Customer</h3>
+              <p className="text-sm text-ink tabular-nums">
+                +{conversation.contact_phone}
               </p>
-              <p className="text-xs text-muted mt-1">
+              <p className="text-[13px] text-muted mt-0.5">
                 {conversation.provider === 'cloud_api' ? 'WhatsApp Business number' : 'QR demo connection'}
               </p>
             </div>
 
             <div className="p-4 space-y-4">
               <div>
-                <h3 className="text-xs font-medium text-faint mb-2">Open complaint</h3>
+                <h3 className="text-[13px] font-medium text-muted mb-2">Open complaint</h3>
                 {openTicket ? (
-                  <div className="rounded-xl ring-1 ring-line p-3 space-y-2">
-                    <div className="flex flex-wrap gap-1.5">
-                      <Badge tone={SEVERITY[openTicket.severity]?.tone}>{SEVERITY[openTicket.severity]?.label} priority</Badge>
-                      <Badge>{CATEGORY_LABELS[openTicket.category] || openTicket.category}</Badge>
-                    </div>
-                    <p className="text-sm text-ink">{openTicket.summary}</p>
+                  <Slip paper="pink" className="!px-4 space-y-2.5">
+                    <p className="font-bold pb-2 border-b-2 border-ink">{CATEGORY_LABELS[openTicket.category] || openTicket.category}</p>
+                    <p className="text-sm">{openTicket.summary}</p>
+                    <p className="text-[13px] font-semibold">{SEVERITY[openTicket.severity]?.label} priority</p>
                     {openTicket.escalation_reason && (
-                      <p className="text-xs text-danger-ink">Needs a person: {openTicket.escalation_reason}</p>
+                      <p className="text-[13px]">Needs a person: {openTicket.escalation_reason}</p>
                     )}
-                    <p className="text-[11px] text-faint flex items-center gap-1"><Clock className="w-3 h-3" /> Opened {timeAgo(openTicket.created_at)}</p>
-                    <Button size="sm" variant="soft" icon={CheckCircle} className="w-full" onClick={() => { setResolving(openTicket); setResolveNote('') }}>
+                    <p className="text-[13px] text-muted">Opened {timeAgo(openTicket.created_at)}</p>
+                    <Button variant="primary" size="sm" icon={CheckCircle} className="w-full" onClick={() => { setResolving(openTicket); setResolveNote('') }}>
                       Mark resolved
                     </Button>
-                  </div>
+                  </Slip>
                 ) : (
                   <p className="text-sm text-muted">None open.</p>
                 )}
@@ -456,12 +459,12 @@ export default function InboxPage() {
 
               {pastTickets.length > 0 && (
                 <div>
-                  <h3 className="text-xs font-medium text-faint mb-2">Resolved before</h3>
+                  <h3 className="text-[13px] font-medium text-muted mb-2">Resolved before</h3>
                   <ul className="space-y-2">
                     {pastTickets.slice(0, 5).map((t) => (
-                      <li key={t.id} className="text-xs text-muted">
+                      <li key={t.id} className="text-[13px] text-muted">
                         <span className="text-ink">{CATEGORY_LABELS[t.category] || t.category}</span> · {timeAgo(t.resolved_at || t.created_at)}
-                        {t.resolution_note && <span className="block text-faint truncate">“{t.resolution_note}”</span>}
+                        {t.resolution_note && <span className="block truncate">“{t.resolution_note}”</span>}
                       </li>
                     ))}
                   </ul>
@@ -471,15 +474,6 @@ export default function InboxPage() {
           </aside>
         )}
       </div>
-
-      {/* Complaint banner for smaller screens, where the details panel is hidden */}
-      {openTicket && (
-        <div className="xl:hidden mt-3 card p-3 flex items-center gap-3">
-          <Badge tone={SEVERITY[openTicket.severity]?.tone}>{CATEGORY_LABELS[openTicket.category] || openTicket.category}</Badge>
-          <p className="flex-1 min-w-0 text-sm text-ink truncate">{openTicket.summary}</p>
-          <Button size="sm" variant="soft" icon={CheckCircle} onClick={() => { setResolving(openTicket); setResolveNote('') }}>Resolve</Button>
-        </div>
-      )}
 
       <Modal
         open={!!resolving}

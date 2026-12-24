@@ -6,25 +6,29 @@
  * Design tokens. Colors are "R G B" so Tailwind can add opacity
  * (bg-brand/10). Light is the default; .dark on <html> switches.
  *   canvas: page background      surface: cards, panels
- *   subtle: hover, wells, tables  line: borders
+ *   subtle: hover, wells, tables  line: dividers
+ *   control: edge of inputs and checkboxes (3:1 against surface)
  *   ink: main text   muted: secondary text   faint: hints, placeholders
+ *   on-brand: text on a solid brand fill
  *   <status>: solid fill   <status>-soft: tinted background   <status>-ink: text
  */
 @layer base {
   :root {
-    --canvas: 246 247 249;
+    --canvas: 244 246 243;
     --surface: 255 255 255;
-    --subtle: 242 244 247;
-    --line: 228 231 236;
-    --line-strong: 208 213 221;
-    --ink: 16 24 40;
-    --muted: 71 84 103;
-    --faint: 96 107 124;
+    --subtle: 238 241 237;
+    --line: 222 227 221;
+    --line-strong: 194 202 195;
+    --control: 124 137 129;
+    --ink: 19 29 24;
+    --muted: 74 88 80;
+    --faint: 93 107 99;
 
-    --brand: 16 132 74;
-    --brand-strong: 11 106 59;
-    --brand-soft: 231 247 237;
-    --brand-ink: 9 110 58;
+    --brand: 15 122 69;
+    --brand-strong: 10 95 53;
+    --brand-soft: 226 243 232;
+    --brand-ink: 10 98 55;
+    --on-brand: 255 255 255;
 
     --ok: 7 148 85;
     --ok-soft: 236 253 243;
@@ -46,19 +50,20 @@
   }
 
   .dark {
-    --canvas: 12 14 18;
-    --surface: 22 25 31;
-    --subtle: 31 35 43;
-    --line: 43 48 58;
-    --line-strong: 62 69 81;
-    --ink: 236 239 243;
-    --muted: 163 171 184;
-    --faint: 140 149 163;
+    --canvas: 13 18 15;
+    --surface: 19 25 22;
+    --subtle: 30 38 33;
+    --line: 43 53 47;
+    --line-strong: 67 80 72;
+    --control: 108 124 115;
+    --ink: 231 237 233;
+    --muted: 165 177 169;
+    --faint: 144 157 149;
 
-    --brand: 21 128 61;
-    --brand-strong: 22 150 72;
-    --brand-soft: 19 48 33;
-    --brand-ink: 92 222 140;
+    --brand: 20 126 71;
+    --brand-strong: 17 107 60;
+    --brand-soft: 21 50 35;
+    --brand-ink: 106 218 150;
 
     --ok: 22 163 74;
     --ok-soft: 17 46 31;
@@ -82,17 +87,19 @@
   /* "Increase contrast" in the computer's settings */
   @media (prefers-contrast: more) {
     :root {
-      --line: 152 162 179;
-      --line-strong: 102 112 133;
-      --muted: 52 64 84;
-      --faint: 71 84 103;
+      --line: 150 163 154;
+      --line-strong: 100 114 105;
+      --control: 74 88 80;
+      --muted: 50 64 56;
+      --faint: 70 84 76;
     }
 
     .dark {
-      --line: 98 106 120;
-      --line-strong: 140 149 163;
-      --muted: 205 211 220;
-      --faint: 185 192 203;
+      --line: 96 110 102;
+      --line-strong: 138 152 144;
+      --control: 165 177 169;
+      --muted: 206 214 209;
+      --faint: 186 196 190;
     }
   }
 
@@ -126,6 +133,7 @@
     *::before,
     *::after {
       animation-duration: 0.01ms !important;
+      animation-delay: 0s !important;
       animation-iteration-count: 1 !important;
       transition-duration: 0.01ms !important;
     }
@@ -137,15 +145,108 @@
 }
 
 @layer components {
+  /*
+   * Colored areas. Each one redefines the tokens above, so any component placed
+   * inside picks up the right colors by itself.
+   *   deep: bottle green, the shop front: header, menu, page tops
+   *   paper-*: the sheets of a duplicate order book. The color always means the same:
+   *     yellow = orders, pink = needs a person, blue = contacts and campaigns
+   */
+  .deep {
+    --canvas: 11 61 43;
+    --surface: 17 74 53;
+    --subtle: 25 88 64;
+    --line: 38 100 76;
+    --line-strong: 78 138 113;
+    --control: 134 182 159;
+    --ink: 241 248 243;
+    --muted: 192 216 203;
+    --faint: 168 198 182;
+    --brand: 255 209 77;
+    --brand-strong: 255 222 124;
+    --brand-soft: 31 97 71;
+    --brand-ink: 255 217 102;
+    --on-brand: 31 27 10;
+    --ok: 74 222 128;
+    --warn: 255 173 92;
+    background: rgb(var(--canvas));
+    color: rgb(var(--ink));
+  }
+
+  .dark .deep {
+    --canvas: 9 43 31;
+    --surface: 14 54 39;
+    --subtle: 20 66 48;
+    --line: 30 78 58;
+  }
+
+  .paper-yellow {
+    --surface: 255 212 84;
+    --subtle: 247 200 62;
+    --line: 220 174 44;
+    --line-strong: 168 127 18;
+    --ink: 36 28 6;
+    --muted: 82 64 12;
+    --brand: 36 28 6;
+    --brand-strong: 66 52 14;
+    --brand-ink: 36 28 6;
+    --on-brand: 255 240 190;
+  }
+
+  .paper-pink {
+    --surface: 255 198 207;
+    --subtle: 250 180 192;
+    --line: 232 152 167;
+    --line-strong: 186 92 110;
+    --ink: 60 12 25;
+    --muted: 108 36 54;
+    --brand: 60 12 25;
+    --brand-strong: 92 26 44;
+    --brand-ink: 60 12 25;
+    --on-brand: 255 232 236;
+  }
+
+  .paper-blue {
+    --surface: 193 218 255;
+    --subtle: 174 204 248;
+    --line: 146 180 230;
+    --line-strong: 88 124 180;
+    --ink: 12 30 66;
+    --muted: 44 68 114;
+    --brand: 12 30 66;
+    --brand-strong: 32 54 98;
+    --brand-ink: 12 30 66;
+    --on-brand: 230 240 255;
+  }
+
+  .paper-white {
+    --surface: 255 255 255;
+    --subtle: 238 241 237;
+    --line: 222 227 221;
+    --line-strong: 170 180 172;
+    --ink: 19 29 24;
+    --muted: 74 88 80;
+    --brand: 15 122 69;
+    --brand-ink: 10 98 55;
+    --on-brand: 255 255 255;
+  }
+
+  /* Paper is a little less bright in a dark room */
+  .dark .paper-yellow { --surface: 240 197 72; }
+  .dark .paper-pink { --surface: 242 178 189; }
+  .dark .paper-blue { --surface: 170 199 243; }
+  .dark .paper-white { --surface: 236 240 236; }
+
   /* Shared form control look, used by <Input>, <Select>, <Textarea> and raw fields */
   .field {
-    @apply block w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-faint shadow-sm transition-colors;
-    @apply hover:border-line-strong focus:border-brand focus:outline-none focus:ring-4 focus:ring-brand/15;
-    @apply disabled:cursor-not-allowed disabled:bg-subtle disabled:text-faint;
+    @apply block w-full rounded-lg border border-control bg-surface px-3 py-2 text-sm text-ink placeholder:text-faint transition-colors;
+    @apply hover:border-muted focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand;
+    @apply aria-[invalid=true]:border-danger aria-[invalid=true]:ring-danger;
+    @apply disabled:cursor-not-allowed disabled:border-line-strong disabled:bg-subtle disabled:text-faint;
   }
 
   .card {
-    @apply rounded-xl border border-line bg-surface shadow-card;
+    @apply rounded-xl border border-line bg-surface;
   }
 
   /* Comfortable finger size on touch screens, compact with a mouse */
@@ -166,8 +267,63 @@
     }
   }
 
-  .kbd {
-    @apply rounded border border-line bg-subtle px-1.5 py-0.5 font-mono text-[11px] text-muted;
+  /* Headings use the wider cut of the same typeface, like lettering on a shop sign */
+  .display {
+    @apply font-semibold text-ink;
+    font-stretch: 112%;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+
+  /* Page-top headlines: the widest, heaviest cut */
+  .display-xl {
+    @apply text-ink;
+    font-weight: 750;
+    font-stretch: 122%;
+    letter-spacing: -0.035em;
+    line-height: 0.98;
+    text-wrap: balance;
+  }
+
+  /* Status on a slip, like a rubber stamp */
+  .stamp {
+    @apply inline-block shrink-0 whitespace-nowrap rounded border-2 border-current px-1.5 text-[13px] font-bold leading-5 text-ink;
+    transform: rotate(-4deg);
+  }
+
+  /* A torn-off order slip: zigzag bottom edge. The shadow sits on the parent because the mask would cut it. */
+  .slip {
+    -webkit-mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / 12px 100%;
+    mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / 12px 100%;
+  }
+
+  .slip-shadow {
+    filter: drop-shadow(0 0 0.5px rgb(19 29 24 / 0.5)) drop-shadow(0 8px 14px rgb(19 29 24 / 0.16));
+  }
+
+  /* The slip comes out of the chat, once */
+  .slip-print {
+    animation: print 0.6s cubic-bezier(0.22, 1, 0.36, 1) 0.3s both;
+  }
+
+  @keyframes print {
+    from {
+      clip-path: inset(-10px -40px 100% -40px);
+      transform: translateY(-16px);
+    }
+    to {
+      clip-path: inset(-10px -40px -60px -40px);
+      transform: none;
+    }
+  }
+
+  .checkbox {
+    @apply h-[18px] w-[18px] shrink-0 cursor-pointer;
+    accent-color: rgb(var(--brand));
+  }
+
+  .link {
+    @apply font-medium text-brand-ink underline decoration-brand/40 underline-offset-4 hover:decoration-current;
   }
 }
 
@@ -176,32 +332,14 @@
     text-wrap: balance;
   }
 
-  .focus-ring {
-    outline-offset: 3px;
-  }
-
-  .gradient-bg {
-    background: linear-gradient(135deg, #075E54 0%, transparent 100%);
-  }
-
-  .glass-panel {
-    background: rgb(var(--surface) / 0.85);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-  }
-
-  .custom-ease {
-    transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
-  }
-
   .animate-in {
-    animation: enter 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+    animation: enter 0.16s cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   @keyframes enter {
     from {
       opacity: 0;
-      transform: translateY(4px) scale(0.99);
+      transform: translateY(4px);
     }
     to {
       opacity: 1;

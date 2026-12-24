@@ -135,10 +135,10 @@ export default function ContactsPage() {
 
       {error && <Alert tone="danger" onDismiss={() => setError(null)}>{error}</Alert>}
 
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6 items-start">
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-8 items-start">
         {/* List */}
-        <Card className="xl:col-span-2 overflow-hidden min-w-0">
-          <div className="p-3 border-b border-line flex gap-3 flex-wrap items-center">
+        <section aria-label="Your contacts" className="xl:col-span-2 min-w-0">
+          <div className="pb-4 border-b border-line flex gap-3 flex-wrap items-center">
             <Segmented size="sm" label="Show" value={filter} onChange={setFilter} items={FILTERS.map((f) => ({ ...f, count: counts[f.value] }))} />
             <SearchInput value={search} onChange={setSearch} placeholder="Search contacts" className="w-full sm:w-60 sm:ml-auto" />
           </div>
@@ -151,30 +151,31 @@ export default function ContactsPage() {
           ) : (
             <div className="relative overflow-x-auto">
               <table className="w-full text-sm">
-                <thead className="text-left text-xs text-muted border-b border-line">
+                <thead className="text-left text-[13px] text-muted border-b border-line">
                   <tr>
-                    <th className="px-4 py-2 font-medium">Contact</th>
-                    <th className="px-4 py-2 font-medium">Tags</th>
-                    <th className="px-4 py-2 font-medium">Last message</th>
-                    <th className="px-4 py-2 font-medium">Status</th>
-                    <th className="px-4 py-2"><span className="sr-only">Actions</span></th>
+                    <th className="pr-3 py-2.5 font-medium">Contact</th>
+                    <th className="px-3 py-2.5 font-medium hidden md:table-cell">Tags</th>
+                    <th className="px-3 py-2.5 font-medium hidden sm:table-cell">Last message</th>
+                    <th className="px-3 py-2.5 font-medium hidden sm:table-cell">Status</th>
+                    <th className="pl-3 py-2.5"><span className="sr-only">Actions</span></th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-line">
                   {contacts.map((c) => (
                     <tr key={c.id} className="text-ink">
-                      <td className="px-4 py-2">
+                      <td className="pr-3 py-2.5">
                         <p className="font-medium text-ink">{c.name || `+${c.phone}`}</p>
-                        {c.name && <p className="text-xs text-muted tabular-nums">+{c.phone}</p>}
+                        {c.name && <p className="text-[13px] text-muted tabular-nums">+{c.phone}</p>}
+                        <div className="sm:hidden mt-1"><StatusBadge contact={c} /></div>
                       </td>
-                      <td className="px-4 py-2">
+                      <td className="px-3 py-2.5 hidden md:table-cell">
                         <div className="flex gap-1 flex-wrap">
                           {c.tags.map((t) => <Badge key={t}>{t}</Badge>)}
                         </div>
                       </td>
-                      <td className="px-4 py-2 text-muted whitespace-nowrap">{lastSeen(c.last_seen_at)}</td>
-                      <td className="px-4 py-2"><StatusBadge contact={c} /></td>
-                      <td className="px-4 py-2 text-right whitespace-nowrap">
+                      <td className="px-3 py-2.5 text-muted whitespace-nowrap hidden sm:table-cell">{lastSeen(c.last_seen_at)}</td>
+                      <td className="px-3 py-2.5 hidden sm:table-cell"><StatusBadge contact={c} /></td>
+                      <td className="pl-3 py-2.5 text-right whitespace-nowrap">
                         {c.opted_in && !c.opted_out_at && (
                           <Button size="sm" variant="ghost" onClick={() => unsubscribe(c)}>Unsubscribe</Button>
                         )}
@@ -186,10 +187,10 @@ export default function ContactsPage() {
                   ))}
                 </tbody>
               </table>
-              {total > contacts.length && <p className="p-3 text-xs text-faint text-center">Showing {contacts.length} of {total}. Search to narrow down.</p>}
+              {total > contacts.length && <p className="p-3 text-[13px] text-muted">Showing {contacts.length} of {total}. Search to narrow down.</p>}
             </div>
           )}
-        </Card>
+        </section>
 
         {/* Import */}
         <Card>
@@ -199,7 +200,7 @@ export default function ContactsPage() {
               type="button"
               className={cn(
                 'w-full border border-dashed rounded-xl px-4 py-6 text-center transition-colors',
-                isDragging ? 'border-brand bg-brand-soft' : 'border-line-strong hover:bg-subtle'
+                isDragging ? 'border-brand bg-brand-soft' : 'border-control hover:bg-subtle'
               )}
               onClick={() => fileInput.current?.click()}
               onDragOver={(e) => { e.preventDefault(); setIsDragging(true) }}
@@ -217,7 +218,7 @@ export default function ContactsPage() {
             </Field>
 
             <label className="flex gap-3 items-start text-sm text-ink cursor-pointer">
-              <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-0.5 w-4 h-4 shrink-0 accent-[rgb(var(--brand))]" />
+              <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="checkbox mt-0.5" />
               <span>
                 These people agreed to receive promotional WhatsApp messages from us.
                 <span className="block text-xs text-muted mt-1">

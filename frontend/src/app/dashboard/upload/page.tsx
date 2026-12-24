@@ -4,8 +4,8 @@ import { useCallback, useEffect, useState } from 'react';
 import FileUploader from '@/components/FileUploader';
 import { getUserEmail } from '@/lib/auth';
 import { deleteDocument, getDocuments, type Document } from '@/lib/whatsappApi';
-import { Book, FileSpreadsheet, Loader, Trash2 as Trash } from '@/components/Icons';
-import { Badge, PageHeader, type Tone } from '@/components/ui'
+import { Book, Trash2 as Trash } from '@/components/Icons';
+import { Alert, Badge, Button, EmptyState, LoadingRows, PageHeader, type Tone } from '@/components/ui'
 import { useConfirm } from '@/components/ui/feedback'
 
 const formatFileSize = (bytes: number): string => {
@@ -60,84 +60,72 @@ export default function KnowledgeBasePage() {
   };
 
   return (
-    <div className="space-y-6 max-w-6xl">
+    <div className="space-y-10">
       <PageHeader
         title="Knowledge base"
-        description="The bot answers customers from these files. When something changes, delete the old file and upload the new one."
+        description="The bot answers from these files. When something changes, delete the old file and upload the new one."
       />
 
-      <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
-        <section className="lg:col-span-3 min-w-0 card p-5" aria-label="Upload a file">
+      <div className="!mt-0 grid grid-cols-1 lg:grid-cols-2 gap-8">
+        <section aria-label="Upload a file" className="min-w-0">
           {userUuid && <FileUploader userUuid={userUuid} onUploadSuccess={load} />}
         </section>
 
-        <section className="lg:col-span-2 min-w-0 card p-5 space-y-4 text-sm">
-          <div className="flex gap-3">
-            <Book className="w-5 h-5 text-brand-ink shrink-0 mt-0.5" />
-            <div>
-              <p className="text-ink font-medium">PDF, Word or text files</p>
-              <p className="text-muted">FAQs, policies, opening hours. The bot quotes from them when customers ask.</p>
-            </div>
+        <dl className="min-w-0 space-y-5 text-sm">
+          <div>
+            <dt className="text-ink font-medium">PDF, Word or text files</dt>
+            <dd className="text-muted mt-0.5">FAQs, policies, opening hours. The bot uses them to answer questions.</dd>
           </div>
-          <div className="flex gap-3">
-            <FileSpreadsheet className="w-5 h-5 text-brand-ink shrink-0 mt-0.5" />
-            <div className="min-w-0">
-              <p className="text-ink font-medium">CSV or JSON product lists</p>
-              <p className="text-muted">Also added to Products, so customers can order them. Include a name and price for each.</p>
-              <pre className="mt-2 text-xs bg-subtle text-ink p-2.5 rounded-lg overflow-x-auto">{`name,price,stock,description
+          <div>
+            <dt className="text-ink font-medium">CSV or JSON product lists</dt>
+            <dd className="text-muted mt-0.5">
+              Also added to Products, so customers can order them. Include a name and price for each.
+              <pre className="mt-2 text-xs bg-subtle text-ink p-3 rounded-lg overflow-x-auto" tabIndex={0}>{`name,price,stock,description
 Classic Tee,1500,40,Cotton tee in sizes S to XL
 Hoodie,3900,12,Fleece lined hoodie`}</pre>
-            </div>
+            </dd>
           </div>
-        </section>
+        </dl>
       </div>
 
-      <section className="card overflow-hidden" aria-labelledby="docs-title">
-        <div className="px-5 py-4 border-b border-line flex items-center justify-between">
-          <h2 id="docs-title" className="text-[15px] font-semibold text-ink">Your files{documents.length ? ` (${documents.length})` : ''}</h2>
-        </div>
-
-        {error && <p className="px-5 py-3 text-sm text-danger-ink bg-danger-soft">{error}</p>}
+      <section aria-labelledby="docs-title">
+        <h2 id="docs-title" className="font-semibold text-ink mb-3">Your files{documents.length ? ` (${documents.length})` : ''}</h2>
+        {error && <Alert tone="danger" className="mb-3">{error}</Alert>}
 
         {loading ? (
-          <p className="px-5 py-8 text-muted flex items-center gap-2"><Loader className="w-4 h-4 animate-spin" /> Loading…</p>
+          <LoadingRows rows={2} />
         ) : documents.length === 0 ? (
-          <p className="px-5 py-10 text-center text-muted text-sm">
-            No files yet. Until you add some, the bot can only answer from your product list.
-          </p>
+          <EmptyState icon={Book} title="No files yet" compact>
+            Until you add some, the bot can only answer from your product list.
+          </EmptyState>
         ) : (
-          <div className="relative overflow-x-auto">
+          <div className="relative overflow-x-auto border-t border-line">
             <table className="w-full text-sm">
-              <thead className="text-left text-muted bg-subtle">
+              <thead className="text-left text-[13px] text-muted border-b border-line">
                 <tr>
-                  <th className="px-5 py-2.5 font-medium">File</th>
-                  <th className="px-5 py-2.5 font-medium">Size</th>
-                  <th className="px-5 py-2.5 font-medium">Status</th>
-                  <th className="px-5 py-2.5 font-medium">Added</th>
-                  <th className="px-5 py-2.5"><span className="sr-only">Actions</span></th>
+                  <th className="pr-3 py-2.5 font-medium">File</th>
+                  <th className="px-3 py-2.5 font-medium hidden sm:table-cell">Size</th>
+                  <th className="px-3 py-2.5 font-medium">Status</th>
+                  <th className="px-3 py-2.5 font-medium hidden sm:table-cell">Added</th>
+                  <th className="px-3 py-2.5"><span className="sr-only">Actions</span></th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
                 {documents.map((doc) => {
                   const status = STATUS[doc.status] || STATUS.failed;
                   return (
-                    <tr key={doc.id} className="hover:bg-subtle">
-                      <td className="px-5 py-3">
+                    <tr key={doc.id}>
+                      <td className="pr-3 py-3">
                         <span className="text-ink break-words">{doc.file_name}</span>
-                        <span className="ml-2 px-1.5 py-0.5 rounded bg-subtle text-ink text-[11px] uppercase">{doc.file_type}</span>
+                        <span className="ml-2 px-1.5 py-0.5 rounded bg-subtle text-muted text-xs uppercase">{doc.file_type}</span>
                       </td>
-                      <td className="px-5 py-3 text-muted whitespace-nowrap">{formatFileSize(doc.file_size)}</td>
-                      <td className="px-5 py-3"><Badge tone={status.tone} dot>{status.label}</Badge></td>
-                      <td className="px-5 py-3 text-muted whitespace-nowrap">{new Date(doc.created_at).toLocaleDateString()}</td>
-                      <td className="px-5 py-3 text-right">
-                        <button
-                          onClick={() => remove(doc)}
-                          disabled={deleting === doc.id}
-                          aria-label={`Delete ${doc.file_name}`}
-                          className="tap-icon inline-flex items-center justify-center p-2 rounded-lg text-muted hover:text-danger-ink hover:bg-danger-soft disabled:opacity-50"
-                        >
-                          {deleting === doc.id ? <Loader className="w-4 h-4 animate-spin" /> : <Trash className="w-4 h-4" />}
-                        </button>
+                      <td className="px-3 py-3 text-muted whitespace-nowrap hidden sm:table-cell tabular-nums">{formatFileSize(doc.file_size)}</td>
+                      <td className="px-3 py-3"><Badge tone={status.tone} dot>{status.label}</Badge></td>
+                      <td className="px-3 py-3 text-muted whitespace-nowrap hidden sm:table-cell">{new Date(doc.created_at).toLocaleDateString()}</td>
+                      <td className="px-3 py-3 text-right">
+                        <Button size="icon-sm" variant="ghost" loading={deleting === doc.id} onClick={() => remove(doc)} aria-label={`Delete ${doc.file_name}`} className="hover:text-danger-ink">
+                          {deleting !== doc.id && <Trash className="w-4 h-4" />}
+                        </Button>
                       </td>
                     </tr>
                   );

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { getUserEmail } from '@/lib/auth'
 import { listTemplates, syncTemplates, type WhatsAppTemplate } from '@/lib/campaignApi'
-import { ExternalLink, RefreshCw, Sparkles } from '@/components/Icons'
+import { ExternalLink, RefreshCw, FileText } from '@/components/Icons'
 import { Alert, Badge, Button, ButtonLink, Card, EmptyState, LoadingRows, PageHeader, type Tone } from '@/components/ui'
 
 const STATUS_TONE: Record<string, Tone> = {
@@ -66,13 +66,11 @@ export default function TemplatesPage() {
       {error && <Alert tone="danger">{error}</Alert>}
 
       {loading ? (
-        <Card><LoadingRows rows={3} /></Card>
+        <LoadingRows rows={3} />
       ) : templates.length === 0 ? (
-        <Card>
-          <EmptyState icon={Sparkles} title="No templates yet">
-            Create a <b className="text-ink">Marketing</b> template in WhatsApp Manager, wait for approval, then choose <b className="text-ink">Sync from Meta</b>.
-          </EmptyState>
-        </Card>
+        <EmptyState icon={FileText} title="No templates yet">
+          Create a <b className="text-ink">Marketing</b> template in WhatsApp Manager, wait for approval, then choose <b className="text-ink">Sync from Meta</b>.
+        </EmptyState>
       ) : (
         <>
           <ul className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -81,14 +79,14 @@ export default function TemplatesPage() {
                 <div className="flex justify-between items-start gap-2">
                   <div className="min-w-0">
                     <h2 className="text-[15px] text-ink font-semibold break-words">{t.name}</h2>
-                    <p className="text-xs text-muted">{t.language} · {t.category ? t.category.charAt(0) + t.category.slice(1).toLowerCase() : 'No category'}</p>
+                    <p className="text-[13px] text-muted">{t.language} · {t.category ? t.category.charAt(0) + t.category.slice(1).toLowerCase() : 'No category'}</p>
                   </div>
                   <Badge tone={STATUS_TONE[t.status || ''] || 'neutral'} dot>
                     {t.status ? t.status.charAt(0) + t.status.slice(1).toLowerCase() : 'Unknown'}
                   </Badge>
                 </div>
-                <p className="text-sm text-ink bg-brand-soft ring-1 ring-inset ring-brand/15 rounded-2xl rounded-br-md px-3.5 py-2.5 whitespace-pre-wrap break-words flex-1">{t.body_text || '(no text body)'}</p>
-                <p className="text-xs text-muted">
+                <p className="text-sm text-ink bg-brand-soft rounded-2xl rounded-br-md px-3.5 py-2.5 whitespace-pre-wrap break-words flex-1">{t.body_text || '(no text body)'}</p>
+                <p className="text-[13px] text-muted">
                   {t.status === 'APPROVED' && t.category === 'MARKETING'
                     ? 'Can be used for campaigns'
                     : t.category !== 'MARKETING'
@@ -98,7 +96,7 @@ export default function TemplatesPage() {
               </Card>
             ))}
           </ul>
-          {lastSync && <p className="text-xs text-faint">Last synced {lastSync.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</p>}
+          {lastSync && <p className="text-[13px] text-muted">Last synced {lastSync.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</p>}
         </>
       )}
     </div>

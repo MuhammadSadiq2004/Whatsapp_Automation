@@ -1,18 +1,11 @@
-'use client'
-
 import Link from 'next/link'
 import type { ReactNode } from 'react'
-import { Check, MessageCircle } from './Icons'
+import { Logo } from './Logo'
+import OrderSlip from './OrderSlip'
+import Slip, { SlipHead } from './Slip'
 import { ThemeToggle } from './ui/theme'
 
-const POINTS = [
-  'Answers customers on WhatsApp day and night',
-  'Takes orders with the prices you set',
-  'Hands complaints and tricky chats to you',
-  'Sends campaigns only to people who opted in',
-]
-
-/** Split screen for the login and sign-up pages: brand panel left, form right. */
+/** The form, with a look at what lands on the counter beside it on large screens. */
 export default function AuthShell({ title, subtitle, children, footer }: {
   title: string
   subtitle?: ReactNode
@@ -20,53 +13,45 @@ export default function AuthShell({ title, subtitle, children, footer }: {
   footer?: ReactNode
 }) {
   return (
-    <div className="min-h-dvh grid lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] bg-canvas">
-      <aside className="hidden lg:flex flex-col justify-between p-10 xl:p-14 bg-brand text-white relative overflow-hidden">
-        <div aria-hidden className="absolute -right-24 -top-24 w-96 h-96 rounded-full bg-white/10" />
-        <div aria-hidden className="absolute -left-16 bottom-10 w-64 h-64 rounded-full bg-black/10" />
-        <Link href="/" className="relative flex items-center gap-2.5 font-semibold text-lg">
-          <span className="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center"><MessageCircle className="w-5 h-5" /></span>
-          WhatsApp Auto
-        </Link>
-
-        <div className="relative max-w-md">
-          <p className="text-3xl xl:text-4xl font-semibold tracking-tight leading-tight">Your shop&apos;s WhatsApp, handled.</p>
-          <ul className="mt-8 space-y-3.5">
-            {POINTS.map((p) => (
-              <li key={p} className="flex items-start gap-3 text-white/90">
-                <span className="mt-0.5 w-5 h-5 rounded-full bg-white/20 flex items-center justify-center shrink-0"><Check className="w-3 h-3" /></span>
-                {p}
-              </li>
-            ))}
-          </ul>
-
-          <figure className="mt-10 rounded-2xl bg-white/10 ring-1 ring-white/15 p-4 space-y-2 text-sm">
-            <p className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-md bg-white text-gray-900 px-3 py-2">Do you have the Classic Tee in medium?</p>
-            <p className="w-fit max-w-[85%] rounded-2xl rounded-bl-md bg-black/20 px-3 py-2">Yes! Classic Tee, size M is Rs. 1,500 and we have 12 left. Want me to place an order?</p>
-            <figcaption className="text-xs text-white/70 pt-1">The bot replies from your own products and policies.</figcaption>
-          </figure>
-        </div>
-
-        <p className="relative text-xs text-white/70">Built on the official WhatsApp Business Platform.</p>
-      </aside>
-
-      <main className="flex flex-col">
-        <div className="flex items-center justify-between px-5 sm:px-8 h-16">
-          <Link href="/" className="lg:invisible flex items-center gap-2 font-semibold text-ink">
-            <span className="w-8 h-8 rounded-lg bg-brand text-white flex items-center justify-center"><MessageCircle className="w-[18px] h-[18px]" /></span>
-            WhatsApp Auto
-          </Link>
+    <div className="min-h-dvh bg-surface lg:grid lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+      <div className="flex flex-col">
+        <header className="deep lg:hidden flex items-center justify-between px-4 sm:px-6 h-16">
+          <Link href="/" className="rounded-lg"><Logo /></Link>
           <ThemeToggle />
-        </div>
-        <div className="flex-1 flex items-center justify-center px-5 sm:px-8 py-8">
-          <div className="w-full max-w-md animate-in">
-            <h1 className="text-2xl sm:text-[28px] font-semibold tracking-tight text-ink">{title}</h1>
-            {subtitle && <p className="text-sm text-muted mt-2">{subtitle}</p>}
+        </header>
+        <main className="flex-1 px-4 sm:px-6 pt-10 lg:pt-20 pb-16">
+          <div className="w-full max-w-md mx-auto">
+            <h1 className="display text-4xl">{title}</h1>
+            {subtitle && <p className="text-muted mt-3">{subtitle}</p>}
             <div className="mt-8">{children}</div>
-            {footer && <div className="mt-8 text-sm text-muted text-center">{footer}</div>}
+            {footer && <p className="mt-8 pt-6 border-t border-line text-sm text-muted">{footer}</p>}
           </div>
+        </main>
+      </div>
+      <aside className="deep hidden lg:block overflow-hidden" aria-label="About Chatslip">
+        <div className="sticky top-0 h-dvh flex flex-col px-12 xl:px-16 py-5">
+          <div className="flex items-center justify-between">
+            <Link href="/" className="rounded-lg"><Logo /></Link>
+            <ThemeToggle />
+          </div>
+          <div className="flex-1 flex flex-col justify-center gap-10 min-h-0">
+            <p className="display-xl text-5xl">The bot takes the order. You get the slip.</p>
+            <div className="relative h-80 w-full max-w-sm" aria-hidden="true">
+              <div className="absolute top-40 left-12 right-0 rotate-3">
+                <Slip paper="pink">
+                  <SlipHead title="Payment / refund" stamp="Needs you" />
+                  <p className="mt-3 text-[15px]">Charged twice and wants a refund. The bot is paused in this chat.</p>
+                </Slip>
+              </div>
+              <div className="absolute top-0 left-0 right-10 -rotate-3"><div className="slip-print"><OrderSlip /></div></div>
+            </div>
+          </div>
+          <p className="text-sm text-muted">Examples, not real customers.</p>
         </div>
-      </main>
+      </aside>
     </div>
   )
 }
+
+/** After a failed submit, put the cursor in the first field that needs fixing. */
+export const focusFirst = (ids: string[]) => document.getElementById(ids[0])?.focus()

@@ -14,8 +14,8 @@ import {
   type Campaign,
   type WhatsAppTemplate,
 } from '@/lib/campaignApi'
-import { Megaphone, Plus } from '@/components/Icons'
-import { Alert, Badge, Button, ButtonLink, Card, EmptyState, Field, Input, LoadingRows, Modal, PageHeader, Select, cn, type Tone } from '@/components/ui'
+import { Check, Megaphone, Plus } from '@/components/Icons'
+import { Alert, Badge, Button, ButtonLink, EmptyState, Field, Input, LoadingRows, Modal, PageHeader, Select, cn, type Tone } from '@/components/ui'
 import { useConfirm } from '@/components/ui/feedback'
 
 const STATUS: Record<Campaign['status'], { label: string; tone: Tone }> = {
@@ -46,7 +46,7 @@ function pct(v: number | null) {
 
 // ---------------------------------------------------------------------------
 
-function CampaignCard({ campaign, userUuid, onChanged }: { campaign: Campaign; userUuid: string; onChanged: () => void }) {
+function CampaignRow({ campaign, userUuid, onChanged }: { campaign: Campaign; userUuid: string; onChanged: () => void }) {
   const confirm = useConfirm()
   const [busy, setBusy] = useState(false)
   const [details, setDetails] = useState<Campaign | null>(null)
@@ -86,11 +86,11 @@ function CampaignCard({ campaign, userUuid, onChanged }: { campaign: Campaign; u
   ]
 
   return (
-    <Card as="li" className="p-5 space-y-4">
+    <li className="py-6 space-y-4">
       <div className="flex justify-between items-start gap-3">
         <div className="min-w-0">
           <h2 className="text-[15px] font-semibold text-ink truncate">{campaign.name}</h2>
-          <p className="text-xs text-muted">
+          <p className="text-[13px] text-muted">
             {campaign.template_name} · {new Date(campaign.started_at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}
             {campaign.audience.tags?.length ? ` · tags: ${campaign.audience.tags.join(', ')}` : ''}
             {campaign.audience.last_seen_days ? ` · active in last ${campaign.audience.last_seen_days} days` : ''}
@@ -112,7 +112,7 @@ function CampaignCard({ campaign, userUuid, onChanged }: { campaign: Campaign; u
             <span className="tabular-nums">{done} of {s.total}</span>
           </div>
           <div className="h-2 bg-line rounded-full overflow-hidden" role="progressbar" aria-label={`${campaign.name} progress`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}>
-            <div className="h-2 bg-brand transition-all" style={{ width: `${progress}%` }} />
+            <div className="h-2 bg-brand transition-[width] duration-200" style={{ width: `${progress}%` }} />
           </div>
         </div>
       )}
@@ -120,9 +120,9 @@ function CampaignCard({ campaign, userUuid, onChanged }: { campaign: Campaign; u
       <dl className="grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-3">
         {metrics.map((m) => (
           <div key={m.label}>
-            <dt className="text-xs text-muted">{m.label}</dt>
-            <dd className="text-xl font-semibold text-ink tabular-nums mt-0.5">
-              {m.value.toLocaleString('en-US')} <span className="text-xs font-normal text-muted">{m.detail}</span>
+            <dt className="text-[13px] text-muted">{m.label}</dt>
+            <dd className="text-lg font-semibold text-ink tabular-nums">
+              {m.value.toLocaleString('en-US')} <span className="text-[13px] font-normal text-muted">{m.detail}</span>
             </dd>
           </div>
         ))}
@@ -154,7 +154,7 @@ function CampaignCard({ campaign, userUuid, onChanged }: { campaign: Campaign; u
           ))}
         </ul>
       )}
-    </Card>
+    </li>
   )
 }
 
@@ -282,8 +282,8 @@ function CreateCampaign({ userUuid, onClose, onCreated }: { userUuid: string; on
                 ))}
                 <div>
                   <p className="text-sm font-medium text-ink mb-1.5">What customers will see</p>
-                  <div className="bg-canvas ring-1 ring-inset ring-line rounded-xl p-4">
-                    <div className="bg-brand-soft ring-1 ring-brand/15 text-ink text-sm rounded-2xl rounded-br-md px-3.5 py-2 max-w-[85%] w-fit ml-auto whitespace-pre-wrap break-words">
+                  <div className="bg-canvas rounded-xl p-4">
+                    <div className="bg-brand-soft text-ink text-sm rounded-2xl rounded-br-md px-3.5 py-2 max-w-[85%] w-fit ml-auto whitespace-pre-wrap break-words">
                       {fillBody(template.body_text || '', params)}
                     </div>
                   </div>
@@ -309,10 +309,10 @@ function CreateCampaign({ userUuid, onClose, onCreated }: { userUuid: string; on
                           onClick={() => setTags(on ? tags.filter((x) => x !== t) : [...tags, t])}
                           className={cn(
                             'tap px-3 h-8 rounded-full text-[13px] font-medium ring-1 ring-inset transition-colors',
-                            on ? 'bg-brand ring-brand text-white' : 'ring-line-strong text-ink hover:bg-subtle'
+                            on ? 'bg-brand-soft ring-brand text-brand-ink' : 'ring-control text-ink hover:bg-subtle'
                           )}
                         >
-                          {t}
+                          {on && <Check className="inline w-3.5 h-3.5 mr-1.5 -mt-0.5" />}{t}
                         </button>
                       )
                     })}
@@ -368,35 +368,33 @@ export default function CampaignsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Campaigns"
-        description="Send promotions to your subscribed customers with an approved WhatsApp template."
+        description="Send an approved WhatsApp template to customers who agreed to hear from you."
         actions={<Button variant="primary" icon={Plus} onClick={() => setShowCreate(true)}>New campaign</Button>}
       />
 
       {error && <Alert tone="danger">{error}</Alert>}
 
       {loading ? (
-        <Card><LoadingRows rows={3} /></Card>
+        <LoadingRows rows={3} />
       ) : campaigns.length === 0 ? (
         !error && (
-          <Card>
-            <EmptyState
-              icon={Megaphone}
-              title="No campaigns yet"
-              action={
-                <>
-                  <ButtonLink href="/dashboard/chatbot">WhatsApp number</ButtonLink>
-                  <ButtonLink href="/dashboard/templates">Templates</ButtonLink>
-                  <ButtonLink href="/dashboard/bulk-upload">Contacts</ButtonLink>
-                </>
-              }
-            >
-              You need three things first: a WhatsApp Business number, an approved marketing template, and subscribed contacts.
-            </EmptyState>
-          </Card>
+          <EmptyState
+            icon={Megaphone}
+            title="No campaigns yet"
+            action={
+              <>
+                <ButtonLink href="/dashboard/chatbot">WhatsApp number</ButtonLink>
+                <ButtonLink href="/dashboard/templates">Templates</ButtonLink>
+                <ButtonLink href="/dashboard/bulk-upload">Contacts</ButtonLink>
+              </>
+            }
+          >
+            You need three things first: a WhatsApp Business number, an approved marketing template, and subscribed contacts.
+          </EmptyState>
         )
       ) : (
-        <ul className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-          {campaigns.map((c) => <CampaignCard key={c.id} campaign={c} userUuid={userUuid} onChanged={load} />)}
+        <ul className="border-y border-line divide-y divide-line">
+          {campaigns.map((c) => <CampaignRow key={c.id} campaign={c} userUuid={userUuid} onChanged={load} />)}
         </ul>
       )}
 

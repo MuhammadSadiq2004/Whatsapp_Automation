@@ -15,7 +15,7 @@ import {
   type WebhookEndpoint,
 } from '@/lib/webhookApi'
 import { CheckCircle, Copy, Plus, Webhook, XCircle } from '@/components/Icons'
-import { Alert, Badge, Button, Card, EmptyState, Field, Input, LoadingRows, Modal, PageHeader, cn } from '@/components/ui'
+import { Alert, Badge, Button, EmptyState, Field, Input, LoadingRows, Modal, PageHeader, cn } from '@/components/ui'
 import { useConfirm } from '@/components/ui/feedback'
 
 const EVENT_INFO: Record<string, { label: string; description: string }> = {
@@ -61,10 +61,10 @@ function EventPicker({ events, selected, onChange }: { events: string[]; selecte
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
       {events.map((e) => (
-        <label key={e} className={cn('flex gap-3 items-start p-3 rounded-lg border cursor-pointer transition-colors', selected.includes(e) ? 'border-brand bg-brand-soft/60' : 'border-line hover:bg-subtle')}>
+        <label key={e} className={cn('flex gap-3 items-start p-3 rounded-lg border cursor-pointer transition-colors', selected.includes(e) ? 'border-brand bg-brand-soft' : 'border-line-strong hover:bg-subtle')}>
           <input
             type="checkbox"
-            className="mt-0.5 w-4 h-4 shrink-0 accent-[rgb(var(--brand))]"
+            className="checkbox mt-0.5"
             checked={selected.includes(e)}
             onChange={() => onChange(selected.includes(e) ? selected.filter((x) => x !== e) : [...selected, e])}
           />
@@ -173,7 +173,7 @@ function Deliveries({ userUuid, endpointId }: { userUuid: string; endpointId: st
                   <td colSpan={6} className="pb-3">
                     {d.error && <p className="text-danger-ink mb-1">{d.error}</p>}
                     {d.response_body && <p className="text-muted mb-1">Your server answered: {d.response_body}</p>}
-                    <pre className="bg-subtle rounded-lg p-2 text-[11px] text-ink overflow-x-auto max-h-60">{JSON.stringify(d.payload, null, 2)}</pre>
+                    <pre className="bg-subtle rounded-lg p-2 text-xs text-ink overflow-x-auto max-h-60">{JSON.stringify(d.payload, null, 2)}</pre>
                   </td>
                 </tr>
               )}
@@ -222,7 +222,7 @@ function EndpointCard({ endpoint, events, userUuid, onChanged, onSecret }: {
     })
 
   return (
-    <Card as="li" className="p-5 space-y-4">
+    <li className="py-6 space-y-4">
       <div className="flex justify-between items-start gap-3">
         <div className="min-w-0">
           <h2 className="text-ink font-mono text-sm break-all">{endpoint.url}</h2>
@@ -301,7 +301,7 @@ function EndpointCard({ endpoint, events, userUuid, onChanged, onSecret }: {
       </div>
 
       {showLog && <Deliveries userUuid={userUuid} endpointId={endpoint.id} />}
-    </Card>
+    </li>
   )
 }
 
@@ -392,28 +392,26 @@ export default function WebhooksPage() {
       </Modal>
 
       {loading ? (
-        <Card><LoadingRows rows={3} /></Card>
+        <LoadingRows rows={3} />
       ) : endpoints.length === 0 ? (
-        <Card>
-          <EmptyState icon={Webhook} title="No webhook URLs yet" action={<Button variant="primary" icon={Plus} onClick={() => setAdding(true)}>Add URL</Button>}>
-            Get new orders, complaints and opt-outs in your other tools as they happen.
-          </EmptyState>
-        </Card>
+        <EmptyState icon={Webhook} title="No webhook URLs yet" action={<Button variant="primary" icon={Plus} onClick={() => setAdding(true)}>Add URL</Button>}>
+          Get new orders, complaints and opt-outs in your other tools as they happen.
+        </EmptyState>
       ) : (
-        <ul className="space-y-4">
+        <ul className="border-y border-line divide-y divide-line">
           {endpoints.map((e) => (
             <EndpointCard key={e.id} endpoint={e} events={events} userUuid={userUuid} onChanged={load} onSecret={setSecret} />
           ))}
         </ul>
       )}
 
-      <div className="card p-5 text-sm text-muted space-y-1">
-        <p className="text-ink font-medium">How delivery works</p>
+      <section className="text-sm text-muted space-y-1.5 max-w-3xl">
+        <h2 className="text-ink font-semibold">How delivery works</h2>
         <p>Your URL must answer with a 2xx status within 10 seconds. Redirects are not followed.</p>
         <p>If it fails we try again after 1 min, 5 min, 30 min, 2 h and 12 h. A URL that keeps failing for over a day is switched off; turn it back on here.</p>
         <p>An event may arrive more than once (for example after a retry): use its <code>id</code> to skip duplicates.</p>
         <p>Headers: <code>X-Signature</code> (sha256 HMAC of the body with your secret), <code>X-Event</code>, <code>X-Delivery-Id</code>, <code>X-Timestamp</code>.</p>
-      </div>
+      </section>
 
       {secret && <SecretBox secret={secret} onClose={() => setSecret(null)} />}
     </div>

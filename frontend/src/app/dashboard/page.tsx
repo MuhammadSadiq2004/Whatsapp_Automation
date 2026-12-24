@@ -4,25 +4,11 @@ import { useCallback, useEffect, useState, type ComponentType } from 'react'
 import Link from 'next/link'
 import { getStoredUser } from '@/lib/auth'
 import { getOverview, type ActivityItem, type Overview } from '@/lib/overviewApi'
-import {
-  ArrowRight,
-  Bot,
-  Check,
-  Megaphone,
-  MessageCircle,
-  Package,
-  RefreshCw,
-  ShoppingBag,
-  Users,
-} from '@/components/Icons'
-import { Alert, Badge, Button, ButtonLink, Card, CardHeader, EmptyState, PageHeader, Skeleton, Stat, cn, plural, timeAgo, type Tone } from '@/components/ui'
+import { ArrowRight, Check, Megaphone, MessageCircle, RefreshCw, ShoppingBag } from '@/components/Icons'
+import TaskSlips, { type Task } from '@/components/TaskSlips'
+import { Alert, Badge, Button, ButtonLink, EmptyState, LoadingRows, PageHeader, Stat, StatRow, cn, plural, timeAgo, type Tone } from '@/components/ui'
 
 const REFRESH_MS = 60000
-
-function greeting() {
-  const h = new Date().getHours()
-  return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'
-}
 
 const number = (n: number) => n.toLocaleString('en-US')
 const money = (n: number, currency: string | null) =>
@@ -48,12 +34,31 @@ const ACTIVITY_ICON: Record<ActivityItem['type'], ComponentType<{ className?: st
   campaign: Megaphone,
 }
 
-const quickActions = [
-  { name: 'Reply to customers', href: '/dashboard/inbox', icon: MessageCircle, description: 'Chats the bot handed to you' },
-  { name: 'Test the bot', href: '/dashboard/chatbot', icon: Bot, description: 'Try it before customers do' },
-  { name: 'Add products', href: '/dashboard/products', icon: Package, description: 'What the bot can sell' },
-  { name: 'Send a campaign', href: '/dashboard/campaigns', icon: Megaphone, description: 'Message subscribed customers' },
-]
+// Same paper colors as the slips: yellow for orders, pink for complaints, blue for campaigns
+const ACTIVITY_PAPER: Record<ActivityItem['type'], string> = { order: 'paper-yellow', ticket: 'paper-pink', campaign: 'paper-blue' }
+
+/** What is waiting for the shop owner right now, most urgent first. */
+function getTasks(data: Overview) {
+  const { needs_human, pending_orders, customers } = data.numbers
+  const tasks: Task[] = []
+  if (needs_human) {
+    tasks.push({
+      paper: 'pink', count: number(needs_human), title: needs_human === 1 ? 'customer is waiting for a person' : 'customers are waiting for a person',
+      text: needs_human === 1 ? 'The bot has stopped replying in this chat.' : 'The bot has stopped replying in these chats.', action: 'Open Inbox', href: '/dashboard/inbox',
+    })
+  }
+  // Before the first customer this is only a setup step, shown below
+  if (!data.whatsapp.connected && customers) {
+    tasks.push({ paper: 'pink', title: 'WhatsApp is not connected', text: 'The bot can’t receive or answer messages.', action: 'Reconnect', href: '/dashboard/chatbot' })
+  }
+  if (pending_orders) {
+    tasks.push({
+      paper: 'yellow', count: number(pending_orders), title: pending_orders === 1 ? 'new order to confirm' : 'new orders to confirm',
+      text: pending_orders === 1 ? 'The customer has already said yes.' : 'Customers have already said yes to these.', action: 'Open Orders', href: '/dashboard/orders',
+    })
+  }
+  return tasks
+}
 
 export default function DashboardPage() {
   const [user] = useState(() => getStoredUser())
@@ -80,200 +85,115 @@ export default function DashboardPage() {
     return () => clearInterval(timer)
   }, [load])
 
-  const firstName = user?.name?.split(' ')[0]
   const n = data?.numbers
+  const loading = !data && !error
+  const tasks = data ? getTasks(data) : []
   const stepsDone = data?.setup.filter((s) => s.done).length ?? 0
   const setupComplete = !!data && stepsDone === data.setup.length
   const nextStep = data?.setup.find((s) => !s.done)
+  const title = !data ? 'Home' : tasks.length ? 'Needs your attention' : setupComplete ? 'All caught up' : 'Get your bot ready'
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title={`${greeting()}${firstName ? `, ${firstName}` : ''}`}
-        description={`Here's how your WhatsApp shop did in the last ${data?.days ?? 30} days.`}
-        actions={
-          <Button variant="ghost" size="sm" icon={RefreshCw} onClick={load} loading={refreshing} aria-label="Refresh numbers">
-            Refresh
-          </Button>
-        }
-      />
+    <div className="space-y-10">
+      <div>
+        <PageHeader
+          title={title}
+          description={data && !tasks.length && setupComplete ? 'No chats or new orders are waiting for you.' : undefined}
+          actions={<Button variant="ghost" size="sm" icon={RefreshCw} onClick={load} loading={refreshing}>Refresh</Button>}
+        />
 
-      {error && (
-        <Alert tone="danger" title="Couldn't load your dashboard" action={<Button size="sm" onClick={load}>Try again</Button>}>
-          {error}
-        </Alert>
-      )}
+        {error && (
+          <Alert tone="danger" title="Couldn't load your dashboard" action={<Button size="sm" onClick={load}>Try again</Button>}>
+            {error}
+          </Alert>
+        )}
 
-      {n && n.needs_human > 0 && (
-        <Link
-          href="/dashboard/inbox"
-          className="group flex items-center gap-4 rounded-xl bg-danger-soft ring-1 ring-inset ring-danger/20 p-4 transition-colors hover:ring-danger/40"
-        >
-          <span className="relative flex w-10 h-10 shrink-0 rounded-full bg-danger text-white items-center justify-center font-semibold tabular-nums">
-            {n.needs_human}
-          </span>
-          <span className="flex-1 min-w-0 text-sm">
-            <span className="block font-semibold text-danger-ink">
-              {n.needs_human === 1 ? 'A customer is' : `${n.needs_human} customers are`} waiting for you
-            </span>
-            <span className="block text-danger-ink">The bot stopped replying to them so a person can step in.</span>
-          </span>
-          <span className="hidden sm:inline-flex items-center gap-1 text-sm font-semibold text-danger-ink">
-            Open Inbox <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" />
-          </span>
-        </Link>
-      )}
+        {loading && <LoadingRows rows={2} />}
+
+        {tasks.length > 0 && <TaskSlips tasks={tasks} />}
+      </div>
 
       {data && !setupComplete && (
-        <Card className="overflow-hidden">
-          <div className="flex flex-col lg:flex-row">
-            <div className="lg:w-80 shrink-0 p-5 lg:border-r border-b lg:border-b-0 border-line bg-brand-soft/40">
-              <Badge tone="brand">Getting started</Badge>
-              <h2 className="text-lg font-semibold text-ink mt-3">Get your bot ready for customers</h2>
-              <p className="text-sm text-muted mt-1">
-                {stepsDone} of {data.setup.length} steps done.{nextStep ? ` Next: ${nextStep.label}.` : ''}
-              </p>
-              <div className="h-2 bg-line rounded-full overflow-hidden mt-4" role="progressbar" aria-valuenow={stepsDone} aria-valuemin={0} aria-valuemax={data.setup.length} aria-label="Setup progress">
-                <div className="h-full bg-brand rounded-full transition-all" style={{ width: `${(stepsDone / data.setup.length) * 100}%` }} />
-              </div>
-              {nextStep && (
-                <ButtonLink href={nextStep.href} variant="primary" size="sm" className="mt-4">
-                  Continue setup <ArrowRight className="w-4 h-4" />
-                </ButtonLink>
-              )}
-            </div>
-            <ol className="flex-1 p-2 grid sm:grid-cols-2 gap-1 content-start">
-              {data.setup.map((step, i) => (
-                <li key={step.key}>
-                  <Link
-                    href={step.href}
-                    className={cn(
-                      'group flex items-center gap-3 p-3 rounded-lg transition-colors',
-                      step.done ? 'text-muted' : 'text-ink hover:bg-subtle'
-                    )}
-                  >
-                    <span
-                      className={cn(
-                        'w-6 h-6 shrink-0 rounded-full flex items-center justify-center text-xs font-semibold',
-                        step.done ? 'bg-ok text-white' : step === nextStep ? 'ring-2 ring-brand text-brand-ink' : 'ring-1 ring-line-strong text-muted'
-                      )}
-                    >
-                      {step.done ? <Check className="w-3.5 h-3.5" /> : i + 1}
-                    </span>
-                    <span className="text-sm flex-1">{step.label}{step.done && <span className="sr-only"> (done)</span>}</span>
-                    {!step.done && <ArrowRight className="w-4 h-4 text-faint opacity-0 group-hover:opacity-100 transition-opacity" />}
-                  </Link>
-                </li>
-              ))}
-            </ol>
+        <section aria-labelledby="setup" className="rounded-2xl bg-canvas p-5 sm:p-6">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-4">
+            <h2 id="setup" className="text-lg font-semibold text-ink">Finish setting up</h2>
+            <p className="text-sm text-muted tabular-nums">{stepsDone} of {data.setup.length} done</p>
           </div>
-        </Card>
+          <div className="mt-3 flex gap-1.5" aria-hidden>
+            {data.setup.map((step) => <span key={step.key} className={cn('h-2 flex-1 rounded-full', step.done ? 'bg-brand' : 'bg-line-strong')} />)}
+          </div>
+          <ol className="mt-3 divide-y divide-line">
+            {data.setup.map((step, i) => (
+              <li key={step.key}>
+                <Link href={step.href} className={cn('tap flex items-center gap-3 py-2.5 text-sm', step.done ? 'text-muted' : 'text-ink hover:text-brand-ink')}>
+                  <span
+                    className={cn(
+                      'w-6 h-6 shrink-0 rounded-full flex items-center justify-center text-xs font-semibold tabular-nums border',
+                      step.done ? 'border-transparent text-ok-ink' : 'border-control text-ink'
+                    )}
+                    aria-hidden
+                  >
+                    {step.done ? <Check className="w-4 h-4" /> : i + 1}
+                  </span>
+                  <span className={cn('flex-1', step === nextStep && 'font-semibold')}>{step.label}{step.done && <span className="sr-only"> (done)</span>}</span>
+                  {step === nextStep && <span className="inline-flex items-center gap-1 font-medium text-brand-ink">Next <ArrowRight className="w-4 h-4" /></span>}
+                </Link>
+              </li>
+            ))}
+          </ol>
+        </section>
       )}
 
-      <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
-        <Stat
-          label="Customers"
-          value={n ? number(n.customers) : '–'}
-          hint={n ? `${number(n.incoming)} messages · ${number(n.replies)} replies` : undefined}
-          href="/dashboard/inbox"
-          icon={Users}
-          loading={!data && !error}
-        />
-        <Stat
-          label="Orders"
-          value={n ? number(n.orders) : '–'}
-          hint={n ? (n.pending_orders ? `${number(n.pending_orders)} waiting to be confirmed` : 'None waiting') : undefined}
-          href="/dashboard/orders"
-          icon={ShoppingBag}
-          loading={!data && !error}
-        />
-        <Stat
-          label="Order value"
-          value={n ? money(n.revenue, n.currency) : '–'}
-          hint="Excluding cancelled orders"
-          href="/dashboard/orders"
-          icon={Package}
-          loading={!data && !error}
-        />
-        <Stat
-          label="Open complaints"
-          value={n ? number(n.open_tickets) : '–'}
-          hint={n ? `${number(n.needs_human)} need a person · ${number(n.resolved_tickets)} resolved` : undefined}
-          href="/dashboard/analytics"
-          icon={MessageCircle}
-          alert={!!n?.needs_human}
-          loading={!data && !error}
-        />
-      </div>
+      <section aria-labelledby="numbers">
+        <h2 id="numbers" className="text-lg font-semibold text-ink mb-3">Last {data?.days ?? 30} days</h2>
+        <StatRow label="Numbers">
+          <Stat label="Customers" value={n ? number(n.customers) : '–'} hint={n ? `${number(n.incoming)} messages · ${number(n.replies)} replies` : undefined} href="/dashboard/inbox" loading={loading} />
+          <Stat label="Orders" value={n ? number(n.orders) : '–'} hint={n ? (n.pending_orders ? `${number(n.pending_orders)} to confirm` : 'None to confirm') : undefined} href="/dashboard/orders" loading={loading} />
+          <Stat label="Order value" value={n ? money(n.revenue, n.currency) : '–'} hint="Without cancelled orders" href="/dashboard/orders" loading={loading} />
+          <Stat label="Open complaints" value={n ? number(n.open_tickets) : '–'} hint={n ? `${number(n.resolved_tickets)} resolved` : undefined} href="/dashboard/analytics" loading={loading} />
+        </StatRow>
+        {n && (
+          <p className="text-[13px] text-muted mt-3">
+            {plural(n.contacts, 'subscribed contact')} · {plural(n.products, 'product')}
+            {n.sending_campaigns ? ` · ${plural(n.sending_campaigns, 'campaign')} sending` : ''}
+          </p>
+        )}
+      </section>
 
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
-        <Card className="xl:col-span-2">
-          <CardHeader title="Recent activity" description="New orders, complaints and campaigns" />
-          {!data ? (
-            <div className="px-5 pb-5 space-y-4">
-              {[0, 1, 2].map((i) => (
-                <div key={i} className="flex items-center gap-3">
-                  <Skeleton className="w-9 h-9 rounded-lg" />
-                  <div className="flex-1 space-y-2"><Skeleton className="h-3.5 w-1/3" /><Skeleton className="h-3 w-1/2" /></div>
-                </div>
-              ))}
-            </div>
-          ) : data.activity.length === 0 ? (
-            <EmptyState icon={ShoppingBag} title="Nothing yet" compact action={<ButtonLink href="/dashboard/chatbot" size="sm">Try the bot</ButtonLink>}>
-              When customers order or complain on WhatsApp, it shows up here.
-            </EmptyState>
-          ) : (
-            <ul className="px-2 pb-2">
-              {data.activity.map((item, i) => {
-                const Icon = ACTIVITY_ICON[item.type]
-                const status = STATUS[item.status] || { label: item.status, tone: 'neutral' as Tone }
-                return (
-                  <li key={`${item.type}-${i}`}>
-                    <Link href={item.href} className="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-subtle transition-colors">
-                      <span className="w-9 h-9 rounded-lg bg-subtle ring-1 ring-inset ring-line flex items-center justify-center shrink-0">
-                        <Icon className="w-4 h-4 text-muted" />
-                      </span>
-                      <span className="flex-1 min-w-0">
-                        <span className="block text-sm font-medium text-ink truncate">{item.title}</span>
-                        <span className="block text-xs text-muted truncate">{item.detail}</span>
-                      </span>
-                      <Badge tone={status.tone} className="hidden sm:inline-flex">{status.label}</Badge>
-                      <span className="text-xs text-faint whitespace-nowrap w-16 text-right">{timeAgo(item.at)}</span>
-                    </Link>
-                  </li>
-                )
-              })}
-            </ul>
-          )}
-        </Card>
-
-        <Card>
-          <CardHeader title="Quick actions" />
-          <div className="px-2 pb-2">
-            {quickActions.map((action) => {
-              const Icon = action.icon
+      <section aria-labelledby="activity">
+        <h2 id="activity" className="text-lg font-semibold text-ink mb-3">Recent activity</h2>
+        {loading ? (
+          <LoadingRows rows={3} />
+        ) : !data?.activity.length ? (
+          <EmptyState icon={ShoppingBag} title="Nothing yet" compact action={<ButtonLink href="/dashboard/chatbot" size="sm">Try the bot</ButtonLink>}>
+            Orders, complaints and campaigns show up here.
+          </EmptyState>
+        ) : (
+          <ul className="border-t border-line divide-y divide-line">
+            {data.activity.map((item, i) => {
+              const Icon = ACTIVITY_ICON[item.type]
+              const status = STATUS[item.status] || { label: item.status, tone: 'neutral' as Tone }
               return (
-                <Link key={action.name} href={action.href} className="group flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-subtle transition-colors">
-                  <span className="w-9 h-9 rounded-lg bg-brand-soft text-brand-ink flex items-center justify-center shrink-0">
-                    <Icon className="w-4 h-4" />
-                  </span>
-                  <span className="flex-1 min-w-0">
-                    <span className="block text-sm font-medium text-ink">{action.name}</span>
-                    <span className="block text-xs text-muted">{action.description}</span>
-                  </span>
-                  <ArrowRight className="w-4 h-4 text-faint group-hover:text-muted group-hover:translate-x-0.5 transition-all" />
-                </Link>
+                <li key={`${item.type}-${i}`}>
+                  <Link href={item.href} className="flex items-start sm:items-center gap-3 py-3 hover:bg-subtle transition-colors focus-visible:-outline-offset-2">
+                    <span className={cn('shrink-0', ACTIVITY_PAPER[item.type])}>
+                      <span className="flex w-9 h-9 items-center justify-center rounded-md bg-surface text-ink"><Icon className="w-[18px] h-[18px]" /></span>
+                    </span>
+                    <span className="flex-1 min-w-0">
+                      <span className="block text-sm font-medium text-ink truncate">{item.title}</span>
+                      <span className="block text-[13px] text-muted truncate">{item.detail}</span>
+                    </span>
+                    <span className="flex flex-col sm:flex-row items-end sm:items-center gap-1 sm:gap-3 shrink-0">
+                      <Badge tone={status.tone}>{status.label}</Badge>
+                      <span className="text-[13px] text-muted whitespace-nowrap sm:w-20 text-right">{timeAgo(item.at)}</span>
+                    </span>
+                  </Link>
+                </li>
               )
             })}
-          </div>
-          {n && (
-            <p className="px-5 py-3.5 border-t border-line text-xs text-muted">
-              {plural(n.contacts, 'subscribed contact')} · {plural(n.products, 'product')}
-              {n.sending_campaigns ? ` · ${plural(n.sending_campaigns, 'campaign')} sending` : ''}
-            </p>
-          )}
-        </Card>
-      </div>
+          </ul>
+        )}
+      </section>
     </div>
   )
 }

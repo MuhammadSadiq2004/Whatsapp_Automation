@@ -8,7 +8,7 @@ import {
   type CloudAccount,
   type CloudSetupStatus,
 } from '@/lib/whatsappApi'
-import { CheckCircle, ChevronDown, Copy, ExternalLink, Shield } from './Icons'
+import { ChevronDown, Copy, ExternalLink } from './Icons'
 import { Alert, Badge, Button, Card, Field, Input, Skeleton, cn } from './ui'
 import { useConfirm, useToast } from './ui/feedback'
 
@@ -123,9 +123,6 @@ export default function CloudApiConnection({ userUuid }: CloudApiConnectionProps
   return (
     <Card>
       <div className="flex items-start gap-3 p-5 pb-4">
-        <span className={cn('w-10 h-10 rounded-xl flex items-center justify-center shrink-0', account ? 'bg-ok-soft text-ok-ink' : 'bg-brand-soft text-brand-ink')}>
-          {account ? <CheckCircle className="w-5 h-5" /> : <Shield className="w-5 h-5" />}
-        </span>
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
             <h2 className="text-[15px] font-semibold text-ink">WhatsApp Business number</h2>
@@ -147,15 +144,15 @@ export default function CloudApiConnection({ userUuid }: CloudApiConnectionProps
           <div className="space-y-3"><Skeleton className="h-9 w-full" /><Skeleton className="h-9 w-full" /></div>
         ) : account && !editing ? (
           <>
-            <dl className="grid grid-cols-1 sm:grid-cols-2 gap-px rounded-xl overflow-hidden ring-1 ring-line bg-line">
+            <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3">
               {[
                 ['Number', account.display_phone_number || '—', false],
                 ['Name on WhatsApp', account.verified_name || '—', false],
                 ['Phone number ID', account.phone_number_id, true],
                 ['Business account ID', account.waba_id || '—', true],
               ].map(([label, value, mono]) => (
-                <div key={label as string} className="bg-surface px-4 py-3">
-                  <dt className="text-xs text-muted">{label}</dt>
+                <div key={label as string} className="min-w-0">
+                  <dt className="text-[13px] text-muted">{label}</dt>
                   <dd className={cn('text-sm text-ink mt-0.5 truncate', mono ? 'font-mono' : 'font-medium')}>{value}</dd>
                 </div>
               ))}
@@ -213,18 +210,18 @@ export default function CloudApiConnection({ userUuid }: CloudApiConnectionProps
         )}
 
         {!loading && setup && (
-          <div className="rounded-xl bg-subtle/70 ring-1 ring-inset ring-line">
+          <div className="border-t border-line -mb-2">
             <button
               type="button"
               onClick={() => setShowHelp((v) => !v)}
               aria-expanded={showHelp}
-              className="w-full flex items-center justify-between gap-3 px-4 py-3 text-left text-sm font-medium text-ink"
+              className="w-full flex items-center justify-between gap-3 py-3 text-left text-sm font-medium text-ink"
             >
               Where do I find these, and what goes in Meta&apos;s dashboard?
               <ChevronDown className={cn('w-4 h-4 text-faint transition-transform', showHelp && 'rotate-180')} />
             </button>
             {showHelp && (
-              <div className="px-4 pb-4 space-y-3 text-sm text-muted">
+              <div className="pb-4 space-y-3 text-sm text-muted">
                 <ol className="list-decimal pl-5 space-y-1">
                   <li>In Meta for Developers, open your app → WhatsApp → <em>API Setup</em>. Copy the <strong className="text-ink">Phone number ID</strong> and the <strong className="text-ink">Business account ID</strong>.</li>
                   <li>Create a permanent token: Business settings → System users → Generate token, with <span className="font-mono text-xs">whatsapp_business_messaging</span> access.</li>
@@ -244,7 +241,7 @@ export default function CloudApiConnection({ userUuid }: CloudApiConnectionProps
                   href="https://developers.facebook.com/docs/whatsapp/cloud-api/get-started"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 text-brand-ink font-medium hover:underline"
+                  className="inline-flex items-center gap-1 link"
                 >
                   Meta&apos;s getting-started guide <ExternalLink className="w-3.5 h-3.5" />
                 </a>

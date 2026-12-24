@@ -1,13 +1,17 @@
+import type { Metadata } from 'next'
 import Link from 'next/link'
-import Header from '../../components/Header'
-import Footer from '../../components/Footer'
+import Faq from '../../components/Faq'
+import PublicPage, { PageIntro } from '../../components/PublicPage'
+import { ButtonLink } from '../../components/ui'
+
+export const metadata: Metadata = { title: 'Setup guide' }
 
 const STEPS = [
   {
     title: 'Connect your WhatsApp number',
-    text: 'On Chatbot & WhatsApp, enter the Phone number ID and access token from Meta. The bot then answers customers on that number.',
+    text: 'On WhatsApp & bot, enter the Phone number ID and access token from Meta. You need a WhatsApp Business account; the page shows where to find both. The bot then answers customers on that number.',
     href: '/dashboard/chatbot',
-    link: 'Open Chatbot & WhatsApp',
+    link: 'Open WhatsApp & bot',
   },
   {
     title: 'Add your products',
@@ -17,13 +21,13 @@ const STEPS = [
   },
   {
     title: 'Teach the bot about your shop',
-    text: 'Upload your FAQs, delivery and refund policies as PDF, Word or text files. The bot quotes them when customers ask.',
+    text: 'Upload your FAQs, delivery and refund policies as PDF, Word or text files. The bot answers from them when customers ask.',
     href: '/dashboard/upload',
-    link: 'Open Knowledge Base',
+    link: 'Open Knowledge base',
   },
   {
     title: 'Try it in the test chat',
-    text: 'Write as a customer on the Chatbot page: ask questions, place an order, make a complaint. Nothing is sent or saved.',
+    text: 'Write as a customer on the WhatsApp & bot page: ask questions, place an order, make a complaint. Nothing is sent on WhatsApp, and no orders are saved.',
     href: '/dashboard/chatbot',
     link: 'Open the test chat',
   },
@@ -44,7 +48,7 @@ const STEPS = [
 const FAQ = [
   {
     q: 'Why does the bot say it doesn’t know?',
-    a: 'It only answers from your products and Knowledge Base files, so it never makes things up. Upload a file that covers the question.',
+    a: 'It answers from your products and Knowledge base files. If neither covers the question, it says so instead of guessing. Upload a file with the answer.',
   },
   {
     q: 'How does a customer confirm an order?',
@@ -60,76 +64,49 @@ const FAQ = [
   },
   {
     q: 'Can other tools get my orders and complaints?',
-    a: 'Yes. On Webhooks, add your CRM, helpdesk, Zapier or Make URL and pick the events to send.',
+    a: 'Yes. A webhook sends events to a web address. On Webhooks, add the address from your CRM, helpdesk, Zapier or Make, and pick the events to send.',
   },
+]
+
+const CONTACT = [
+  { label: 'Email us', href: 'mailto:mstariq.bese23seecs@seecs.edu.pk' },
+  { label: 'Message us on WhatsApp', href: 'https://wa.me/923082952571' },
 ]
 
 export default function HelpPage() {
   return (
-    <div className="App">
-      <Header />
-      <main className="pt-20 min-h-screen bg-subtle">
-        <section className="py-16">
-          <div className="container mx-auto px-4 max-w-4xl">
-            <div className="mb-10">
-              <h1 className="text-4xl md:text-5xl font-bold text-ink mb-3">Help &amp; Support</h1>
-              <p className="text-lg text-muted">Get your WhatsApp bot running in six steps.</p>
-            </div>
+    <PublicPage>
+      <PageIntro title="Set up your bot">Six steps, from connecting your number to your first campaign. You can stop after step 5 if you only want the bot.</PageIntro>
 
-            <ol className="space-y-3 mb-12">
-              {STEPS.map((step, i) => (
-                <li key={step.title} className="bg-surface rounded-xl p-5 border border-line flex gap-4">
-                  <span className="w-8 h-8 shrink-0 bg-brand-soft text-brand-ink rounded-full flex items-center justify-center font-bold">
-                    {i + 1}
-                  </span>
-                  <div>
-                    <h2 className="text-ink font-semibold mb-1">{step.title}</h2>
-                    <p className="text-muted text-sm mb-2">{step.text}</p>
-                    <Link href={step.href} className="text-sm text-brand-ink hover:underline">
-                      {step.link} →
-                    </Link>
-                  </div>
-                </li>
-              ))}
-            </ol>
-
-            <h2 className="text-2xl font-bold text-ink mb-4">Common questions</h2>
-            <div className="space-y-2 mb-12">
-              {FAQ.map((item) => (
-                <details key={item.q} className="group bg-surface rounded-xl border border-line px-5 py-4">
-                  <summary className="cursor-pointer text-ink font-medium list-none flex justify-between gap-4">
-                    {item.q}
-                    <span className="text-faint group-open:rotate-45 transition-transform" aria-hidden>+</span>
-                  </summary>
-                  <p className="text-muted text-sm mt-2">{item.a}</p>
-                </details>
-              ))}
-            </div>
-
-            <div id="contact" className="bg-surface rounded-xl p-8 border border-line scroll-mt-24">
-              <h2 className="text-2xl font-bold text-ink mb-2">Still need help?</h2>
-              <p className="text-muted mb-6">Contact us by email or WhatsApp, including if you forgot your password.</p>
-              <div className="flex flex-col sm:flex-row gap-4">
-                <a
-                  href="mailto:mstariq.bese23seecs@seecs.edu.pk"
-                  className="px-6 py-3 bg-brand text-white rounded-lg hover:bg-brand-strong transition-colors text-center"
-                >
-                  Email Support
-                </a>
-                <a
-                  href="https://wa.me/923082952571"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="px-6 py-3 bg-surface text-ink ring-1 ring-inset ring-line-strong rounded-lg hover:bg-subtle transition-colors text-center"
-                >
-                  WhatsApp Support
-                </a>
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 divide-y divide-line">
+        <ol className="py-6 md:py-10">
+          {STEPS.map((step, i) => (
+            <li key={step.title} className="py-7 grid grid-cols-[2.5rem_minmax(0,1fr)] md:grid-cols-[3rem_minmax(0,1fr)_minmax(0,1.6fr)] border-b border-dashed border-line-strong last:border-0 gap-x-5 md:gap-x-10 gap-y-2">
+              <span className="display text-4xl md:text-5xl leading-none tabular-nums" aria-hidden="true">{i + 1}</span>
+              <h2 className="display text-xl md:text-2xl md:pt-1">{step.title}</h2>
+              <div className="col-start-2 md:col-start-3 md:pt-1">
+                <p className="text-muted text-pretty">{step.text}</p>
+                <Link href={step.href} className="link inline-block mt-2">{step.link}</Link>
               </div>
+            </li>
+          ))}
+        </ol>
+
+        <section className="py-12 md:py-16 grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] gap-6 lg:gap-16">
+          <h2 className="display text-2xl md:text-3xl">Common questions</h2>
+          <Faq items={FAQ} />
+        </section>
+
+        <section id="contact" className="py-12 md:py-16 grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] gap-6 lg:gap-16 scroll-mt-16">
+          <h2 className="display text-2xl md:text-3xl">Still stuck?</h2>
+          <div>
+            <p className="text-muted">Contact us by email or WhatsApp, including if you forgot your password.</p>
+            <div className="mt-5 flex flex-col sm:flex-row gap-3">
+              {CONTACT.map((c) => <ButtonLink key={c.href} external href={c.href} size="lg">{c.label}</ButtonLink>)}
             </div>
           </div>
         </section>
-      </main>
-      <Footer />
-    </div>
+      </div>
+    </PublicPage>
   )
 }

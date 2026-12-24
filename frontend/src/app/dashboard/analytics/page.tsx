@@ -5,7 +5,7 @@ import { getUserEmail } from '@/lib/auth'
 import { getSupportAnalytics, type SupportAnalytics } from '@/lib/analyticsApi'
 import Link from 'next/link'
 import { CheckCircle, Clock, RefreshCw } from '@/components/Icons'
-import { Alert, Badge, Button, ButtonLink, Card, CardHeader, EmptyState, LoadingRows, PageHeader, Segmented, Skeleton, Stat, type Tone } from '@/components/ui'
+import { Alert, Badge, Button, ButtonLink, EmptyState, LoadingRows, PageHeader, Segmented, Stat, StatRow, type Tone } from '@/components/ui'
 
 // Chart colors: checked for contrast and color blindness on the light and dark card backgrounds
 const SERIES = { opened: '#338ced', resolved: '#e76624' }
@@ -214,7 +214,7 @@ export default function SupportAnalyticsPage() {
   const maxIssue = Math.max(1, ...(data?.common_issues.map((i) => i.count) || [1]))
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-10">
       <PageHeader
         title="Support analytics"
         description={headline || 'Complaints, how fast they were solved, and what customers need help with.'}
@@ -230,14 +230,14 @@ export default function SupportAnalyticsPage() {
 
       {loading && !data ? (
         <>
-          <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
-            {[0, 1, 2, 3].map((i) => <div key={i} className="card p-4"><Skeleton className="h-4 w-24" /><Skeleton className="h-8 w-16 mt-3" /><Skeleton className="h-3 w-32 mt-3" /></div>)}
-          </div>
-          <Card><LoadingRows rows={3} /></Card>
+          <StatRow label="Summary">
+            {['Waiting for a person now', 'Complaints', 'Resolved', 'Typical time to resolve'].map((label) => <Stat key={label} label={label} value="" loading />)}
+          </StatRow>
+          <LoadingRows rows={3} />
         </>
       ) : data && t ? (
         <>
-          <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
+          <StatRow label="Summary">
             <Stat
               label="Waiting for a person now"
               value={t.waiting_for_person_now}
@@ -259,18 +259,21 @@ export default function SupportAnalyticsPage() {
               value={formatDuration(t.median_resolution_minutes)}
               hint={t.median_first_response_minutes !== null ? `First staff reply: ${formatDuration(t.median_first_response_minutes)}` : undefined}
             />
-          </div>
+          </StatRow>
 
           {/* Needs-human queue */}
-          <Card>
-            <CardHeader title="Waiting for a person" action={<ButtonLink href="/dashboard/inbox" size="sm">Open Inbox</ButtonLink>} />
+          <section>
+            <div className="flex items-center justify-between gap-3 pb-3 border-b border-line">
+              <h2 className="font-semibold text-ink">Waiting for a person</h2>
+              <ButtonLink href="/dashboard/inbox" size="sm">Open Inbox</ButtonLink>
+            </div>
             {data.queue.length === 0 ? (
               <EmptyState icon={CheckCircle} title="Nobody is waiting" compact>Chats the bot can&apos;t handle show up here.</EmptyState>
             ) : (
-              <ul className="px-2 pb-2">
+              <ul className="divide-y divide-line border-b border-line">
                 {data.queue.map((q) => (
                   <li key={q.ticket_id}>
-                    <Link href={`/dashboard/inbox?conversation=${q.conversation_id}`} className="flex gap-4 px-3 py-3 rounded-lg hover:bg-subtle transition-colors items-start">
+                    <Link href={`/dashboard/inbox?conversation=${q.conversation_id}`} className="flex gap-4 py-3 hover:bg-subtle transition-colors items-start focus-visible:-outline-offset-2">
                       <span className="min-w-0 flex-1">
                         <span className="flex gap-2 items-center flex-wrap mb-1">
                           <span className="text-sm text-ink font-medium">{q.contact_name || `+${q.contact_phone}`}</span>
@@ -287,13 +290,13 @@ export default function SupportAnalyticsPage() {
                 ))}
               </ul>
             )}
-          </Card>
+          </section>
 
           {/* Trend */}
-          <div className="card p-5">
+          <section>
             <div className="flex justify-between items-start gap-4 mb-3">
               <div>
-                <h2 className="text-[15px] font-semibold text-ink mb-1">Tickets per day</h2>
+                <h2 className="font-semibold text-ink mb-1">Tickets per day</h2>
                 <div className="flex gap-4 text-sm text-ink">
                   <span className="flex items-center gap-2"><span className="w-3 h-3 rounded-sm" style={{ background: SERIES.opened }} />Opened</span>
                   <span className="flex items-center gap-2"><span className="w-3 h-3 rounded-sm" style={{ background: SERIES.resolved }} />Resolved</span>
@@ -323,12 +326,12 @@ export default function SupportAnalyticsPage() {
             ) : (
               <TrendChart trend={data.trend} />
             )}
-          </div>
+          </section>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-10 lg:gap-16">
             {/* Common issues */}
-            <div className="card p-5">
-              <h2 className="text-[15px] font-semibold text-ink mb-1">Common issues</h2>
+            <section>
+              <h2 className="font-semibold text-ink mb-1">Common issues</h2>
               <p className="text-sm text-muted mb-4">Tickets by category, with what customers said most often</p>
               {data.common_issues.length === 0 ? (
                 <p className="text-muted">No complaints in this period.</p>
@@ -349,7 +352,7 @@ export default function SupportAnalyticsPage() {
                       {issue.top_summaries.length > 0 && (
                         <ul className="mt-2 space-y-0.5">
                           {issue.top_summaries.map((s) => (
-                            <li key={s.summary} className="text-xs text-muted">
+                            <li key={s.summary} className="text-[13px] text-muted">
                               “{s.summary}”{s.count > 1 && <span className="text-faint"> ×{s.count}</span>}
                             </li>
                           ))}
@@ -359,21 +362,18 @@ export default function SupportAnalyticsPage() {
                   ))}
                 </div>
               )}
-            </div>
+            </section>
 
-            <div className="space-y-6">
-              {/* Mood */}
-              <div className="card p-5">
-                <h2 className="text-[15px] font-semibold text-ink mb-1">Customer mood</h2>
+            <section>
+                <h2 className="font-semibold text-ink mb-1">Customer mood</h2>
                 <p className="text-sm text-muted mb-4">
                   {data.activity.customer_messages} customer messages in {data.activity.conversations} {data.activity.conversations === 1 ? 'chat' : 'chats'}
                 </p>
                 <MoodBar mood={data.activity.mood} />
-              </div>
-            </div>
+            </section>
           </div>
 
-          <p className="text-xs text-faint">
+          <p className="text-[13px] text-muted">
             {shortDate(data.range.from)} – {shortDate(data.range.to)} · updates every 30 seconds
             {data.truncated && <span className="text-warn-ink"> · Too much data: counts may be incomplete, pick a shorter range</span>}
           </p>

@@ -10,7 +10,7 @@ import {
   type Product,
   type ProductInput,
 } from '@/lib/whatsappApi'
-import { Edit, FileSpreadsheet, Image as ImageIcon, LayoutDashboard, Menu, Package, Plus, Trash2 } from '@/components/Icons'
+import { Edit, FileSpreadsheet, Image as ImageIcon, Package, Plus, Trash2 } from '@/components/Icons'
 import {
   Alert, Badge, Button, ButtonLink, EmptyState, Field, Input, LoadingRows, Modal, PageHeader, SearchInput, Segmented, Textarea, cn,
 } from '@/components/ui'
@@ -24,7 +24,7 @@ const priceText = (p: Product) =>
 function StockBadge({ stock }: { stock: number }) {
   if (stock === 0) return <Badge tone="danger" dot>Out of stock</Badge>
   if (stock < 10) return <Badge tone="warn" dot>{stock} left</Badge>
-  return <Badge tone="ok" dot>{stock} in stock</Badge>
+  return <span className="text-[13px] text-muted tabular-nums whitespace-nowrap">{stock} in stock</span>
 }
 
 interface FormState {
@@ -130,7 +130,7 @@ export default function ProductsPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [search, setSearch] = useState('')
-  const [view, setView] = useState<'grid' | 'table'>('grid')
+  const [view, setView] = useState<'grid' | 'table'>('table')
   const [editing, setEditing] = useState<Product | 'new' | null>(null)
   const [deleting, setDeleting] = useState<string | null>(null)
 
@@ -231,7 +231,7 @@ export default function ProductsPage() {
     <div>
       <PageHeader
         title="Products"
-        description="What the bot can sell. Prices always come from here, never from the AI."
+        description="What the bot can sell. Order prices always come from this list."
         actions={
           <>
             <ButtonLink href="/dashboard/upload" icon={FileSpreadsheet}>Import a spreadsheet</ButtonLink>
@@ -256,8 +256,8 @@ export default function ProductsPage() {
               value={view}
               onChange={changeView}
               items={[
-                { value: 'grid', label: <span className="flex items-center gap-1.5"><LayoutDashboard className="w-3.5 h-3.5" /> Cards</span> },
-                { value: 'table', label: <span className="flex items-center gap-1.5"><Menu className="w-3.5 h-3.5" /> Table</span> },
+                { value: 'table', label: 'Table' },
+                { value: 'grid', label: 'Cards' },
               ]}
             />
           </div>
@@ -265,57 +265,56 @@ export default function ProductsPage() {
       )}
 
       {loading ? (
-        <div className="card"><LoadingRows rows={4} /></div>
+        <LoadingRows rows={4} />
       ) : products.length === 0 ? (
-        <div className="card">
-          <EmptyState
-            icon={Package}
-            title="No products yet"
-            action={
-              <>
-                <Button variant="primary" icon={Plus} onClick={() => setEditing('new')}>Add a product</Button>
-                <ButtonLink href="/dashboard/upload" icon={FileSpreadsheet}>Import a CSV file</ButtonLink>
-              </>
-            }
-          >
-            Add what you sell so the bot can quote prices and take orders.
-          </EmptyState>
-        </div>
+        <EmptyState
+          icon={Package}
+          title="No products yet"
+          action={
+            <>
+              <Button variant="primary" icon={Plus} onClick={() => setEditing('new')}>Add a product</Button>
+              <ButtonLink href="/dashboard/upload" icon={FileSpreadsheet}>Import a CSV file</ButtonLink>
+            </>
+          }
+        >
+          Add what you sell so the bot can quote prices and take orders.
+        </EmptyState>
       ) : shown.length === 0 ? (
-        <div className="card"><EmptyState icon={Package} title="No matches" compact>No products match “{search}”.</EmptyState></div>
+        <EmptyState icon={Package} title="No matches" compact>No products match “{search}”.</EmptyState>
       ) : view === 'table' ? (
-        <div className="card relative overflow-x-auto">
+        <div className="relative overflow-x-auto border-t border-line">
           <table className="w-full text-sm">
-            <thead className="text-left text-xs font-medium text-muted border-b border-line">
+            <thead className="text-left text-[13px] text-muted border-b border-line">
               <tr>
-                <th className="px-4 py-3 font-medium">Product</th>
-                <th className="px-4 py-3 font-medium text-right">Price</th>
-                <th className="px-4 py-3 font-medium">Stock</th>
-                <th className="px-4 py-3"><span className="sr-only">Actions</span></th>
+                <th className="py-2.5 pr-3 font-medium">Product</th>
+                <th className="px-3 py-2.5 font-medium text-right">Price</th>
+                <th className="px-3 py-2.5 font-medium hidden sm:table-cell">Stock</th>
+                <th className="pl-3 py-2.5"><span className="sr-only">Actions</span></th>
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
               {shown.map((p) => (
                 <tr key={p.id} className="hover:bg-subtle/60">
-                  <td className="px-4 py-3">
+                  <td className="py-3 pr-3">
                     <div className="flex items-center gap-3">
-                      <span className="w-9 h-9 rounded-lg bg-subtle ring-1 ring-inset ring-line overflow-hidden flex items-center justify-center shrink-0">
+                      {showPictures && <span className="w-10 h-10 rounded-lg bg-subtle overflow-hidden flex items-center justify-center shrink-0">
                         {p.image_url ? (
                           // eslint-disable-next-line @next/next/no-img-element
                           <img src={p.image_url} alt="" className="w-full h-full object-cover" loading="lazy" />
                         ) : (
                           <Package className="w-4 h-4 text-faint" />
                         )}
-                      </span>
+                      </span>}
                       <span className="min-w-0">
-                        <span className="block font-medium text-ink truncate max-w-xs">{p.name}</span>
-                        {p.description && <span className="block text-xs text-muted truncate max-w-xs">{p.description}</span>}
+                        <span className="block font-medium text-ink break-words">{p.name}</span>
+                        {p.description && <span className="block text-[13px] text-muted line-clamp-1">{p.description}</span>}
+                        <span className="sm:hidden block mt-1"><StockBadge stock={stockOf(p)} /></span>
                       </span>
                     </div>
                   </td>
-                  <td className="px-4 py-3 text-right font-medium text-ink tabular-nums whitespace-nowrap">{priceText(p)}</td>
-                  <td className="px-4 py-3"><StockBadge stock={stockOf(p)} /></td>
-                  <td className="px-4 py-3 text-right">{actions(p)}</td>
+                  <td className="px-3 py-3 text-right font-medium text-ink tabular-nums whitespace-nowrap">{priceText(p)}</td>
+                  <td className="px-3 py-3 hidden sm:table-cell"><StockBadge stock={stockOf(p)} /></td>
+                  <td className="pl-3 py-3"><div className="flex justify-end">{actions(p)}</div></td>
                 </tr>
               ))}
             </tbody>
@@ -330,7 +329,7 @@ export default function ProductsPage() {
                 {showPictures && <button onClick={() => setEditing(p)} className="relative aspect-[4/3] bg-subtle flex items-center justify-center overflow-hidden" aria-label={`Edit ${p.name}`}>
                   {p.image_url ? (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img src={p.image_url} alt="" className="w-full h-full object-cover transition-transform group-hover:scale-[1.02]" loading="lazy" />
+                    <img src={p.image_url} alt="" className="w-full h-full object-cover" loading="lazy" />
                   ) : (
                     <ImageIcon className="w-8 h-8 text-faint" />
                   )}

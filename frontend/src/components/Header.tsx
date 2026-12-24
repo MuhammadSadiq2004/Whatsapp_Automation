@@ -1,61 +1,58 @@
 'use client'
 
-import React, { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Menu, MessageCircle, X } from './Icons';
+import { Menu, X } from './Icons';
+import { Logo } from './Logo';
 import { ThemeToggle } from './ui/theme';
 import { ButtonLink, cn } from './ui';
 import { getStoredUser } from '@/lib/auth';
 
 const NAV = [
-  { label: 'Home', href: '/' },
   { label: 'Features', href: '/features' },
   { label: 'Pricing', href: '/pricing' },
-  { label: 'About', href: '/about' },
   { label: 'Help', href: '/help' },
+  { label: 'About', href: '/about' },
 ];
 
 const Header = () => {
-  const [scrolled, setScrolled] = useState(false);
   const [open, setOpen] = useState(false);
   const [signedIn, setSignedIn] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
   const pathname = usePathname();
 
-  useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 8);
-    onScroll();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    setSignedIn(!!getStoredUser());
-    return () => window.removeEventListener('scroll', onScroll);
-  }, []);
-
+  useEffect(() => setSignedIn(!!getStoredUser()), []);
   useEffect(() => setOpen(false), [pathname]);
 
-  return (
-    <header
-      className={cn(
-        'fixed top-0 left-0 right-0 w-full z-50 transition-colors duration-200',
-        scrolled || open ? 'bg-surface/85 backdrop-blur-md border-b border-line' : 'bg-transparent border-b border-transparent'
-      )}
-    >
-      <nav className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4" aria-label="Site">
-        <Link href="/" className="flex items-center gap-2.5 font-semibold text-ink">
-          <span className="w-8 h-8 rounded-lg bg-brand text-white flex items-center justify-center">
-            <MessageCircle className="w-[18px] h-[18px]" />
-          </span>
-          WhatsApp Auto
-        </Link>
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      setOpen(false);
+      menuButton.current?.focus();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [open]);
 
-        <ul className="hidden md:flex items-center gap-1">
+  return (
+    <header className="deep sticky top-0 z-50 border-b border-line">
+      <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:px-3 focus:py-2 focus:rounded-lg focus:bg-surface focus:shadow-pop">
+        Skip to content
+      </a>
+      <nav className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center gap-8" aria-label="Site">
+        <Link href="/" className="rounded-lg"><Logo /></Link>
+
+        <ul className="hidden md:flex items-center gap-6">
           {NAV.map((link) => (
             <li key={link.href}>
               <Link
                 href={link.href}
                 aria-current={pathname === link.href ? 'page' : undefined}
                 className={cn(
-                  'px-3 py-2 rounded-lg text-sm font-medium transition-colors',
-                  pathname === link.href ? 'text-ink bg-subtle' : 'text-muted hover:text-ink hover:bg-subtle'
+                  'inline-flex items-center h-16 -outline-offset-2 text-sm font-medium border-b-2 transition-colors',
+                  pathname === link.href ? 'text-ink border-brand' : 'text-muted border-transparent hover:text-ink'
                 )}
               >
                 {link.label}
@@ -64,23 +61,25 @@ const Header = () => {
           ))}
         </ul>
 
-        <div className="flex items-center gap-2">
+        <div className="ml-auto flex items-center gap-2">
           <ThemeToggle />
           <div className="hidden md:flex items-center gap-2">
             {signedIn ? (
-              <ButtonLink href="/dashboard" variant="primary" size="sm">Open dashboard</ButtonLink>
+              <ButtonLink href="/dashboard" variant="primary">Open dashboard</ButtonLink>
             ) : (
               <>
-                <ButtonLink href="/login" variant="ghost" size="sm">Log in</ButtonLink>
-                <ButtonLink href="/signup" variant="primary" size="sm">Create account</ButtonLink>
+                <ButtonLink href="/login" variant="ghost">Log in</ButtonLink>
+                <ButtonLink href="/signup" variant="primary">Create an account</ButtonLink>
               </>
             )}
           </div>
           <button
-            className="md:hidden tap-icon w-9 h-9 flex items-center justify-center rounded-lg text-muted hover:bg-subtle"
+            ref={menuButton}
+            className="md:hidden tap-icon w-9 h-9 -mr-2 flex items-center justify-center rounded-lg text-ink hover:bg-subtle"
             onClick={() => setOpen((v) => !v)}
             aria-label={open ? 'Close menu' : 'Open menu'}
             aria-expanded={open}
+            aria-controls="site-menu"
           >
             {open ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
@@ -88,23 +87,27 @@ const Header = () => {
       </nav>
 
       {open && (
-        <div className="md:hidden border-t border-line bg-surface px-4 py-3 space-y-1 animate-in">
-          {NAV.map((link) => (
-            <Link
-              key={link.href}
-              href={link.href}
-              className={cn('tap flex items-center px-3 py-2.5 rounded-lg text-sm font-medium', pathname === link.href ? 'bg-subtle text-ink' : 'text-muted')}
-            >
-              {link.label}
-            </Link>
-          ))}
-          <div className="grid grid-cols-2 gap-2 pt-2">
+        <div id="site-menu" className="md:hidden absolute inset-x-0 top-full border-y border-line bg-canvas px-4 pt-2 pb-4 shadow-pop max-h-[calc(100dvh-4rem)] overflow-y-auto">
+          <ul>
+            {NAV.map((link) => (
+              <li key={link.href}>
+                <Link
+                  href={link.href}
+                  aria-current={pathname === link.href ? 'page' : undefined}
+                  className={cn('flex items-center h-12 text-base font-medium', pathname === link.href ? 'text-brand-ink' : 'text-ink')}
+                >
+                  {link.label}
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <div className="grid gap-2 pt-2">
             {signedIn ? (
-              <ButtonLink href="/dashboard" variant="primary" className="col-span-2">Open dashboard</ButtonLink>
+              <ButtonLink href="/dashboard" variant="primary" size="lg">Open dashboard</ButtonLink>
             ) : (
               <>
-                <ButtonLink href="/login">Log in</ButtonLink>
-                <ButtonLink href="/signup" variant="primary">Create account</ButtonLink>
+                <ButtonLink href="/signup" variant="primary" size="lg">Create an account</ButtonLink>
+                <ButtonLink href="/login" size="lg">Log in</ButtonLink>
               </>
             )}
           </div>

@@ -4,7 +4,7 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import axios from 'axios'
-import AuthShell from '@/components/AuthShell'
+import AuthShell, { focusFirst } from '@/components/AuthShell'
 import PasswordInput from '@/components/PasswordInput'
 import { Alert, Button, Field, Input, Segmented, Select, cn } from '@/components/ui'
 
@@ -60,6 +60,8 @@ export default function SignUpPage() {
     if (form.confirmPassword !== form.password) e.confirmPassword = 'The passwords don’t match'
     if (!form.agreeToTerms) e.agreeToTerms = 'Please confirm to continue'
     setErrors(e)
+    // Same order as on the page
+    focusFirst(['name', 'email', 'phone', 'password', 'confirmPassword', 'agreeToTerms'].filter((k) => e[k as keyof Form]))
     return Object.keys(e).length === 0
   }
 
@@ -105,14 +107,14 @@ export default function SignUpPage() {
     <AuthShell
       title="Create your account"
       subtitle="Free to start. Connect your WhatsApp number when you’re ready."
-      footer={<>Already have an account? <Link href="/login" className="font-medium text-brand-ink hover:underline">Log in</Link></>}
+      footer={<>Already have an account? <Link href="/login" className="link">Log in</Link></>}
     >
       <form onSubmit={submit} noValidate className="space-y-5">
         {error && <Alert tone="danger">{error}</Alert>}
 
         <div className="grid sm:grid-cols-2 gap-4">
           <Field label="Your name" htmlFor="name" error={errors.name}>
-            <Input id="name" autoComplete="name" autoFocus value={form.name} onChange={(e) => set('name', e.target.value)} aria-invalid={!!errors.name} />
+            <Input id="name" autoComplete="name" autoFocus value={form.name} onChange={(e) => set('name', e.target.value)} />
           </Field>
           <Field label="Business name" htmlFor="company" optional>
             <Input id="company" autoComplete="organization" value={form.company} onChange={(e) => set('company', e.target.value)} />
@@ -120,12 +122,12 @@ export default function SignUpPage() {
         </div>
 
         <Field label="Work email" htmlFor="email" error={errors.email} hint={!errors.email ? 'You’ll log in with this.' : undefined}>
-          <Input id="email" type="email" autoComplete="email" value={form.email} onChange={(e) => set('email', e.target.value)} placeholder="you@business.com" aria-invalid={!!errors.email} />
+          <Input id="email" type="email" autoComplete="email" value={form.email} onChange={(e) => set('email', e.target.value)} placeholder="you@business.com" />
         </Field>
 
         <div className="grid sm:grid-cols-2 gap-4">
           <Field label="Phone" htmlFor="phone" optional error={errors.phone}>
-            <Input id="phone" type="tel" autoComplete="tel" value={form.phone} onChange={(e) => set('phone', e.target.value)} placeholder="+92 300 1234567" aria-invalid={!!errors.phone} />
+            <Input id="phone" type="tel" autoComplete="tel" value={form.phone} onChange={(e) => set('phone', e.target.value)} placeholder="+92 300 1234567" />
           </Field>
           <Field label="You are" htmlFor="userType">
             <Select id="userType" value={form.userType} onChange={(e) => set('userType', e.target.value)}>
@@ -148,10 +150,10 @@ export default function SignUpPage() {
 
         <div className="grid sm:grid-cols-2 gap-4">
           <Field label="Password" htmlFor="password" error={errors.password}>
-            <PasswordInput id="password" autoComplete="new-password" value={form.password} onChange={(e) => set('password', e.target.value)} aria-invalid={!!errors.password} />
+            <PasswordInput id="password" autoComplete="new-password" value={form.password} onChange={(e) => set('password', e.target.value)} />
           </Field>
           <Field label="Confirm password" htmlFor="confirmPassword" error={errors.confirmPassword}>
-            <PasswordInput id="confirmPassword" autoComplete="new-password" value={form.confirmPassword} onChange={(e) => set('confirmPassword', e.target.value)} aria-invalid={!!errors.confirmPassword} />
+            <PasswordInput id="confirmPassword" autoComplete="new-password" value={form.confirmPassword} onChange={(e) => set('confirmPassword', e.target.value)} />
           </Field>
         </div>
         {form.password && (
@@ -172,17 +174,19 @@ export default function SignUpPage() {
         )}
 
         <div>
-          <label className="flex items-start gap-2.5 text-sm text-muted cursor-pointer">
+          <label className="flex items-start gap-2.5 text-sm text-ink cursor-pointer">
             <input
+              id="agreeToTerms"
               type="checkbox"
               checked={form.agreeToTerms}
               onChange={(e) => set('agreeToTerms', e.target.checked)}
               aria-invalid={!!errors.agreeToTerms}
-              className="mt-0.5 w-4 h-4 rounded border-line-strong accent-[rgb(var(--brand))]"
+              aria-describedby={errors.agreeToTerms ? 'agreeToTerms-error' : undefined}
+              className="checkbox mt-0.5"
             />
             <span>I&apos;ll only message customers who agreed to hear from my business, and follow WhatsApp&apos;s Business Policy.</span>
           </label>
-          {errors.agreeToTerms && <p className="text-xs text-danger-ink mt-1.5 ml-6">{errors.agreeToTerms}</p>}
+          {errors.agreeToTerms && <p id="agreeToTerms-error" role="alert" className="text-[13px] text-danger-ink mt-1.5 ml-7">{errors.agreeToTerms}</p>}
         </div>
 
         <Button type="submit" variant="primary" size="lg" loading={loading} className="w-full">

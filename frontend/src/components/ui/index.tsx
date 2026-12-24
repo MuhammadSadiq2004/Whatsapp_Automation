@@ -7,7 +7,9 @@
  */
 import Link from 'next/link'
 import {
+  createContext,
   forwardRef,
+  useContext,
   useEffect,
   useId,
   useRef,
@@ -27,20 +29,18 @@ type IconType = ComponentType<{ className?: string }>
 
 /* ------------------------------------------------------------------ Button */
 
-type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'soft' | 'onBrand'
+type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'soft'
 type Size = 'sm' | 'md' | 'lg' | 'icon' | 'icon-sm'
 
 const buttonBase =
   'inline-flex items-center justify-center gap-2 font-medium rounded-lg transition-colors select-none whitespace-nowrap disabled:opacity-50 disabled:pointer-events-none active:opacity-80 tap'
 
 const variants: Record<Variant, string> = {
-  primary: 'bg-brand text-white shadow-sm hover:bg-brand-strong',
-  secondary: 'bg-surface text-ink border border-line shadow-sm hover:bg-subtle hover:border-line-strong',
+  primary: 'bg-brand text-on-brand hover:bg-brand-strong',
+  secondary: 'bg-surface text-ink border border-line-strong hover:bg-subtle',
   ghost: 'text-muted hover:bg-subtle hover:text-ink',
-  danger: 'bg-danger text-white shadow-sm hover:bg-danger/90',
+  danger: 'bg-danger text-white hover:bg-danger/90',
   soft: 'bg-brand-soft text-brand-ink hover:bg-brand-soft/70',
-  // For use on a solid green band, in either theme
-  onBrand: 'bg-white text-[#0b6a3b] shadow-sm hover:bg-white/90 focus-visible:outline-white',
 }
 
 const sizes: Record<Size, string> = {
@@ -75,8 +75,12 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
 })
 
 export function ButtonLink({
-  href, variant = 'secondary', size = 'md', icon: Icon, className, children, external,
-}: { href: string; variant?: Variant; size?: Size; icon?: IconType; className?: string; children?: ReactNode; external?: boolean }) {
+  href, variant = 'secondary', size = 'md', icon: Icon, className, children, external, label,
+}: {
+  href: string; variant?: Variant; size?: Size; icon?: IconType; className?: string; children?: ReactNode; external?: boolean
+  /** What it does, for links that show only an icon */
+  label?: string
+}) {
   const iconSize = size === 'sm' ? 'w-4 h-4' : 'w-[18px] h-[18px]'
   const inner = (
     <>
@@ -85,9 +89,9 @@ export function ButtonLink({
     </>
   )
   return external ? (
-    <a href={href} target="_blank" rel="noopener noreferrer" className={buttonClass(variant, size, className)}>{inner}</a>
+    <a href={href} target="_blank" rel="noopener noreferrer" aria-label={label} title={label} className={buttonClass(variant, size, className)}>{inner}</a>
   ) : (
-    <Link href={href} className={buttonClass(variant, size, className)}>{inner}</Link>
+    <Link href={href} aria-label={label} title={label} className={buttonClass(variant, size, className)}>{inner}</Link>
   )
 }
 
@@ -98,15 +102,10 @@ export function Card({ className, children, as: Tag = 'section' }: { className?:
 }
 
 export function CardHeader({
-  title, description, action, icon: Icon, className,
-}: { title: ReactNode; description?: ReactNode; action?: ReactNode; icon?: IconType; className?: string }) {
+  title, description, action, className,
+}: { title: ReactNode; description?: ReactNode; action?: ReactNode; className?: string }) {
   return (
     <div className={cn('flex items-start gap-3 px-5 pt-5 pb-4', className)}>
-      {Icon && (
-        <span className="mt-0.5 w-8 h-8 shrink-0 rounded-lg bg-subtle text-muted flex items-center justify-center">
-          <Icon className="w-[18px] h-[18px]" />
-        </span>
-      )}
       <div className="flex-1 min-w-0">
         <h2 className="text-[15px] font-semibold text-ink leading-6">{title}</h2>
         {description && <p className="text-sm text-muted mt-0.5">{description}</p>}
@@ -121,13 +120,13 @@ export function CardHeader({
 export type Tone = 'neutral' | 'brand' | 'ok' | 'warn' | 'danger' | 'info' | 'violet'
 
 const toneClass: Record<Tone, string> = {
-  neutral: 'bg-subtle text-muted ring-line',
-  brand: 'bg-brand-soft text-brand-ink ring-brand/20',
-  ok: 'bg-ok-soft text-ok-ink ring-ok/20',
-  warn: 'bg-warn-soft text-warn-ink ring-warn/25',
-  danger: 'bg-danger-soft text-danger-ink ring-danger/20',
-  info: 'bg-info-soft text-info-ink ring-info/20',
-  violet: 'bg-violet-soft text-violet-ink ring-violet/20',
+  neutral: 'bg-subtle text-muted',
+  brand: 'bg-brand-soft text-brand-ink',
+  ok: 'bg-ok-soft text-ok-ink',
+  warn: 'bg-warn-soft text-warn-ink',
+  danger: 'bg-danger-soft text-danger-ink',
+  info: 'bg-info-soft text-info-ink',
+  violet: 'bg-violet-soft text-violet-ink',
 }
 const dotClass: Record<Tone, string> = {
   neutral: 'bg-faint', brand: 'bg-brand', ok: 'bg-ok', warn: 'bg-warn', danger: 'bg-danger', info: 'bg-info', violet: 'bg-violet',
@@ -135,22 +134,9 @@ const dotClass: Record<Tone, string> = {
 
 export function Badge({ tone = 'neutral', dot, children, className }: { tone?: Tone; dot?: boolean; children: ReactNode; className?: string }) {
   return (
-    <span className={cn('inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset whitespace-nowrap', toneClass[tone], className)}>
+    <span className={cn('inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap', toneClass[tone], className)}>
       {dot && <span className={cn('w-1.5 h-1.5 rounded-full', dotClass[tone])} />}
       {children}
-    </span>
-  )
-}
-
-export function CountPill({ value, tone = 'neutral', active }: { value: number; tone?: Tone; active?: boolean }) {
-  return (
-    <span
-      className={cn(
-        'min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-semibold tabular-nums inline-flex items-center justify-center',
-        active ? 'bg-white/20 text-current' : tone === 'danger' ? 'bg-danger text-white' : 'bg-subtle text-muted'
-      )}
-    >
-      {value > 99 ? '99+' : value}
     </span>
   )
 }
@@ -158,16 +144,15 @@ export function CountPill({ value, tone = 'neutral', active }: { value: number; 
 /* -------------------------------------------------------------- PageHeader */
 
 export function PageHeader({
-  title, description, actions, eyebrow,
-}: { title: ReactNode; description?: ReactNode; actions?: ReactNode; eyebrow?: ReactNode }) {
+  title, description, actions,
+}: { title: ReactNode; description?: ReactNode; actions?: ReactNode }) {
   return (
-    <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between mb-6">
-      <div className="min-w-0">
-        {eyebrow && <div className="mb-1.5">{eyebrow}</div>}
-        <h1 className="text-2xl font-semibold tracking-tight text-ink">{title}</h1>
+    <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3 mb-6">
+      <div className="min-w-0 flex-1 basis-56">
+        <h1 className="display text-[1.75rem] leading-tight sm:text-[2rem]">{title}</h1>
         {description && <p className="text-sm text-muted mt-1 max-w-2xl">{description}</p>}
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2 shrink-0">{actions}</div>}
+      {actions && <div className="flex flex-wrap items-center gap-2 max-w-full">{actions}</div>}
     </header>
   )
 }
@@ -180,9 +165,9 @@ export function EmptyState({
   return (
     <div className={cn('flex flex-col items-center text-center', compact ? 'py-8 px-4' : 'py-14 px-6', className)}>
       {Icon && (
-        <span className="w-11 h-11 rounded-xl bg-subtle text-faint flex items-center justify-center mb-3 ring-1 ring-line">
-          <Icon className="w-5 h-5" />
-        </span>
+        <div className="slip-shadow paper-white -rotate-3 mb-5" aria-hidden>
+          <div className="slip flex items-center justify-center w-14 h-[4.25rem] pb-2 bg-surface text-brand-ink"><Icon className="w-6 h-6" /></div>
+        </div>
       )}
       <p className="text-[15px] font-semibold text-ink">{title}</p>
       {children && <div className="text-sm text-muted mt-1 max-w-sm">{children}</div>}
@@ -193,36 +178,48 @@ export function EmptyState({
 
 /* ------------------------------------------------------------------ Fields */
 
+// Tells the control inside a <Field> which hint or error belongs to it
+const FieldContext = createContext<{ describedBy?: string; invalid?: boolean }>({})
+
+/** Accessibility props every form control picks up from its <Field>. */
+export function useFieldProps() {
+  const { describedBy, invalid } = useContext(FieldContext)
+  return { 'aria-describedby': describedBy, 'aria-invalid': invalid || undefined }
+}
+
 export function Field({
   label, hint, error, children, htmlFor, optional, className,
 }: { label: ReactNode; hint?: ReactNode; error?: ReactNode; children: ReactNode; htmlFor?: string; optional?: boolean; className?: string }) {
+  const noteId = useId()
   return (
     <div className={className}>
       <label htmlFor={htmlFor} className="block text-sm font-medium text-ink mb-1.5">
         {label}
         {optional && <span className="ml-1 font-normal text-faint">(optional)</span>}
       </label>
-      {children}
+      <FieldContext.Provider value={{ describedBy: error || hint ? noteId : undefined, invalid: !!error }}>
+        {children}
+      </FieldContext.Provider>
       {error ? (
-        <p className="text-xs text-danger-ink mt-1.5" role="alert">{error}</p>
+        <p id={noteId} className="text-[13px] text-danger-ink mt-1.5" role="alert">{error}</p>
       ) : hint ? (
-        <p className="text-xs text-muted mt-1.5">{hint}</p>
+        <p id={noteId} className="text-[13px] text-muted mt-1.5">{hint}</p>
       ) : null}
     </div>
   )
 }
 
 export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(function Input({ className, ...rest }, ref) {
-  return <input ref={ref} className={cn('field', className)} {...rest} />
+  return <input ref={ref} className={cn('field', className)} {...useFieldProps()} {...rest} />
 })
 
 export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<HTMLTextAreaElement>>(function Textarea({ className, ...rest }, ref) {
-  return <textarea ref={ref} className={cn('field', className)} {...rest} />
+  return <textarea ref={ref} className={cn('field', className)} {...useFieldProps()} {...rest} />
 })
 
 export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSelectElement>>(function Select({ className, children, ...rest }, ref) {
   return (
-    <select ref={ref} className={cn('field pr-8', className)} {...rest}>
+    <select ref={ref} className={cn('field pr-8', className)} {...useFieldProps()} {...rest}>
       {children}
     </select>
   )
@@ -248,25 +245,6 @@ export function SearchInput({ value, onChange, placeholder = 'Search…', classN
   )
 }
 
-export function Switch({ checked, onChange, label, disabled }: { checked: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      aria-label={label}
-      disabled={disabled}
-      onClick={() => onChange(!checked)}
-      className={cn(
-        'relative inline-flex h-5 w-9 shrink-0 rounded-full transition-colors disabled:opacity-50',
-        checked ? 'bg-brand' : 'bg-line-strong'
-      )}
-    >
-      <span className={cn('absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform', checked && 'translate-x-4')} />
-    </button>
-  )
-}
-
 /* -------------------------------------------------------------- Segmented */
 
 export interface SegmentItem<T extends string> {
@@ -280,7 +258,7 @@ export function Segmented<T extends string>({
   items, value, onChange, label, size = 'md',
 }: { items: SegmentItem<T>[]; value: T; onChange: (v: T) => void; label: string; size?: 'sm' | 'md' }) {
   return (
-    <div role="group" aria-label={label} className="inline-flex max-w-full overflow-x-auto rounded-lg bg-subtle p-1 ring-1 ring-inset ring-line">
+    <div role="group" aria-label={label} className="inline-flex max-w-full overflow-x-auto [scrollbar-width:none] rounded-lg bg-subtle p-0.5">
       {items.map((item) => {
         const active = item.value === value
         return (
@@ -292,15 +270,15 @@ export function Segmented<T extends string>({
             className={cn(
               'tap inline-flex items-center gap-1.5 rounded-md font-medium whitespace-nowrap transition-colors focus-visible:-outline-offset-2',
               size === 'sm' ? 'px-2.5 h-7 text-xs' : 'px-3 h-8 text-[13px]',
-              active ? 'bg-surface text-ink shadow-sm ring-1 ring-line' : 'text-muted hover:text-ink'
+              active ? 'bg-surface text-ink ring-1 ring-inset ring-line-strong' : 'text-muted hover:text-ink'
             )}
           >
             {item.label}
             {item.count !== undefined && (
               <span
                 className={cn(
-                  'min-w-[18px] h-[18px] px-1 rounded-full text-[11px] font-semibold tabular-nums inline-flex items-center justify-center',
-                  item.tone === 'danger' && item.count > 0 ? 'bg-danger text-white' : active ? 'bg-subtle text-ink' : 'bg-line/70 text-muted'
+                  'min-w-[18px] h-[18px] px-1 rounded-full text-xs font-semibold tabular-nums inline-flex items-center justify-center',
+                  item.tone === 'danger' && item.count > 0 ? 'bg-danger text-white' : 'bg-line text-ink'
                 )}
               >
                 {item.count > 99 ? '99+' : item.count}
@@ -335,9 +313,17 @@ export function Modal({
   const latest = useRef({ onClose, busy })
   useEffect(() => { latest.current = { onClose, busy } })
 
+  // Remember what opened the dialog, to focus it again on close. Done while rendering,
+  // because autoFocus inside the dialog has already moved the focus when effects run.
+  const opener = useRef<Element | null>(null)
+  const wasOpen = useRef(false)
+  if (open !== wasOpen.current && typeof document !== 'undefined') {
+    if (open) opener.current = document.activeElement
+    wasOpen.current = open
+  }
+
   useEffect(() => {
     if (!open) return
-    const previous = document.activeElement as HTMLElement | null
     const onKey = (e: KeyboardEvent) => {
       // With a confirm box on top of a form, only the top one reacts
       const dialogs = document.querySelectorAll('[role="dialog"]')
@@ -364,7 +350,7 @@ export function Modal({
     return () => {
       document.removeEventListener('keydown', onKey)
       document.body.style.overflow = overflow
-      previous?.focus?.()
+      if (opener.current instanceof HTMLElement) opener.current.focus()
     }
   }, [open])
 
@@ -392,7 +378,7 @@ export function Modal({
           </Button>
         </div>
         {children && <div className="px-5 pb-4 overflow-y-auto">{children}</div>}
-        {footer && <div className="px-5 py-3.5 border-t border-line bg-subtle/50 rounded-b-2xl flex flex-col-reverse sm:flex-row sm:justify-end gap-2">{footer}</div>}
+        {footer && <div className="px-5 py-3.5 border-t border-line flex flex-col-reverse sm:flex-row sm:justify-end gap-2">{footer}</div>}
       </div>
     </div>,
     document.body
@@ -401,33 +387,37 @@ export function Modal({
 
 /* ------------------------------------------------------------------- Stat */
 
+/** Figures side by side in one panel, so they read as a set. */
+export function StatRow({ children, label }: { children: ReactNode; label: string }) {
+  return (
+    <section aria-label={label} className="grid grid-cols-2 xl:grid-cols-4 gap-px rounded-xl border border-line bg-line overflow-hidden">
+      {children}
+    </section>
+  )
+}
+
 export function Stat({
-  label, value, hint, icon: Icon, href, alert, loading,
+  label, value, hint, href, alert, loading,
 }: {
-  label: ReactNode; value: ReactNode; hint?: ReactNode; icon?: IconType; href?: string; loading?: boolean
+  label: ReactNode; value: ReactNode; hint?: ReactNode; href?: string; loading?: boolean
   /** Something here needs attention. Color is used only for this. */
   alert?: boolean
 }) {
   const body = (
     <>
-      <div className="flex items-center justify-between gap-3">
-        <span className="text-[13px] font-medium text-muted">{label}</span>
-        {Icon && <Icon className={cn('w-[18px] h-[18px]', alert ? 'text-danger-ink' : 'text-faint')} />}
-      </div>
+      <p className="text-[13px] text-muted">{label}</p>
       {loading ? (
-        <Skeleton className="h-8 w-20 mt-2" />
+        <Skeleton className="h-7 w-20 my-1" />
       ) : (
-        <p className="text-[28px] leading-9 font-semibold tracking-tight text-ink tabular-nums mt-1">{value}</p>
+        <p className="display text-2xl sm:text-[1.75rem] leading-9 tabular-nums mt-0.5">{value}</p>
       )}
-      {hint && <p className={cn('text-xs mt-1', alert ? 'text-danger-ink font-medium' : 'text-muted')}>{hint}</p>}
+      {hint && <p className={cn('text-[13px] mt-0.5', alert ? 'text-danger-ink font-medium' : 'text-muted')}>{hint}</p>}
     </>
   )
   return href ? (
-    <Link href={href} className="card p-4 block transition-colors hover:border-line-strong hover:bg-subtle/50">
-      {body}
-    </Link>
+    <Link href={href} className="block bg-surface px-4 py-4 transition-colors hover:bg-subtle focus-visible:-outline-offset-2">{body}</Link>
   ) : (
-    <div className="card p-4">{body}</div>
+    <div className="bg-surface px-4 py-4">{body}</div>
   )
 }
 
@@ -469,17 +459,17 @@ export function Alert({
 }: { tone?: 'info' | 'ok' | 'warn' | 'danger'; title?: ReactNode; children?: ReactNode; action?: ReactNode; onDismiss?: () => void; className?: string }) {
   const Icon = tone === 'ok' ? CheckCircle : tone === 'danger' ? XCircle : tone === 'warn' ? AlertTriangle : Info
   const styles = {
-    info: 'bg-info-soft text-info-ink ring-info/20',
-    ok: 'bg-ok-soft text-ok-ink ring-ok/20',
-    warn: 'bg-warn-soft text-warn-ink ring-warn/25',
-    danger: 'bg-danger-soft text-danger-ink ring-danger/20',
+    info: 'bg-info-soft text-info-ink',
+    ok: 'bg-ok-soft text-ok-ink',
+    warn: 'bg-warn-soft text-warn-ink',
+    danger: 'bg-danger-soft text-danger-ink',
   }[tone]
   return (
-    <div role={tone === 'danger' ? 'alert' : 'status'} className={cn('flex gap-3 rounded-xl p-3.5 ring-1 ring-inset text-sm', styles, className)}>
+    <div role={tone === 'danger' ? 'alert' : 'status'} className={cn('flex gap-3 rounded-xl p-3.5 text-sm', styles, className)}>
       <Icon className="w-[18px] h-[18px] shrink-0 mt-px" />
       <div className="flex-1 min-w-0">
         {title && <p className="font-semibold">{title}</p>}
-        {children && <div className={cn(!!title && "mt-0.5", "opacity-90")}>{children}</div>}
+        {children && <div className={cn(!!title && "mt-0.5")}>{children}</div>}
         {action && <div className="mt-2.5 flex flex-wrap gap-2">{action}</div>}
       </div>
       {onDismiss && (
@@ -499,20 +489,12 @@ export function Avatar({ name, size = 'md', className }: { name: string; size?: 
   const letters = /^\+?\d+$/.test(name || '')
     ? name.slice(-2)
     : ((parts[0]?.[0] || '?') + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase()
-  // Stable color per name
-  const palette = ['bg-brand-soft text-brand-ink', 'bg-info-soft text-info-ink', 'bg-violet-soft text-violet-ink', 'bg-warn-soft text-warn-ink', 'bg-ok-soft text-ok-ink']
-  let h = 0
-  for (const c of name || '') h = (h * 31 + c.charCodeAt(0)) >>> 0
-  const dims = size === 'sm' ? 'w-7 h-7 text-[11px]' : size === 'lg' ? 'w-11 h-11 text-sm' : 'w-9 h-9 text-xs'
+  const dims = size === 'sm' ? 'w-7 h-7 text-xs' : size === 'lg' ? 'w-11 h-11 text-sm' : 'w-9 h-9 text-xs'
   return (
-    <span className={cn('shrink-0 rounded-full font-semibold flex items-center justify-center', dims, palette[h % palette.length], className)} aria-hidden>
+    <span className={cn('shrink-0 rounded-full bg-subtle text-muted font-semibold flex items-center justify-center', dims, className)} aria-hidden>
       {letters}
     </span>
   )
-}
-
-export function Divider({ className }: { className?: string }) {
-  return <hr className={cn('border-line', className)} />
 }
 
 /** "3 minutes ago" style text */

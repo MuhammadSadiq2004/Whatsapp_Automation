@@ -1,37 +1,32 @@
 'use client'
 
-import { useEffect, useState, type ComponentType } from 'react'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import WhatsAppConnection from '@/components/WhatsAppConnection'
 import CloudApiConnection from '@/components/CloudApiConnection'
 import ChatbotInterface from '@/components/ChatbotInterface'
 import { getUserEmail } from '@/lib/auth'
 import { getDocuments, getProducts, getSessionStatus } from '@/lib/whatsappApi'
-import { ArrowRight, Book, ChevronDown, Hand, MessageCircle, Package, QrCode, ShoppingBag, AlertTriangle, XCircle } from '@/components/Icons'
-import { Badge, Card, CardHeader, PageHeader, Skeleton, cn } from '@/components/ui'
+import { ArrowRight, ChevronDown } from '@/components/Icons'
+import { Badge, Card, PageHeader, Skeleton, cn } from '@/components/ui'
 
-const HOW_IT_WORKS: { title: string; text: string; icon: ComponentType<{ className?: string }> }[] = [
-  { icon: MessageCircle, title: 'Answers questions', text: 'From your products and knowledge base. If it doesn’t know, it says so instead of guessing.' },
-  { icon: ShoppingBag, title: 'Takes orders', text: 'Sends a priced summary; the customer replies YES and the order lands in Orders.' },
-  { icon: AlertTriangle, title: 'Records complaints', text: 'Each one becomes a ticket. Refunds and angry customers go straight to you.' },
-  { icon: Hand, title: 'Hands over to you', text: 'Ask for a person and the bot stops replying; the chat waits in your Inbox.' },
-  { icon: XCircle, title: 'Respects STOP', text: 'Customers who reply STOP get no more campaigns. START subscribes them again.' },
+const BEHAVIOUR = [
+  { title: 'Answers questions', text: 'From your products and knowledge base. If the answer isn’t there, it says so.' },
+  { title: 'Takes orders', text: 'Sends a priced summary. When the customer replies YES, the order appears in Orders.' },
+  { title: 'Records complaints', text: 'Refunds and payment problems go straight to you.' },
+  { title: 'Hands over to you', text: 'When a customer asks for a person, the bot stops replying and the chat waits in your Inbox.' },
+  { title: 'Respects STOP', text: 'Customers who reply STOP get no more campaigns. START subscribes them again.' },
 ]
 
-function KnowledgeLink({ href, icon: Icon, count, one, many, hint }: {
-  href: string; icon: ComponentType<{ className?: string }>; count: number | null; one: string; many: string; hint: string
-}) {
+function KnowledgeLink({ href, count, one, many, hint }: { href: string; count: number | null; one: string; many: string; hint: string }) {
   return (
-    <Link href={href} className="group flex items-center gap-3 rounded-xl ring-1 ring-inset ring-line p-3.5 hover:bg-subtle transition-colors">
-      <span className="w-9 h-9 rounded-lg bg-brand-soft text-brand-ink flex items-center justify-center shrink-0"><Icon className="w-[18px] h-[18px]" /></span>
+    <Link href={href} className="flex items-center gap-3 py-3 hover:text-brand-ink transition-colors">
       <span className="flex-1 min-w-0">
-        {count === null ? <Skeleton className="h-4 w-24" /> : (
-          <span className="block text-sm font-semibold text-ink">{count} {count === 1 ? one : many}</span>
-        )}
-        <span className="block text-xs text-muted">{hint}</span>
-        {count === 0 && <span className="block mt-1.5"><Badge tone="warn">Add some</Badge></span>}
+        {count === null ? <Skeleton className="h-5 w-24" /> : <span className="block text-sm font-medium">{count} {count === 1 ? one : many}</span>}
+        <span className="block text-[13px] text-muted">{hint}</span>
       </span>
-      <ArrowRight className="w-4 h-4 text-faint group-hover:text-muted group-hover:translate-x-0.5 transition-all" />
+      {count === 0 && <Badge tone="warn">Add some</Badge>}
+      <ArrowRight className="w-4 h-4 text-faint" />
     </Link>
   )
 }
@@ -60,8 +55,8 @@ export default function ChatbotPage() {
         description="Connect your number, then try the bot yourself before customers do."
       />
 
-      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_420px] gap-6 items-start">
-        <div className="space-y-6 min-w-0">
+      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_400px] gap-8 items-start">
+        <div className="space-y-8 min-w-0">
           <CloudApiConnection userUuid={userUuid} />
 
           <Card>
@@ -70,7 +65,6 @@ export default function ChatbotPage() {
               aria-expanded={showDemo}
               className="w-full flex items-center gap-3 p-5 text-left"
             >
-              <span className="w-10 h-10 rounded-xl bg-subtle text-muted flex items-center justify-center shrink-0"><QrCode className="w-5 h-5" /></span>
               <span className="flex-1 min-w-0">
                 <span className="flex items-center gap-2 flex-wrap">
                   <span className="text-[15px] font-semibold text-ink">Demo: link a personal WhatsApp</span>
@@ -87,31 +81,29 @@ export default function ChatbotPage() {
             )}
           </Card>
 
-          <Card>
-            <CardHeader title="What your bot knows" description="The bot only answers from these, so keep them up to date." />
-            <div className="px-5 pb-5 grid sm:grid-cols-2 gap-3">
-              <KnowledgeLink href="/dashboard/products" icon={Package} count={counts?.products ?? null} one="product" many="products" hint="What it can sell, with prices" />
-              <KnowledgeLink href="/dashboard/upload" icon={Book} count={counts?.files ?? null} one="knowledge file" many="knowledge files" hint="FAQs, delivery and refund policies" />
+          <section aria-labelledby="knows">
+            <h2 id="knows" className="font-semibold text-ink">What it knows</h2>
+            <p className="text-sm text-muted">The bot answers only from these, so keep them up to date.</p>
+            <div className="mt-3 border-y border-line divide-y divide-line">
+              <KnowledgeLink href="/dashboard/products" count={counts?.products ?? null} one="product" many="products" hint="What it can sell, with prices" />
+              <KnowledgeLink href="/dashboard/upload" count={counts?.files ?? null} one="knowledge file" many="knowledge files" hint="FAQs, delivery and refund policies" />
             </div>
-          </Card>
+          </section>
 
-          <Card>
-            <CardHeader title="What the bot does" />
-            <ul className="px-5 pb-5 grid sm:grid-cols-2 gap-x-6 gap-y-4">
-              {HOW_IT_WORKS.map((step) => (
-                <li key={step.title} className="flex gap-3">
-                  <step.icon className="w-[18px] h-[18px] text-brand-ink shrink-0 mt-0.5" />
-                  <span>
-                    <span className="block text-sm font-medium text-ink">{step.title}</span>
-                    <span className="block text-sm text-muted">{step.text}</span>
-                  </span>
-                </li>
+          <section aria-labelledby="does">
+            <h2 id="does" className="font-semibold text-ink">What it does</h2>
+            <dl className="mt-3 space-y-3 text-sm">
+              {BEHAVIOUR.map((b) => (
+                <div key={b.title} className="grid sm:grid-cols-[10rem_minmax(0,1fr)] gap-x-4">
+                  <dt className="font-medium text-ink">{b.title}</dt>
+                  <dd className="text-muted">{b.text}</dd>
+                </div>
               ))}
-            </ul>
-          </Card>
+            </dl>
+          </section>
         </div>
 
-        <div className="xl:sticky xl:top-0 min-w-0">
+        <div className="xl:sticky xl:top-8 min-w-0">
           {userUuid && <ChatbotInterface userUuid={userUuid} />}
         </div>
       </div>

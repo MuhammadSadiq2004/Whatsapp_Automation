@@ -2,7 +2,7 @@
 
 import { useState, useRef, useEffect } from 'react';
 import { authFetch } from '@/lib/auth';
-import { Bot, RefreshCw, Send, X } from '@/components/Icons';
+import { RefreshCw, Send, X } from '@/components/Icons';
 import { Badge, Button, Input, cn } from '@/components/ui';
 
 interface Understood {
@@ -115,16 +115,7 @@ export default function ChatbotInterface({ userUuid, onClose }: ChatbotInterface
   return (
     <div className="card flex flex-col h-[600px] max-h-[75vh] overflow-hidden">
       <div className="px-4 h-14 border-b border-line flex justify-between items-center gap-3 shrink-0">
-        <div className="flex items-center gap-3 min-w-0">
-          <span className="relative w-9 h-9 bg-brand rounded-full flex items-center justify-center shrink-0">
-            <Bot className="w-[18px] h-[18px] text-white" />
-            <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-ok ring-2 ring-surface" />
-          </span>
-          <div className="min-w-0">
-            <p className="text-sm font-semibold text-ink leading-tight">Test chat</p>
-            <p className="text-xs text-muted truncate">{isLoading ? 'typing…' : 'Practice mode: nothing is sent or saved'}</p>
-          </div>
-        </div>
+        <h2 className="font-semibold text-ink">Test chat</h2>
         <div className="flex items-center gap-1">
           {started && (
             <Button size="sm" variant="ghost" icon={RefreshCw} onClick={() => setMessages([greeting()])}>Start over</Button>
@@ -135,10 +126,10 @@ export default function ChatbotInterface({ userUuid, onClose }: ChatbotInterface
         </div>
       </div>
 
-      <div ref={listRef} className="flex-1 overflow-y-auto px-4 py-4 space-y-2.5 bg-canvas/60" aria-live="polite">
+      <div ref={listRef} className="flex-1 overflow-y-auto px-4 py-4 space-y-2.5 bg-canvas" aria-live="polite">
         {messages.map((m) =>
           m.id === GREETING_ID ? (
-            <p key={m.id} className="mx-auto max-w-sm text-center text-xs text-muted bg-surface ring-1 ring-line rounded-lg px-3 py-2">
+            <p key={m.id} className="mx-auto max-w-sm text-center text-[13px] text-muted">
               {m.text}
             </p>
           ) : (
@@ -146,16 +137,16 @@ export default function ChatbotInterface({ userUuid, onClose }: ChatbotInterface
               <div className="max-w-[85%]">
                 <div
                   className={cn(
-                    'rounded-2xl px-3.5 py-2 text-sm whitespace-pre-wrap leading-relaxed shadow-sm',
+                    'rounded-2xl px-3.5 py-2 text-sm whitespace-pre-wrap leading-relaxed',
                     m.sender === 'user'
-                      ? 'bg-brand-soft text-ink rounded-br-md ring-1 ring-brand/15'
+                      ? 'bg-brand-soft text-ink rounded-br-md'
                       : m.failed
-                      ? 'bg-danger-soft text-danger-ink rounded-bl-md ring-1 ring-danger/20'
+                      ? 'bg-danger-soft text-danger-ink rounded-bl-md'
                       : 'bg-surface text-ink rounded-bl-md ring-1 ring-line'
                   )}
                 >
                   {m.text}
-                  <span className="block text-right text-[10.5px] text-faint mt-0.5">
+                  <span className="block text-right text-xs text-muted mt-0.5">
                     {m.timestamp.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                   </span>
                 </div>
@@ -184,7 +175,7 @@ export default function ChatbotInterface({ userUuid, onClose }: ChatbotInterface
           <div className="flex justify-start" role="status" aria-label="The bot is typing">
             <div className="bg-surface ring-1 ring-line rounded-2xl rounded-bl-md px-3.5 py-3 flex gap-1">
               {[0, 150, 300].map((d) => (
-                <span key={d} className="w-1.5 h-1.5 bg-faint rounded-full animate-bounce" style={{ animationDelay: `${d}ms` }} />
+                <span key={d} className="w-1.5 h-1.5 bg-faint rounded-full animate-pulse" style={{ animationDelay: `${d}ms` }} />
               ))}
             </div>
           </div>
@@ -193,13 +184,13 @@ export default function ChatbotInterface({ userUuid, onClose }: ChatbotInterface
 
       {!started && (
         <div className="px-4 py-3 border-t border-line">
-          <p className="text-[11px] font-medium text-faint mb-2">Try one of these</p>
+          <p className="text-[13px] text-muted mb-2">Try one of these</p>
           <div className="flex flex-wrap gap-1.5">
             {SUGGESTIONS.map((s) => (
               <button
                 key={s}
                 onClick={() => send(s)}
-                className="px-3 h-7 rounded-full ring-1 ring-inset ring-line text-xs text-ink hover:ring-brand hover:bg-brand-soft/50 transition-colors"
+                className="tap px-3 h-8 rounded-lg border border-line-strong text-[13px] text-ink hover:bg-subtle transition-colors"
               >
                 {s}
               </button>

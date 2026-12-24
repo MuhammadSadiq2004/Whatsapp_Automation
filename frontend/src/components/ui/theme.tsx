@@ -45,7 +45,7 @@ const OPTIONS: { value: ThemeChoice; label: string; icon: typeof Sun }[] = [
 export function ThemePicker({ className }: { className?: string }) {
   const { choice, set } = useTheme()
   return (
-    <div role="group" aria-label="Theme" className={cn('grid grid-cols-3 gap-1 rounded-lg bg-subtle p-1 ring-1 ring-inset ring-line', className)}>
+    <div role="group" aria-label="Theme" className={cn('grid grid-cols-3 gap-1 rounded-lg bg-subtle p-0.5', className)}>
       {OPTIONS.map(({ value, label, icon: Icon }) => (
         <button
           key={value}
@@ -54,7 +54,7 @@ export function ThemePicker({ className }: { className?: string }) {
           onClick={() => set(value)}
           className={cn(
             'tap flex items-center justify-center gap-1.5 h-7 rounded-md text-xs font-medium transition-colors',
-            choice === value ? 'bg-surface text-ink shadow-sm ring-1 ring-line' : 'text-muted hover:text-ink'
+            choice === value ? 'bg-surface text-ink ring-1 ring-inset ring-line-strong' : 'text-muted hover:text-ink'
           )}
         >
           <Icon className="w-3.5 h-3.5" /> {label}

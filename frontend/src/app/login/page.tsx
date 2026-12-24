@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import axios from 'axios'
 import { clearSession } from '@/lib/auth'
-import AuthShell from '@/components/AuthShell'
+import AuthShell, { focusFirst } from '@/components/AuthShell'
 import PasswordInput from '@/components/PasswordInput'
 import { Alert, Button, Field, Input } from '@/components/ui'
 
@@ -35,7 +35,7 @@ export default function LoginPage() {
     else if (!/\S+@\S+\.\S+/.test(email)) next.email = 'That doesn’t look like an email address'
     if (!password) next.password = 'Enter your password'
     setErrors(next)
-    if (Object.keys(next).length) return
+    if (Object.keys(next).length) return focusFirst(Object.keys(next))
 
     setLoading(true)
     setError(null)
@@ -60,9 +60,9 @@ export default function LoginPage() {
 
   return (
     <AuthShell
-      title="Welcome back"
-      subtitle="Log in to see your chats, orders and complaints."
-      footer={<>New here? <Link href="/signup" className="font-medium text-brand-ink hover:underline">Create an account</Link></>}
+      title="Log in"
+      subtitle="Your chats, orders and complaints are inside."
+      footer={<>New here? <Link href="/signup" className="link">Create an account</Link></>}
     >
       <form onSubmit={submit} noValidate className="space-y-5">
         {notice && <Alert tone="ok">{notice}</Alert>}
@@ -77,7 +77,6 @@ export default function LoginPage() {
             value={email}
             onChange={(e) => { setEmail(e.target.value); setErrors((x) => ({ ...x, email: undefined })) }}
             placeholder="you@business.com"
-            aria-invalid={!!errors.email}
             className="h-11"
           />
         </Field>
@@ -92,22 +91,21 @@ export default function LoginPage() {
             autoComplete="current-password"
             value={password}
             onChange={(e) => { setPassword(e.target.value); setErrors((x) => ({ ...x, password: undefined })) }}
-            aria-invalid={!!errors.password}
             className="h-11"
           />
         </Field>
 
         <div className="flex items-center justify-between gap-3 text-sm">
-          <label className="flex items-center gap-2 text-muted cursor-pointer select-none">
+          <label className="flex items-center gap-2 text-ink cursor-pointer select-none min-h-[44px] sm:min-h-0">
             <input
               type="checkbox"
               checked={rememberMe}
               onChange={(e) => setRememberMe(e.target.checked)}
-              className="w-4 h-4 rounded border-line-strong text-brand focus:ring-brand accent-[rgb(var(--brand))]"
+              className="checkbox"
             />
             Keep me logged in
           </label>
-          <Link href="/help#contact" className="font-medium text-brand-ink hover:underline">Forgot password?</Link>
+          <Link href="/help#contact" className="link">Forgot password?</Link>
         </div>
 
         <Button type="submit" variant="primary" size="lg" loading={loading} className="w-full">

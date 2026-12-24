@@ -1,142 +1,57 @@
-'use client'
-
-import React from 'react';
-import { motion } from 'framer-motion';
-import Link from 'next/link';
-import Header from '../../components/Header';
-import Footer from '../../components/Footer';
+import type { Metadata } from 'next';
 import CTABand from '../../components/CTABand';
-import { Check } from '../../components/Icons';
+import PublicPage, { PageIntro } from '../../components/PublicPage';
+import Slip from '../../components/Slip';
+import { ButtonLink } from '../../components/ui';
+
+export const metadata: Metadata = { title: 'Pricing' };
+
+const PLANS = [
+  { name: 'Starter', price: '$29', period: 'per month', volume: 'Up to 1,000 messages a month', fit: 'Small businesses getting started', cta: 'Create an account', href: '/signup' },
+  { name: 'Professional', price: '$79', period: 'per month', volume: 'Up to 10,000 messages a month', fit: 'Growing businesses with more chats', cta: 'Create an account', href: '/signup' },
+  { name: 'Enterprise', price: 'Custom', period: 'agreed with you', volume: 'Message volume agreed with you', fit: 'Large organizations', cta: 'Contact us', href: '/help#contact' },
+];
+
+const NOTES = [
+  { title: 'Every plan has every feature', text: 'The bot, orders, inbox, products, campaigns, analytics and webhooks. Plans differ only in how many messages they cover.' },
+  { title: 'Meta’s charges are separate', text: 'WhatsApp charges for marketing messages. Meta sets the rates by country, and they change over time, so check Meta’s pricing before a large campaign.' },
+];
 
 export default function PricingPage() {
-  const plans = [
-    {
-      name: 'Starter',
-      price: '$29',
-      period: '/month',
-      description: 'Perfect for small businesses getting started',
-      features: [
-        "Up to 1,000 messages/month",
-        "Every feature in the app",
-      ],
-      popular: false,
-      cta: 'Create an account',
-    },
-    {
-      name: 'Professional',
-      price: '$79',
-      period: '/month',
-      description: 'For growing businesses with higher volume',
-      features: [
-        "Up to 10,000 messages/month",
-        "Every feature in the app",
-      ],
-      popular: true,
-      cta: 'Create an account',
-    },
-    {
-      name: 'Enterprise',
-      price: 'Custom',
-      period: '',
-      description: 'For large organizations with custom needs',
-      features: [
-        "Message volume agreed with you",
-        "Every feature in the app",
-      ],
-      popular: false,
-      cta: 'Contact us',
-    },
-  ];
-
   return (
-    <div className="App">
-      <Header />
-      <main className="pt-16">
-        <section className="pt-16 pb-10 bg-canvas">
-          <div className="max-w-3xl mx-auto px-4 sm:px-6 text-center">
-            <h1 className="text-4xl md:text-5xl font-bold tracking-tight text-ink">Pricing</h1>
-            <p className="text-lg text-muted mt-4 text-pretty">
-              These are our planned prices. Nothing is charged yet, and every account has all the features.
-            </p>
-          </div>
-        </section>
-
-        {/* Pricing Cards */}
-        <section className="pt-6 pb-20 bg-canvas">
-          <div className="container mx-auto px-4">
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6 max-w-5xl mx-auto">
-              {plans.map((plan, index) => (
-                <motion.div
-                  key={plan.name}
-                  className={`relative flex flex-col bg-surface rounded-2xl p-7 ${
-                    plan.popular
-                      ? 'border-2 border-brand shadow-pop'
-                      : 'border border-line'
-                  }`}
-                  initial={{ opacity: 0, y: 30 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  viewport={{ once: true }}
-                  transition={{ duration: 0.5, delay: index * 0.1 }}
-                >
-                  {plan.popular && (
-                    <div className="absolute -top-4 left-1/2 transform -translate-x-1/2">
-                      <span className="bg-brand text-white px-4 py-1 rounded-full text-sm font-semibold">
-                        Recommended
-                      </span>
-                    </div>
-                  )}
-
-                  <div className="text-center mb-8">
-                    <h2 className="text-xl font-semibold text-ink mb-2">
-                      {plan.name}
-                    </h2>
-                    <div className="flex items-baseline justify-center gap-1 mb-4">
-                      <span className="text-4xl font-bold text-ink">
-                        {plan.price}
-                      </span>
-                      {plan.period && (
-                        <span className="text-muted">
-                          {plan.period}
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-muted text-sm">
-                      {plan.description}
-                    </p>
+    <PublicPage>
+      <PageIntro title="Pricing">These are our planned prices. Nothing is charged yet.</PageIntro>
+      <section className="bg-canvas" aria-label="Plans">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-12 md:py-20">
+          <Slip paper="white" className="sm:!px-10 sm:!pt-6 sm:!pb-12">
+            <ul className="divide-y divide-dashed divide-line-strong">
+              {PLANS.map((plan) => (
+                <li key={plan.name} className="py-7 md:py-9 grid gap-x-8 gap-y-3 sm:grid-cols-2 lg:grid-cols-[1fr_18rem_1.2fr_11rem] lg:items-center">
+                  <h2 className="display text-2xl md:text-3xl">{plan.name}</h2>
+                  <p className="flex flex-wrap items-baseline gap-x-2 sm:row-start-2 lg:row-start-auto">
+                    <span className="display text-5xl md:text-6xl tabular-nums">{plan.price}</span>
+                    <span className="text-sm text-muted">{plan.period}</span>
+                  </p>
+                  <div className="sm:row-span-2 lg:row-span-1">
+                    <p className="font-medium text-ink">{plan.volume}</p>
+                    <p className="text-muted text-[15px] mt-0.5">{plan.fit}</p>
                   </div>
-
-                  <ul className="space-y-4 mb-8">
-                    {plan.features.map((feature) => (
-                      <li key={feature} className="flex items-start gap-3">
-                        <div className="flex-shrink-0 w-5 h-5 bg-brand rounded-full flex items-center justify-center mt-0.5">
-                          <Check className="w-3 h-3 text-white" />
-                        </div>
-                        <span className="text-ink text-sm">
-                          {feature}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-
-                  <Link
-                    href={plan.name === 'Enterprise' ? '/help#contact' : '/signup'}
-                    className={`mt-auto block w-full text-center px-6 py-3 rounded-lg font-semibold transition-all duration-200 focus-ring ${
-                      plan.popular
-                        ? 'bg-brand hover:bg-brand-strong text-white'
-                        : 'bg-surface ring-1 ring-inset ring-line-strong text-ink hover:bg-subtle'
-                    }`}
-                  >
-                    {plan.cta}
-                  </Link>
-                </motion.div>
+                  <ButtonLink href={plan.href} size="lg" className="mt-2 sm:col-span-2 lg:col-span-1 lg:mt-0 lg:w-44">{plan.cta}</ButtonLink>
+                </li>
               ))}
-            </div>
-          </div>
-        </section>
-
-        <CTABand title="Ready to get started?" text="Create an account and try the bot in the test chat." />
-      </main>
-      <Footer />
-    </div>
+            </ul>
+          </Slip>
+          <dl className="mt-12 grid md:grid-cols-2 gap-x-16 gap-y-6">
+            {NOTES.map((n) => (
+              <div key={n.title}>
+                <dt className="font-semibold text-ink">{n.title}</dt>
+                <dd className="text-muted mt-1 max-w-md text-pretty">{n.text}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      </section>
+      <CTABand />
+    </PublicPage>
   );
 }
