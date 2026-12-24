@@ -22,7 +22,7 @@ export default function PricingPage() {
     <PublicPage>
       <PageIntro title="Pricing">These are our planned prices. Nothing is charged yet.</PageIntro>
       <section className="bg-canvas" aria-label="Plans">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-12 md:py-20">
+        <div className="page py-12 md:py-20">
           <Slip paper="white" className="sm:!px-10 sm:!pt-6 sm:!pb-12">
             <ul className="divide-y divide-dashed divide-line-strong">
               {PLANS.map((plan) => (

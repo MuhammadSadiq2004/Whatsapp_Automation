@@ -8,11 +8,11 @@ const CTABand = ({
   children,
 }: { title?: string; text?: string; children?: ReactNode }) => (
   <section className="deep">
-    <div className={`max-w-6xl mx-auto px-4 sm:px-6 py-16 md:py-24 ${children ? 'grid lg:grid-cols-2 gap-12 lg:gap-16' : ''}`}>
+    <div className={`page py-16 md:py-24 lg:py-32 ${children ? 'grid lg:grid-cols-2 gap-12 lg:gap-16' : ''}`}>
       <div>
-        <h2 className="display-xl text-4xl md:text-[3.25rem]">{title}</h2>
-        <p className="text-lg text-muted mt-5 max-w-md text-pretty">{text}</p>
-        <ButtonLink href="/signup" variant="primary" size="lg" className="mt-7 w-full sm:w-auto">Create an account</ButtonLink>
+        <h2 className="display-xl text-4xl md:text-6xl max-w-4xl">{title}</h2>
+        <p className="text-lg md:text-xl text-muted mt-6 max-w-xl text-pretty">{text}</p>
+        <ButtonLink href="/signup" variant="primary" size="xl" className="mt-8 w-full sm:w-auto">Create an account</ButtonLink>
       </div>
       {children}
     </div>

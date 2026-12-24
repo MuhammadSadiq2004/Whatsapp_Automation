@@ -13,7 +13,7 @@ const webhookService = require('./webhookService');
  * Inbox. Resolving the last open ticket turns the bot back on.
  */
 
-const HANDOFF_REPLY = "I've passed this to our team. A person will reply to you here as soon as possible. 🙏";
+const HANDOFF_REPLY = "I've passed this to our team. A person will reply to you here as soon as possible.";
 const NEGATIVE_STREAK = 3; // this many negative customer messages in a row -> a person takes over
 const SEVERITY_RANK = { low: 0, medium: 1, high: 2 };
 const CATEGORIES = ['delivery', 'product_quality', 'wrong_item', 'payment_refund', 'pricing', 'service', 'human_request', 'other'];
@@ -59,7 +59,9 @@ const hasNegativeStreak = async (conversationId) => {
  */
 const escalationReason = async ({ outcome, body, conversation }) => {
   const complaint = outcome.complaint;
-  if (outcome.intent === 'human_request' || HUMAN_REQUEST_PATTERN.test(body)) return 'Customer asked to talk to a person';
+  // Place names can match the pattern (Banda Daud Shah), so not while giving an address
+  const asked = outcome.intent !== 'give_address' && HUMAN_REQUEST_PATTERN.test(body);
+  if (outcome.intent === 'human_request' || asked) return 'Customer asked to talk to a person';
   if (complaint?.needs_human) return complaint.reason ? `AI flagged: ${complaint.reason}` : 'AI flagged that a person is needed';
   if (complaint?.category === 'payment_refund') return 'Refund or payment issue';
   if (complaint?.severity === 'high') return 'High-severity complaint';

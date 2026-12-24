@@ -4,6 +4,8 @@ const embeddingService = require('../services/embeddingService');
 const whatsappService = require('../services/whatsappService');
 const orderService = require('../services/orderService');
 const botService = require('../services/botService');
+const botSettings = require('../services/botSettingsService');
+const messagingService = require('../services/messagingService');
 const catalogImportService = require('../services/catalogImportService');
 
 // Every route below runs behind requireAuth. req.tenant is the logged-in
@@ -284,7 +286,8 @@ const updateOrderStatus = async (req, res) => {
       });
     }
 
-    const updatedOrder = await orderService.updateOrderStatus(order_id, status, req.tenant);
+    const current = await orderService.getOrderById(order_id, req.tenant);
+    const updatedOrder = current && await orderService.updateOrderStatus(order_id, status, req.tenant);
 
     if (!updatedOrder) {
       return res.status(404).json({
@@ -293,10 +296,13 @@ const updateOrderStatus = async (req, res) => {
       });
     }
 
+    const notified = current.status === status ? null : await messagingService.notifyOrderStatus(req.tenant, updatedOrder);
+
     res.status(200).json({
       success: true,
       message: 'Order status updated successfully',
-      data: updatedOrder
+      data: updatedOrder,
+      notified // { sent, reason } when a message to the customer was tried
     });
   } catch (error) {
     console.error('Error updating order status:', error);
@@ -308,15 +314,32 @@ const updateOrderStatus = async (req, res) => {
   }
 };
 
+/** The pending order as the browser sent it back. Only ever used in the test chat. */
+const cleanTestDraft = (draft) => {
+  if (!draft || typeof draft !== 'object' || !Array.isArray(draft.items)) return null;
+  const text = (v) => (typeof v === 'string' && v ? v.slice(0, 300) : undefined);
+  return {
+    id: text(draft.id),
+    items: draft.items.slice(0, 50).map((i) => ({
+      name: text(i?.name) || 'Item', quantity: Number(i?.quantity) || 1, unit_price: Number(i?.unit_price) || 0, line_total: Number(i?.line_total) || 0
+    })),
+    total: Number(draft.total) || 0,
+    currency: text(draft.currency),
+    address: text(draft.address),
+    partial_address: text(draft.partial_address)
+  };
+};
+
 /**
  * Dashboard test chat: the same bot customers get on WhatsApp, in dry-run mode
  * (orders and conversation state are never saved). The browser sends the
- * recent chat as `history`: [{ role: 'customer' | 'assistant', text }].
+ * recent chat as `history`: [{ role: 'customer' | 'assistant', text }], and
+ * hands back the `draft` from the last reply so an order can be tried to the end.
  */
 const sendMessage = async (req, res) => {
   try {
     const { user_uuid } = req.params;
-    const { message, history } = req.body;
+    const { message, history, draft } = req.body;
 
     if (!message || typeof message !== 'string' || !message.trim()) {
       return res.status(400).json({
@@ -335,6 +358,7 @@ const sendMessage = async (req, res) => {
       contactPhone: 'dashboard-test',
       body: message.slice(0, 4000),
       history: cleanHistory,
+      testDraft: cleanTestDraft(draft),
       dryRun: true
     });
 
@@ -342,6 +366,8 @@ const sendMessage = async (req, res) => {
       success: true,
       data: {
         message: outcome.text,
+        cards: outcome.cards,
+        draft: outcome.draft,
         intent: outcome.intent,
         sentiment: outcome.sentiment,
         complaint: outcome.complaint
@@ -393,7 +419,29 @@ const deleteDocument = async (req, res) => {
   }
 };
 
+/** How the brand's bot talks and what it asks for. */
+const getBotSettings = async (req, res) => {
+  try {
+    res.status(200).json({ success: true, data: await botSettings.getSettings(req.tenant) });
+  } catch (error) {
+    console.error('Error loading bot settings:', error);
+    res.status(500).json({ success: false, message: 'Failed to load bot settings' });
+  }
+};
+
+const saveBotSettings = async (req, res) => {
+  try {
+    res.status(200).json({ success: true, data: await botSettings.saveSettings(req.tenant, req.body || {}) });
+  } catch (error) {
+    if (error.status) return res.status(error.status).json({ success: false, message: error.message });
+    console.error('Error saving bot settings:', error);
+    res.status(500).json({ success: false, message: 'Failed to save bot settings' });
+  }
+};
+
 module.exports = {
+  getBotSettings,
+  saveBotSettings,
   deleteDocument,
   updateProduct,
   deleteProduct,

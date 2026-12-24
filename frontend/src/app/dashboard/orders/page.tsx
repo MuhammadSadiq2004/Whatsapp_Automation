@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { authFetch, getUserEmail } from '@/lib/auth'
-import { MessageCircle, ShoppingBag, RefreshCw } from '@/components/Icons'
+import { Copy, MapPin, MessageCircle, ShoppingBag, RefreshCw } from '@/components/Icons'
 import {
   Alert, Button, ButtonLink, EmptyState, LoadingRows, PageHeader, SearchInput, Segmented, Select, cn, timeAgo,
 } from '@/components/ui'
@@ -26,6 +26,7 @@ interface Order {
   conversation_id: string | null
   quantity: number
   description: string | null
+  delivery_address?: string | null
   total_price: number | string
   currency: string | null
   items: OrderItem[] | null
@@ -54,6 +55,19 @@ const isOpen = (s: Status) => s === 'pending' || s === 'confirmed' || s === 'pro
 
 const money = (amount: number | string, currency?: string | null) =>
   `${currency ? `${currency} ` : ''}${Number(amount || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}`
+
+const phoneOf = (o: Order) => (o.contact ? `+${o.contact.replace(/^\+/, '')}` : null)
+
+/** Everything a courier or colleague needs, as plain text to paste anywhere. */
+const orderText = (o: Order) =>
+  [
+    `Order ${o.id.slice(0, 8).toUpperCase()}`,
+    [o.customer_name, phoneOf(o)].filter(Boolean).join(', '),
+    o.delivery_address && `Deliver to: ${o.delivery_address}`,
+    '',
+    ...(o.items?.length ? o.items.map((i) => `${i.quantity} x ${i.name}`) : [o.description || 'No item details']),
+    `Total: ${money(o.total_price, o.currency)}`,
+  ].filter((line) => line !== null && line !== undefined).join('\n')
 
 // On phones each row becomes a stacked block. The explicit roles keep it a table for screen readers.
 const cell = 'block md:table-cell md:align-top md:px-3 md:py-4 md:first:pl-0 md:last:pr-0'
@@ -102,7 +116,7 @@ export default function OrdersPage() {
     if (status === 'cancelled') {
       const ok = await confirm({
         title: 'Cancel this order?',
-        description: `The order from ${order.customer_name || order.contact || 'this customer'} (${money(order.total_price, order.currency)}) will be marked cancelled. The customer isn't messaged automatically.`,
+        description: `The order from ${order.customer_name || order.contact || 'this customer'} (${money(order.total_price, order.currency)}) will be marked cancelled. The customer is only told if you switched on order messages in WhatsApp & bot.`,
         confirmLabel: 'Cancel order',
         cancelLabel: 'Keep it',
         danger: true,
@@ -119,11 +133,22 @@ export default function OrdersPage() {
       const data = await response.json().catch(() => null)
       if (!response.ok || !data?.success) throw new Error(data?.message || 'Could not update the order')
       setOrders((list) => list.map((o) => (o.id === order.id ? { ...o, ...data.data } : o)))
-      toast.success(`Order marked ${STATUS[status].label.toLowerCase()}`)
+      const title = `Order marked ${STATUS[status].label.toLowerCase()}`
+      if (data.notified?.sent === false) toast.error(`${title}, but the customer wasn’t told`, data.notified.reason)
+      else toast.success(title, data.notified?.sent ? 'The customer has been told on WhatsApp.' : undefined)
     } catch (err: any) {
       toast.error('Couldn’t update the order', err.message)
     } finally {
       setUpdating(null)
+    }
+  }
+
+  const copyDetails = async (order: Order) => {
+    try {
+      await navigator.clipboard.writeText(orderText(order))
+      toast.success('Order details copied', 'Paste them to your courier or team.')
+    } catch {
+      toast.error('Couldn’t copy', 'Your browser blocked access to the clipboard.')
     }
   }
 
@@ -142,7 +167,7 @@ export default function OrdersPage() {
     return orders.filter((o) => {
       if (filter === 'open' ? !isOpen(o.status) : filter !== 'all' && o.status !== filter) return false
       if (!q) return true
-      return [o.customer_name, o.contact, o.description, o.id].some((v) => (v || '').toLowerCase().includes(q))
+      return [o.customer_name, o.contact, o.description, o.delivery_address, o.id].some((v) => (v || '').toLowerCase().includes(q))
     })
   }, [orders, filter, search])
 
@@ -188,7 +213,7 @@ export default function OrdersPage() {
           title="No orders yet"
           action={<ButtonLink href="/dashboard/chatbot" variant="primary">Try an order in the test chat</ButtonLink>}
         >
-          When a customer orders on WhatsApp and replies YES to the summary, the order appears here.
+          When a customer orders on WhatsApp and confirms the summary, the order appears here.
         </EmptyState>
       ) : shown.length === 0 ? (
         <EmptyState icon={ShoppingBag} title={search ? 'No matches' : 'Nothing here right now'} compact>
@@ -215,7 +240,7 @@ export default function OrdersPage() {
                 const items = Array.isArray(order.items) && order.items.length ? order.items : null
                 const next = NEXT[order.status]
                 const busy = updating === order.id
-                const phone = order.contact ? `+${order.contact.replace(/^\+/, '')}` : null
+                const phone = phoneOf(order)
                 const name = order.customer_name || phone || 'Customer'
                 return (
                   <tr key={order.id} role="row" className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-3 py-4 md:py-0 md:table-row border-b md:border-b-0 md:border-t border-line">
@@ -223,7 +248,7 @@ export default function OrdersPage() {
                       <p className="font-semibold text-ink break-words">{name}</p>
                       <p className="text-[13px] text-muted tabular-nums">
                         {order.customer_name && phone && <span className="block">{phone}</span>}
-                        <span className="block" title={new Date(order.created_at).toLocaleString()}>{timeAgo(order.created_at)} · #{order.id.slice(0, 8)}</span>
+                        <span className="block" title={new Date(order.created_at).toLocaleString()}>{timeAgo(order.created_at)} · #{order.id.slice(0, 8).toUpperCase()}</span>
                       </p>
                     </td>
                     <td role="cell" className={cn(cell, 'row-start-2 col-span-2')}>
@@ -238,6 +263,12 @@ export default function OrdersPage() {
                         </ul>
                       ) : (
                         <p className="text-ink">{order.description || 'No item details'}</p>
+                      )}
+                      {order.delivery_address && (
+                        <p className="mt-2 flex gap-1.5 text-muted md:max-w-xs">
+                          <MapPin className="w-4 h-4 mt-0.5 shrink-0" />
+                          <span className="min-w-0 break-words"><span className="sr-only">Deliver to </span>{order.delivery_address}</span>
+                        </p>
                       )}
                     </td>
                     <td role="cell" className={cn(cell, 'text-right font-semibold text-ink tabular-nums whitespace-nowrap')}>{money(order.total_price, order.currency)}</td>
@@ -258,6 +289,7 @@ export default function OrdersPage() {
                     <td role="cell" className={cn(cell, 'row-start-3 md:!py-3')}>
                       <div className="flex items-center justify-end md:justify-start gap-1">
                         {next && <Button loading={busy} onClick={() => setStatus(order, next.to)}>{next.label}</Button>}
+                        <Button variant="ghost" size="icon" icon={Copy} aria-label={`Copy the order details for ${name}`} title="Copy order details" onClick={() => copyDetails(order)} />
                         {order.conversation_id && (
                           <ButtonLink href={`/dashboard/inbox?conversation=${order.conversation_id}`} variant="ghost" size="icon" icon={MessageCircle} label={`Open the chat with ${name}`} />
                         )}

@@ -78,7 +78,7 @@ export default function HelpPage() {
     <PublicPage>
       <PageIntro title="Set up your bot">Six steps, from connecting your number to your first campaign. You can stop after step 5 if you only want the bot.</PageIntro>
 
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 divide-y divide-line">
+      <div className="page divide-y divide-line">
         <ol className="py-6 md:py-10">
           {STEPS.map((step, i) => (
             <li key={step.title} className="py-7 grid grid-cols-[2.5rem_minmax(0,1fr)] md:grid-cols-[3rem_minmax(0,1fr)_minmax(0,1.6fr)] border-b border-dashed border-line-strong last:border-0 gap-x-5 md:gap-x-10 gap-y-2">

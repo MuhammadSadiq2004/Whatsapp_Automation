@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { ShoppingBag } from './Icons';
+import { Plus, Send, ShoppingBag } from './Icons';
 
 // The customer's phone: their messages are green on the right, the shop's bot is on the left.
 // A made-up chat that follows the bot's real order flow: answer, priced summary, YES, order placed.
@@ -52,31 +52,31 @@ const Wallpaper = () => (
 export default function WhatsAppChat() {
   return (
     <div className="rounded-2xl ring-1 ring-black/10 shadow-pop overflow-hidden text-[#111B21] dark:text-[#E9EDEF] [font-family:-apple-system,BlinkMacSystemFont,'Segoe_UI',Roboto,Helvetica,Arial,sans-serif]">
-      <div className="flex items-center gap-3 px-4 h-14 bg-white dark:bg-[#202C33]">
-        <span className="w-9 h-9 rounded-full bg-[#00806A] text-white flex items-center justify-center" aria-hidden="true"><ShoppingBag className="w-[18px] h-[18px]" /></span>
+      <div className="flex items-center gap-3 px-4 sm:px-6 h-16 sm:h-[72px] bg-white dark:bg-[#202C33]">
+        <span className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-[#00806A] text-white flex items-center justify-center" aria-hidden="true"><ShoppingBag className="w-5 h-5" /></span>
         <div className="leading-tight">
-          <p className="font-semibold">Your shop</p>
-          <p className="text-[13px] text-[#54656F] dark:text-[#8696A0]">online</p>
+          <p className="font-semibold text-lg leading-6">Your shop</p>
+          <p className="text-sm text-[#54656F] dark:text-[#8696A0]">online</p>
         </div>
       </div>
 
       <div className="relative bg-[#EFEAE2] dark:bg-[#0B141A]">
         <Wallpaper />
-        <ol className="relative px-4 pt-4 pb-9 space-y-2">
+        <ol className="relative px-4 sm:px-6 pt-6 pb-24 space-y-3">
           {CHAT.map((m) => {
             const mine = m.from === 'customer';
             return (
               <li key={m.text} className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
-                <div className={`relative max-w-[90%] rounded-lg px-2.5 pt-1.5 pb-2 text-[14.5px] leading-5 shadow-[0_1px_0.5px_rgb(11_20_26/0.13)] ${mine ? `${OUT} rounded-tr-none` : `${IN} rounded-tl-none`}`}>
+                <div className={`relative max-w-[88%] rounded-lg px-3 pt-2 pb-2.5 text-base sm:text-[17px] leading-6 shadow-[0_1px_0.5px_rgb(11_20_26/0.13)] ${mine ? `${OUT} rounded-tr-none` : `${IN} rounded-tl-none`}`}>
                   {/* The little tail in the top corner */}
                   <span aria-hidden="true" className={`absolute top-0 w-2 h-3 ${mine ? `-right-2 ${OUT} [clip-path:polygon(0_0,100%_0,0_100%)]` : `-left-2 ${IN} [clip-path:polygon(0_0,100%_0,100%_100%)]`}`} />
                   <p className="whitespace-pre-line break-words">
                     <span className="sr-only">{mine ? 'Customer: ' : 'Shop bot: '}</span>
                     {m.body ?? m.text}
                     {/* Keeps room on the last line for the time */}
-                    <span aria-hidden="true" className={`inline-block h-1 ${mine ? 'w-20' : 'w-16'}`} />
+                    <span aria-hidden="true" className={`inline-block h-1 ${mine ? 'w-24' : 'w-[4.5rem]'}`} />
                   </p>
-                  <span className="absolute bottom-1 right-2 flex items-center gap-1 text-xs leading-[15px] text-[#54656F] dark:text-white/80">
+                  <span className="absolute bottom-1.5 right-2.5 flex items-center gap-1 text-[13px] leading-[15px] text-[#54656F] dark:text-white/80">
                     {m.time}
                     {mine && <ReadTicks />}
                   </span>
@@ -85,6 +85,11 @@ export default function WhatsAppChat() {
             );
           })}
         </ol>
+        <div className="relative flex items-center gap-3 px-4 sm:px-6 h-16 bg-[#F0F2F5] dark:bg-[#202C33] text-[#54656F] dark:text-[#8696A0]" aria-hidden="true">
+          <Plus className="w-6 h-6 shrink-0" />
+          <span className="flex-1 h-10 rounded-lg bg-white dark:bg-[#2A3942] dark:text-[#AEBAC1] flex items-center px-4">Message</span>
+          <Send className="w-6 h-6 shrink-0" />
+        </div>
       </div>
     </div>
   );

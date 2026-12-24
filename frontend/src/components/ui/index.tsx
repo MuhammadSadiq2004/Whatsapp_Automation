@@ -30,10 +30,10 @@ type IconType = ComponentType<{ className?: string }>
 /* ------------------------------------------------------------------ Button */
 
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'soft'
-type Size = 'sm' | 'md' | 'lg' | 'icon' | 'icon-sm'
+type Size = 'sm' | 'md' | 'lg' | 'xl' | 'icon' | 'icon-sm'
 
 const buttonBase =
-  'inline-flex items-center justify-center gap-2 font-medium rounded-lg transition-colors select-none whitespace-nowrap disabled:opacity-50 disabled:pointer-events-none active:opacity-80 tap'
+  'inline-flex items-center justify-center gap-2 font-medium rounded-lg transition select-none whitespace-nowrap disabled:opacity-50 disabled:pointer-events-none active:opacity-80 tap'
 
 const variants: Record<Variant, string> = {
   primary: 'bg-brand text-on-brand hover:bg-brand-strong',
@@ -46,7 +46,8 @@ const variants: Record<Variant, string> = {
 const sizes: Record<Size, string> = {
   sm: 'h-8 px-3 text-[13px]',
   md: 'h-9 px-3.5 text-sm',
-  lg: 'h-11 px-5 text-[15px]',
+  lg: 'h-12 px-6 text-base',
+  xl: 'h-14 px-8 text-lg font-semibold hover:-translate-y-0.5 active:translate-y-0', // the main step on a public page
   icon: 'h-9 w-9 tap-icon',
   'icon-sm': 'h-8 w-8 tap-icon',
 }
@@ -405,13 +406,13 @@ export function Stat({
 }) {
   const body = (
     <>
-      <p className="text-[13px] text-muted">{label}</p>
+      <p className="text-sm text-muted">{label}</p>
       {loading ? (
         <Skeleton className="h-7 w-20 my-1" />
       ) : (
         <p className="display text-2xl sm:text-[1.75rem] leading-9 tabular-nums mt-0.5">{value}</p>
       )}
-      {hint && <p className={cn('text-[13px] mt-0.5', alert ? 'text-danger-ink font-medium' : 'text-muted')}>{hint}</p>}
+      {hint && <p className={cn('text-sm mt-0.5', alert ? 'text-danger-ink font-medium' : 'text-muted')}>{hint}</p>}
     </>
   )
   return href ? (

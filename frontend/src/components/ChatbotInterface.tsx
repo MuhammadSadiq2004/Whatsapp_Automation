@@ -17,6 +17,7 @@ interface Message {
   sender: 'user' | 'bot';
   timestamp: Date;
   understood?: Understood;
+  image?: string;
   failed?: boolean;
 }
 
@@ -40,6 +41,7 @@ const SUGGESTIONS = ['What do you sell?', 'How long does delivery take?', 'I wan
 const INTENT_LABEL: Record<string, string> = {
   question: 'Question',
   order: 'Wants to order',
+  give_address: 'Gave an address',
   confirm_order: 'Confirmed order',
   cancel_order: 'Cancelled order',
   complaint: 'Complaint',
@@ -48,10 +50,18 @@ const INTENT_LABEL: Record<string, string> = {
   other: 'Other',
 };
 
+/** Show WhatsApp's *bold* and _italic_ the way the customer sees them. */
+const formatted = (text: string) =>
+  text.split(/(\*[^*\n]+\*|(?<!\w)_[^_\n]+_(?!\w))/g).map((part, i) =>
+    i % 2 === 0 ? part : part[0] === '*' ? <strong key={i}>{part.slice(1, -1)}</strong> : <em key={i}>{part.slice(1, -1)}</em>
+  );
+
 export default function ChatbotInterface({ userUuid, onClose }: ChatbotInterfaceProps) {
   const [messages, setMessages] = useState<Message[]>(() => [greeting()]);
   const [inputMessage, setInputMessage] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  // The order waiting for an address or a YES. Test orders are never saved, so it lives here.
+  const [draft, setDraft] = useState<unknown>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -74,6 +84,7 @@ export default function ChatbotInterface({ userUuid, onClose }: ChatbotInterface
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           message,
+          draft,
           // Recent chat so the bot can follow the conversation (e.g. a YES to confirm an order)
           history: messages
             .filter((m) => m.id !== GREETING_ID && !m.failed)
@@ -84,6 +95,8 @@ export default function ChatbotInterface({ userUuid, onClose }: ChatbotInterface
       const data = await response.json().catch(() => null);
       if (!response.ok || !data?.success) throw new Error(data?.message || `Request failed (${response.status})`);
 
+      setDraft(data.data.draft ?? null);
+      const cards: { image_url: string; text: string }[] = data.data.cards || [];
       setMessages((prev) => [
         ...prev,
         {
@@ -93,6 +106,7 @@ export default function ChatbotInterface({ userUuid, onClose }: ChatbotInterface
           timestamp: new Date(),
           understood: { intent: data.data.intent, sentiment: data.data.sentiment, complaint: data.data.complaint },
         },
+        ...cards.map((card, i) => ({ id: `p${Date.now()}-${i}`, text: card.text, image: card.image_url, sender: 'bot' as const, timestamp: new Date() })),
       ]);
     } catch (error) {
       setMessages((prev) => [
@@ -118,7 +132,7 @@ export default function ChatbotInterface({ userUuid, onClose }: ChatbotInterface
         <h2 className="font-semibold text-ink">Test chat</h2>
         <div className="flex items-center gap-1">
           {started && (
-            <Button size="sm" variant="ghost" icon={RefreshCw} onClick={() => setMessages([greeting()])}>Start over</Button>
+            <Button size="sm" variant="ghost" icon={RefreshCw} onClick={() => { setMessages([greeting()]); setDraft(null); }}>Start over</Button>
           )}
           {onClose && (
             <Button size="icon-sm" variant="ghost" onClick={onClose} aria-label="Close"><X className="w-4 h-4" /></Button>
@@ -145,7 +159,9 @@ export default function ChatbotInterface({ userUuid, onClose }: ChatbotInterface
                       : 'bg-surface text-ink rounded-bl-md ring-1 ring-line'
                   )}
                 >
-                  {m.text}
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  {m.image && <img src={m.image} alt="" className="block w-full h-44 object-cover rounded-lg mt-1 mb-2 bg-subtle" />}
+                  {formatted(m.text)}
                   <span className="block text-right text-xs text-muted mt-0.5">
                     {m.timestamp.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                   </span>

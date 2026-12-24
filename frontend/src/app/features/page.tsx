@@ -13,7 +13,7 @@ const FEATURES: { title: string; text: string; where: string; points: string[]; 
   {
     title: 'Answer customers', where: 'WhatsApp & bot',
     text: 'The bot replies on your WhatsApp number using your products and the files you upload.',
-    points: ['Says so when the answer isn’t in your information', 'Replies in the customer’s language', 'Has a test chat, so you can try it first'],
+    points: ['Says so when the answer isn’t in your information', 'Replies in the customer’s language', 'Sends product photos with the price', 'Friendly, professional, casual or brief'],
     example: (
       <div className="space-y-2.5">
         <Bubble from="customer">How long does delivery to Lahore take?</Bubble>
@@ -25,8 +25,8 @@ const FEATURES: { title: string; text: string; where: string; points: string[]; 
   },
   {
     title: 'Take orders', where: 'Orders',
-    text: 'Customers order in the chat. The bot sends a priced summary, and the order is placed when they reply YES.',
-    points: ['Totals always use the prices you set', 'New, confirmed, preparing, completed or cancelled', 'Open the customer’s chat from the order'],
+    text: 'Customers order in the chat. The bot asks where to deliver, sends a priced summary, and places the order when they confirm.',
+    points: ['Totals always use the prices you set', 'New, confirmed, preparing, completed or cancelled', 'Copy an order’s details for your courier'],
     example: <div className="-rotate-2 max-w-sm mx-auto"><OrderSlip /></div>,
   },
   {
@@ -79,7 +79,7 @@ export default function FeaturesPage() {
   return (
     <PublicPage>
       <PageIntro title="What it does">Everything here is in the app today, and every account has all of it.</PageIntro>
-      <ul className="max-w-6xl mx-auto px-4 sm:px-6 pt-6 md:pt-10">
+      <ul className="page pt-6 md:pt-10">
         {FEATURES.filter((f) => f.example).map((f) => (
           <li key={f.title} className="py-10 md:py-14 grid md:grid-cols-2 gap-8 md:gap-16 items-center">
             <div>
@@ -92,7 +92,7 @@ export default function FeaturesPage() {
         ))}
       </ul>
       <div className="bg-canvas border-t border-line">
-        <ul className="max-w-6xl mx-auto px-4 sm:px-6 py-14 md:py-20 grid md:grid-cols-2 gap-x-16 gap-y-12">
+        <ul className="page py-14 md:py-20 grid md:grid-cols-2 gap-x-16 gap-y-12">
           {FEATURES.filter((f) => !f.example).map((f) => (
             <li key={f.title} className="border-t-2 border-ink pt-5">
               <h2 className="display text-2xl">{f.title}</h2>

@@ -11,10 +11,10 @@ export function LogoMark({ className = 'w-8 h-8' }: { className?: string }) {
   )
 }
 
-export function Logo() {
+export function Logo({ large }: { large?: boolean }) {
   return (
-    <span className="inline-flex items-center gap-2.5 text-lg font-bold tracking-tight [font-stretch:112%] text-ink whitespace-nowrap">
-      <LogoMark className="w-8 h-8" /> {APP_NAME}
+    <span className={`inline-flex items-center font-bold ${large ? 'gap-3 text-xl md:text-2xl' : 'gap-2.5 text-lg'} tracking-tight [font-stretch:112%] text-ink whitespace-nowrap`}>
+      <LogoMark className={large ? 'w-9 h-9 md:w-10 md:h-10' : 'w-8 h-8'} /> {APP_NAME}
     </span>
   )
 }

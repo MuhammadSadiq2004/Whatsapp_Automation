@@ -105,6 +105,34 @@ const sendText = async (account, accessToken, to, text) => {
   return { externalId: result?.messages?.[0]?.id || null };
 };
 
+/** Send text with up to three tap-to-answer buttons: [{ id, title }]. */
+const sendButtons = async (account, accessToken, to, text, buttons) => {
+  const result = await graphRequest('POST', `${account.phone_number_id}/messages`, accessToken, {
+    messaging_product: 'whatsapp',
+    recipient_type: 'individual',
+    to,
+    type: 'interactive',
+    interactive: {
+      type: 'button',
+      body: { text },
+      action: { buttons: buttons.map(({ id, title }) => ({ type: 'reply', reply: { id, title } })) }
+    }
+  });
+  return { externalId: result?.messages?.[0]?.id || null };
+};
+
+/** Send a picture from a public link, with a caption. Meta downloads the link itself. */
+const sendImage = async (account, accessToken, to, link, caption) => {
+  const result = await graphRequest('POST', `${account.phone_number_id}/messages`, accessToken, {
+    messaging_product: 'whatsapp',
+    recipient_type: 'individual',
+    to,
+    type: 'image',
+    image: { link, caption }
+  });
+  return { externalId: result?.messages?.[0]?.id || null };
+};
+
 /**
  * Send an approved message template (the only kind of message WhatsApp allows
  * outside the 24-hour window, and the only kind allowed for marketing).
@@ -166,6 +194,8 @@ const fetchPhoneNumber = async (phoneNumberId, accessToken) => {
 module.exports = {
   CloudApiError,
   sendText,
+  sendButtons,
+  sendImage,
   sendTemplate,
   listTemplates,
   markAsRead,

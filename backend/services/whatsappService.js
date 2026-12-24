@@ -700,7 +700,7 @@ const sendMessage = async (userUuid, to, message, retryCount = 0) => {
 
     console.log(`📤 Sending message from user ${userUuid} to ${jid}`);
     
-    const sendPromise = socket.sendMessage(jid, { text: message });
+    const sendPromise = socket.sendMessage(jid, typeof message === 'string' ? { text: message } : message);
     let sent;
     const timeoutPromise = new Promise((_, reject) => 
       setTimeout(() => reject(new Error('Message send timeout')), 30000)

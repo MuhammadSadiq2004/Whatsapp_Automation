@@ -12,7 +12,8 @@ const FIELD_ALIASES = {
   price: ['price', 'unit_price', 'unitprice', 'cost', 'amount', 'mrp', 'sale_price'],
   description: ['description', 'details', 'desc', 'summary'],
   stock: ['quantity_in_stock', 'stock', 'stock_quantity', 'in_stock', 'inventory', 'qty', 'quantity'],
-  currency: ['currency']
+  currency: ['currency'],
+  image: ['image_url', 'image', 'image_link', 'picture', 'photo', 'photo_url', 'img']
 };
 
 const normaliseKey = (key) => String(key).trim().toLowerCase().replace(/[\s-]+/g, '_');
@@ -84,9 +85,11 @@ const toProduct = (record, sourceFile) => {
   const description = pick(record, 'description');
   const stock = pick(record, 'stock');
   const currency = pick(record, 'currency');
+  const image = pick(record, 'image');
+  const imageUrl = image && /^https?:\/\/\S+$/i.test(String(image.value).trim()) ? String(image.value).trim() : null;
   const stockValue = stock ? parseInt(String(stock.value).replace(/,/g, ''), 10) : NaN;
 
-  const used = new Set([name, price, description, stock, currency].filter(Boolean).map((f) => f.key));
+  const used = new Set([name, price, description, stock, currency, imageUrl && image].filter(Boolean).map((f) => f.key));
   const extra = Object.fromEntries(Object.entries(record).filter(([k]) => !used.has(k)));
 
   return {
@@ -94,6 +97,8 @@ const toProduct = (record, sourceFile) => {
     price: Math.round(priceValue * 100) / 100,
     description: description ? String(description.value).trim() : null,
     stock_quantity: Number.isFinite(stockValue) && stockValue >= 0 ? stockValue : 0,
+    // Only when given, so a re-import without pictures keeps the ones already saved
+    ...(imageUrl ? { image_url: imageUrl } : {}),
     metadata: { ...extra, ...(currency ? { currency: String(currency.value).trim() } : {}), source_file: sourceFile }
   };
 };

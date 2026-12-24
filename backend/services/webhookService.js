@@ -468,6 +468,7 @@ module.exports = {
   listDeliveries,
   validateUrl,
   isPrivateAddress,
+  safeLookup,
   sign,
   tick,
   startWorker,

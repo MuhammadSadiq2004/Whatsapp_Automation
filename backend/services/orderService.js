@@ -253,18 +253,20 @@ const getOrdersByUserUuid = async (userEmail) => {
 };
 
 /**
- * Get order by ID
+ * One of this account's orders, or null if there is no such order.
  */
-const getOrderById = async (orderId) => {
+const getOrderById = async (orderId, userUuid) => {
   try {
     const { data, error } = await supabase
       .from('orders')
       .select('*')
       .eq('id', orderId)
+      .eq('user_uuid', userUuid)
       .single();
 
     if (error) {
-      if (error.code === 'PGRST116') {
+      // No such row, or an id that is not a valid UUID
+      if (error.code === 'PGRST116' || error.code === '22P02') {
         return null;
       }
       console.error('Error fetching order:', error);

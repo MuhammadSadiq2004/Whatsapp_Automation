@@ -93,7 +93,7 @@ const getConversation = async (req, res) => {
 
     const [{ data: messages, error: msgError }, { data: tickets, error: tError }] = await Promise.all([
       supabase.from('chatbot_messages')
-        .select('id, direction, sender, body, intent, sentiment, status, error, provider, created_at')
+        .select('id, direction, sender, body, message_type, intent, sentiment, status, error, provider, created_at')
         .eq('conversation_id', conversation.id).order('created_at', { ascending: false }).limit(200),
       supabase.from('tickets').select('*').eq('conversation_id', conversation.id).order('created_at', { ascending: false })
     ]);

@@ -120,6 +120,7 @@ const processWebhookPayload = async (payload) => {
             replyTo: message.from,
             body: text ?? `[${message.type || 'unknown'} message]`,
             externalId: message.id,
+            buttonId: message.interactive?.button_reply?.id || null,
             unsupported: text === null
           });
         } catch (error) {

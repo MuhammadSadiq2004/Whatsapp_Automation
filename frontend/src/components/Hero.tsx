@@ -2,35 +2,31 @@ import { ButtonLink } from './ui';
 import OrderSlip from './OrderSlip';
 import WhatsAppChat from './WhatsAppChat';
 
-/** The chat hangs over the bottom edge on large screens, so the next section leaves room for it. */
+/** On large screens the order slip hangs over the bottom edge, so the next section leaves room for it. */
 const Hero = () => (
   <section className="deep relative z-10 overflow-x-clip">
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-10 sm:pt-14 lg:pt-16">
-      <h1 className="display-xl text-[2.35rem] sm:text-[4.25rem] lg:text-[5.9rem]">
-        Turn WhatsApp chats into orders
-      </h1>
-
-      <div className="mt-7 lg:mt-10 grid lg:grid-cols-[minmax(0,1fr)_430px] gap-x-12 gap-y-10">
-        <div>
-          <p className="text-lg sm:text-xl text-muted max-w-md text-pretty">
-            A bot that answers product questions, takes the order, and calls you in when a customer needs a person.
-          </p>
-          <div className="flex flex-col sm:flex-row gap-3 mt-7">
-            <ButtonLink href="/signup" variant="primary" size="lg">Create an account</ButtonLink>
-            <ButtonLink href="#how-it-works" variant="ghost" size="lg" className="!text-ink underline decoration-line-strong underline-offset-4">See how it works</ButtonLink>
-          </div>
+    <div className="page pt-10 sm:pt-12 grid lg:grid-cols-[minmax(0,1fr)_minmax(0,0.88fr)] gap-x-12 xl:gap-x-16 gap-y-12">
+      <div className="hero-copy lg:pb-16">
+        <h1 className="display-xl display-hero">Turn WhatsApp chats into orders</h1>
+        <p className="mt-6 lg:mt-8 text-lg sm:text-xl text-muted max-w-lg text-pretty">
+          A bot that answers product questions, takes the order, and calls you in when a customer needs a person.
+        </p>
+        <div className="flex flex-col sm:flex-row lg:flex-col xl:flex-row gap-4 mt-8">
+          <ButtonLink href="/signup" variant="primary" size="xl">Create an account</ButtonLink>
+          <ButtonLink href="#how-it-works" size="xl" className="!bg-transparent hover:!bg-subtle !border-control">See how it works</ButtonLink>
         </div>
-
-        <figure className="relative w-full max-w-[430px] mx-auto pb-12 lg:pb-0 lg:-mb-24">
-          <WhatsAppChat />
-          <div className="relative -mt-5 -ml-1 w-[94%] sm:w-[340px] lg:absolute lg:mt-0 lg:ml-0 lg:-left-[322px] lg:bottom-16 -rotate-3">
-            <div className="slip-print"><OrderSlip /></div>
-          </div>
-          <figcaption className="sr-only">
-            Example: a customer orders in the chat, and the order lands on your Orders page.
-          </figcaption>
-        </figure>
       </div>
+
+      <figure className="relative w-full max-w-[560px] mx-auto pb-12 lg:pb-0 lg:-mb-16">
+        <WhatsAppChat />
+        {/* Lies over the empty end of the chat, so it never covers a message */}
+        <div className="relative -mt-28 -ml-2 w-[92%] sm:w-[400px] lg:absolute lg:mt-0 lg:ml-0 lg:-left-8 xl:-left-14 lg:top-[calc(100%-7rem)] -rotate-3">
+          <div className="slip-print"><OrderSlip /></div>
+        </div>
+        <figcaption className="sr-only">
+          Example: a customer orders in the chat, and the order lands on your Orders page.
+        </figcaption>
+      </figure>
     </div>
   </section>
 );

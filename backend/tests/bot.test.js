@@ -28,7 +28,7 @@ const graph = http.createServer((req, res) => {
     if (req.headers.authorization !== `Bearer ${GOOD_TOKEN}`) return send(401, { error: { message: 'bad token', code: 190 } });
     if (req.method === 'GET') return send(200, { display_phone_number: '+1 555-0111', verified_name: 'Sadiq Pharmacy' });
     if (json.status === 'read') return send(200, { success: true });
-    sent.push({ to: json.to, text: json.text.body });
+    sent.push({ to: json.to, text: json.text?.body ?? json.interactive.body.text });
     return send(200, { messages: [{ id: `wamid.P2OUT${++outCounter}` }] });
   });
 });
@@ -258,7 +258,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await viaQr('yes', 'BQ2');
     const bOrders = await orders(B);
     check("QR connection: order flow works and uses brand B's own price (Rs. 1,250.50)",
-      bOrders.length === 1 && Number(bOrders[0].total_price) === 1250.5 && /Total: Rs\. 1250\.50/.test(baileysSent[0].text) && /Order placed/.test(baileysSent[1].text),
+      bOrders.length === 1 && Number(bOrders[0].total_price) === 1250.5 && /Total: Rs\. 1,250\.50/.test(baileysSent[0].text) && /Order placed/.test(baileysSent[1].text),
       { bOrders, baileysSent });
 
     // ---------- dashboard test chat (dry run) ----------

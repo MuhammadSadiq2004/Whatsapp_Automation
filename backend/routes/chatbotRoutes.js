@@ -39,6 +39,10 @@ router.delete('/products/:user_uuid/:product_id', ownAccount, chatbotController.
 router.get('/orders/:user_uuid', ownAccount, chatbotController.getOrders);
 router.patch('/orders/:order_id/status', requireAuth, chatbotController.updateOrderStatus);
 
+// Bot style and order settings
+router.get('/bot-settings/:user_uuid', ownAccount, chatbotController.getBotSettings);
+router.put('/bot-settings/:user_uuid', ownAccount, chatbotController.saveBotSettings);
+
 // RAG and chat routes
 router.post('/chat/:user_uuid', ownAccount, chatbotController.sendMessage);
 router.get('/documents/:user_uuid', ownAccount, chatbotController.getDocuments);

@@ -19,11 +19,11 @@ export default function HomePage() {
       <ProductPreview />
       <DemoPreview />
       <CTABand>
-        <dl className="space-y-6">
+        <dl className="space-y-8">
           {FACTS.map((f) => (
             <div key={f.title}>
-              <dt className="font-semibold text-ink">{f.title}</dt>
-              <dd className="text-muted mt-1 text-pretty">{f.text}</dd>
+              <dt className="text-lg font-semibold text-ink">{f.title}</dt>
+              <dd className="text-[17px] leading-7 text-muted mt-1 text-pretty">{f.text}</dd>
             </div>
           ))}
         </dl>

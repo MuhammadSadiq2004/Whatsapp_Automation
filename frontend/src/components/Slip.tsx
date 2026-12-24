@@ -23,7 +23,7 @@ export default function Slip({ paper, className = '', children }: { paper: Paper
 export function SlipHead({ title, stamp }: { title: string; stamp: string }) {
   return (
     <div className="flex items-start justify-between gap-3 pb-3 border-b-2 border-ink">
-      <p className="font-bold text-lg leading-6">{title}</p>
+      <p className="font-bold text-xl leading-7">{title}</p>
       <p className="stamp">{stamp}</p>
     </div>
   );

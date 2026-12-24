@@ -5,6 +5,7 @@ import Link from 'next/link'
 import WhatsAppConnection from '@/components/WhatsAppConnection'
 import CloudApiConnection from '@/components/CloudApiConnection'
 import ChatbotInterface from '@/components/ChatbotInterface'
+import BotSettings from '@/components/BotSettings'
 import { getUserEmail } from '@/lib/auth'
 import { getDocuments, getProducts, getSessionStatus } from '@/lib/whatsappApi'
 import { ArrowRight, ChevronDown } from '@/components/Icons'
@@ -12,7 +13,9 @@ import { Badge, Card, PageHeader, Skeleton, cn } from '@/components/ui'
 
 const BEHAVIOUR = [
   { title: 'Answers questions', text: 'From your products and knowledge base. If the answer isn’t there, it says so.' },
-  { title: 'Takes orders', text: 'Sends a priced summary. When the customer replies YES, the order appears in Orders.' },
+  { title: 'Takes orders', text: 'Asks where to deliver, then sends a priced summary. When the customer confirms, the order appears in Orders.' },
+  { title: 'Shows products', text: 'Sends the photo, price and description of what a customer asks about, if the product has a picture link.' },
+  { title: 'Follows up on orders', text: 'Customers can ask where their order is. The bot answers from the status you set.' },
   { title: 'Records complaints', text: 'Refunds and payment problems go straight to you.' },
   { title: 'Hands over to you', text: 'When a customer asks for a person, the bot stops replying and the chat waits in your Inbox.' },
   { title: 'Respects STOP', text: 'Customers who reply STOP get no more campaigns. START subscribes them again.' },
@@ -80,6 +83,8 @@ export default function ChatbotPage() {
               </div>
             )}
           </Card>
+
+          {userUuid && <BotSettings userUuid={userUuid} />}
 
           <section aria-labelledby="knows">
             <h2 id="knows" className="font-semibold text-ink">What it knows</h2>

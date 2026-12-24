@@ -32,6 +32,7 @@ export interface InboxMessage {
   direction: 'incoming' | 'outgoing'
   sender: string | null
   body: string
+  message_type?: string
   intent: string | null
   sentiment: 'positive' | 'neutral' | 'negative' | null
   status: 'pending' | 'sent' | 'delivered' | 'read' | 'failed' | null

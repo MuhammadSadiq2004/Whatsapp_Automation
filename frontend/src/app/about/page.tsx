@@ -39,7 +39,7 @@ export default function AboutPage() {
         Chatslip is for businesses whose customers ask, order and complain on WhatsApp.
       </PageIntro>
 
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 divide-y divide-line">
+      <div className="page divide-y divide-line">
         <section className="py-12 md:py-16 grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] gap-6 lg:gap-16">
           <h2 className="display text-2xl md:text-3xl">Why we made it</h2>
           <div className="text-lg text-muted space-y-5 max-w-2xl text-pretty">

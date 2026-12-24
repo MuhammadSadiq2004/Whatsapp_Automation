@@ -39,7 +39,7 @@ const SEVERITY: Record<string, { label: string; tone: Tone }> = {
 }
 
 const INTENT_LABEL: Record<string, string> = {
-  question: 'Question', order: 'Order', confirm_order: 'Confirmed order', cancel_order: 'Cancelled order',
+  question: 'Question', order: 'Order', give_address: 'Gave an address', confirm_order: 'Confirmed order', cancel_order: 'Cancelled order',
   complaint: 'Complaint', human_request: 'Asked for a person', greeting: 'Greeting',
 }
 
@@ -372,6 +372,7 @@ export default function InboxPage() {
                               {agent ? `You${m.sender && m.sender.length > 6 ? ` (${m.sender.slice(6)})` : ''}` : 'Bot'}
                             </p>
                           )}
+                          {m.message_type === 'image' && <p className="text-[13px] text-muted">Photo sent with this caption:</p>}
                           <p className="text-sm whitespace-pre-wrap break-words leading-relaxed">{m.body}</p>
                           <div className="flex gap-1.5 justify-end items-center mt-0.5 text-xs text-muted">
                             {!outgoing && m.sentiment === 'negative' && <span className="text-danger-ink font-medium">Unhappy</span>}
