@@ -102,13 +102,13 @@ export default function FileUploader({ userUuid, onUploadSuccess, onUploadError 
           type="file"
           accept={ACCEPTED.join(',')}
           onChange={(e) => pick(e.target.files?.[0])}
-          className="sr-only"
+          className="sr-only peer"
           id="file-upload-input"
           disabled={uploading}
         />
 
         {!selectedFile ? (
-          <div>
+          <div className="rounded-lg peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-4 peer-focus-visible:outline-brand">
             <Upload className="w-10 h-10 mx-auto text-faint mb-3" />
             <p className="text-ink font-medium mb-1">Drag a file here</p>
             <p className="text-sm text-muted mb-4">or</p>
@@ -128,7 +128,7 @@ export default function FileUploader({ userUuid, onUploadSuccess, onUploadError 
                 <p className="text-sm text-muted mt-0.5">{formatFileSize(selectedFile.size)}</p>
               </div>
               {!uploading && (
-                <button onClick={reset} aria-label="Remove file" className="text-muted hover:text-ink">
+                <button onClick={reset} aria-label="Remove file" className="tap-icon flex items-center justify-center p-1.5 -m-1.5 rounded-lg text-muted hover:text-ink">
                   <X className="w-5 h-5" />
                 </button>
               )}
@@ -136,7 +136,7 @@ export default function FileUploader({ userUuid, onUploadSuccess, onUploadError 
 
             {uploading && (
               <div className="space-y-2" role="status">
-                <div className="w-full bg-subtle rounded-full h-2 overflow-hidden">
+                <div className="w-full bg-line rounded-full h-2 overflow-hidden">
                   <div className="bg-brand h-2 rounded-full transition-all duration-300" style={{ width: `${progress}%` }} />
                 </div>
                 <p className="text-sm text-muted text-center">

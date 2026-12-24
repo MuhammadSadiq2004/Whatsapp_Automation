@@ -16,10 +16,10 @@ export default function HomePage() {
       <Header />
       <main>
         <Hero />
-        <ClientsStrip />
+        <DemoPreview />
         <Services />
         <VisionMission />
-        <DemoPreview />
+        <ClientsStrip />
         <CTABand />
       </main>
       <Footer />

@@ -72,12 +72,12 @@ const Header = () => {
             ) : (
               <>
                 <ButtonLink href="/login" variant="ghost" size="sm">Log in</ButtonLink>
-                <ButtonLink href="/signup" variant="primary" size="sm">Start free</ButtonLink>
+                <ButtonLink href="/signup" variant="primary" size="sm">Create account</ButtonLink>
               </>
             )}
           </div>
           <button
-            className="md:hidden w-9 h-9 flex items-center justify-center rounded-lg text-muted hover:bg-subtle"
+            className="md:hidden tap-icon w-9 h-9 flex items-center justify-center rounded-lg text-muted hover:bg-subtle"
             onClick={() => setOpen((v) => !v)}
             aria-label={open ? 'Close menu' : 'Open menu'}
             aria-expanded={open}
@@ -93,7 +93,7 @@ const Header = () => {
             <Link
               key={link.href}
               href={link.href}
-              className={cn('block px-3 py-2.5 rounded-lg text-sm font-medium', pathname === link.href ? 'bg-subtle text-ink' : 'text-muted')}
+              className={cn('tap flex items-center px-3 py-2.5 rounded-lg text-sm font-medium', pathname === link.href ? 'bg-subtle text-ink' : 'text-muted')}
             >
               {link.label}
             </Link>
@@ -104,7 +104,7 @@ const Header = () => {
             ) : (
               <>
                 <ButtonLink href="/login">Log in</ButtonLink>
-                <ButtonLink href="/signup" variant="primary">Start free</ButtonLink>
+                <ButtonLink href="/signup" variant="primary">Create account</ButtonLink>
               </>
             )}
           </div>

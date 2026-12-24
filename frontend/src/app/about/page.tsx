@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import Header from '../../components/Header';
 import Footer from '../../components/Footer';
-import { Shield, Zap, MessageCircle, Mail, Phone, MapPin } from '../../components/Icons';
+import { Shield, CheckCircle, MessageCircle, Mail, Phone, MapPin } from '../../components/Icons';
 
 export default function AboutPage() {
   const [openFaq, setOpenFaq] = useState<number | null>(null);
@@ -78,23 +78,13 @@ export default function AboutPage() {
   return (
     <div className="App">
       <Header />
-      <main className="pt-20">
-        {/* Hero Section */}
-        <section className="py-20 bg-gradient-to-br from-brand to-brand text-white">
-          <div className="container mx-auto px-4">
-            <motion.div
-              className="max-w-3xl mx-auto text-center"
-              initial={{ opacity: 0, y: 30 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.6 }}
-            >
-              <h1 className="text-4xl md:text-6xl font-bold mb-6">
-                About WhatsApp Automation
-              </h1>
-              <p className="text-xl text-white/85">
-                Helping shops answer customers, take orders and handle complaints on WhatsApp
-              </p>
-            </motion.div>
+      <main className="pt-16">
+        <section className="pt-16 pb-6 bg-canvas">
+          <div className="max-w-3xl mx-auto px-4 sm:px-6 text-center">
+            <h1 className="text-4xl md:text-5xl font-bold tracking-tight text-ink">About WhatsApp Automation</h1>
+            <p className="text-lg text-muted mt-4 text-pretty">
+              Helping shops answer customers, take orders and handle complaints on WhatsApp
+            </p>
           </div>
         </section>
 
@@ -140,31 +130,31 @@ export default function AboutPage() {
                 {
                   title: 'Privacy First',
                   description: 'Each business can only see its own customers, chats and orders.',
-                  icon: <Shield className="w-8 h-8" />,
+                  icon: <Shield className="w-5 h-5" />,
                 },
                 {
                   title: 'Reliability',
                   description: 'Failed deliveries are shown with the reason, so nothing gets lost quietly.',
-                  icon: <Zap className="w-8 h-8" />,
+                  icon: <CheckCircle className="w-5 h-5" />,
                 },
                 {
                   title: 'People in Control',
                   description: 'The bot hands complaints and tricky chats to your team, and you can take over any chat.',
-                  icon: <MessageCircle className="w-8 h-8" />,
+                  icon: <MessageCircle className="w-5 h-5" />,
                 },
               ].map((value, index) => (
                 <motion.div
                   key={value.title}
-                  className="bg-subtle rounded-2xl p-8 text-center shadow-lg"
+                  className="border-t border-line-strong pt-5"
                   initial={{ opacity: 0, y: 30 }}
                   whileInView={{ opacity: 1, y: 0 }}
                   viewport={{ once: true }}
                   transition={{ duration: 0.4, delay: index * 0.1 }}
                 >
-                  <div className="inline-flex p-4 bg-brand hover:bg-brand-strong rounded-2xl text-white mb-6">
+                  <div className="text-brand-ink mb-3">
                     {value.icon}
                   </div>
-                  <h3 className="text-2xl font-bold text-ink mb-3">
+                  <h3 className="font-semibold text-ink mb-1.5">
                     {value.title}
                   </h3>
                   <p className="text-muted">
@@ -251,25 +241,23 @@ export default function AboutPage() {
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                 {contactDetails.map((contact, index) => (
                   <motion.a
-                    key={contact.label}
+                    key={contact.link || contact.label}
                     href={contact.link || '#'}
-                    className={`bg-subtle rounded-xl p-6 shadow-lg hover:shadow-xl transition-all duration-200 focus-ring ${
-                      contact.link ? 'hover:scale-105' : ''
-                    }`}
+                    className="rounded-xl p-6 ring-1 ring-line hover:bg-subtle transition-colors focus-ring"
                     initial={{ opacity: 0, y: 20 }}
                     whileInView={{ opacity: 1, y: 0 }}
                     viewport={{ once: true }}
                     transition={{ duration: 0.3, delay: index * 0.1 }}
                   >
                     <div className="flex items-start gap-4">
-                      <div className="p-3 bg-brand hover:bg-brand-strong rounded-lg text-white">
+                      <div className="p-3 bg-brand-soft rounded-lg text-brand-ink">
                         {contact.icon}
                       </div>
-                      <div>
+                      <div className="min-w-0">
                         <h3 className="font-semibold text-ink mb-1">
                           {contact.label}
                         </h3>
-                        <p className="text-muted">
+                        <p className="text-muted break-words">
                           {contact.value}
                         </p>
                       </div>

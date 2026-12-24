@@ -11,18 +11,18 @@ const STEPS = [
 const DemoPreview = () => (
   <section id="how-it-works" className="py-20 bg-surface border-y border-line scroll-mt-16">
     <div className="max-w-6xl mx-auto px-4 sm:px-6">
-      <h2 className="text-3xl md:text-5xl font-bold text-ink text-center">How It Works</h2>
-      <ol className="grid sm:grid-cols-2 lg:grid-cols-4 gap-5 mt-12">
+      <h2 className="text-3xl md:text-4xl font-bold tracking-tight text-ink">From setup to first order</h2>
+      <ol className="grid sm:grid-cols-2 lg:grid-cols-4 gap-x-8 gap-y-10 mt-12">
         {STEPS.map((s, i) => (
-          <li key={s.title} className="rounded-2xl bg-canvas ring-1 ring-line p-6">
-            <span className="w-8 h-8 rounded-full bg-brand text-white text-sm font-semibold flex items-center justify-center">{i + 1}</span>
+          <li key={s.title}>
+            <span className="w-8 h-8 rounded-full bg-brand-soft text-brand-ink text-sm font-semibold flex items-center justify-center">{i + 1}</span>
             <h3 className="font-semibold text-ink mt-4">{s.title}</h3>
-            <p className="text-sm text-muted mt-1.5">{s.text}</p>
+            <p className="text-muted mt-1.5 text-pretty">{s.text}</p>
           </li>
         ))}
       </ol>
-      <div className="text-center mt-10">
-        <ButtonLink href="/help" size="lg">Read the setup guide</ButtonLink>
+      <div className="mt-10">
+        <ButtonLink href="/help">Read the setup guide</ButtonLink>
       </div>
     </div>
   </section>

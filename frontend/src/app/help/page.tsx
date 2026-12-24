@@ -120,7 +120,7 @@ export default function HelpPage() {
                   href="https://wa.me/923082952571"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="px-6 py-3 bg-brand text-brand-ink rounded-lg hover:bg-ok transition-colors text-center"
+                  className="px-6 py-3 bg-surface text-ink ring-1 ring-inset ring-line-strong rounded-lg hover:bg-subtle transition-colors text-center"
                 >
                   WhatsApp Support
                 </a>

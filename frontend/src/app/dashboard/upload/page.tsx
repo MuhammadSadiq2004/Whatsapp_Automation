@@ -5,19 +5,20 @@ import FileUploader from '@/components/FileUploader';
 import { getUserEmail } from '@/lib/auth';
 import { deleteDocument, getDocuments, type Document } from '@/lib/whatsappApi';
 import { Book, FileSpreadsheet, Loader, Trash2 as Trash } from '@/components/Icons';
+import { Badge, PageHeader, type Tone } from '@/components/ui'
 import { useConfirm } from '@/components/ui/feedback'
 
 const formatFileSize = (bytes: number): string => {
-  if (!bytes) return '—';
+  if (!bytes) return '–';
   if (bytes < 1024) return bytes + ' B';
   if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
   return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
 };
 
-const STATUS: Record<string, { label: string; cls: string }> = {
-  completed: { label: 'In use', cls: 'bg-ok-soft text-ok-ink' },
-  processing: { label: 'Processing', cls: 'bg-warn-soft text-warn-ink' },
-  failed: { label: 'Failed', cls: 'bg-danger-soft text-danger-ink' },
+const STATUS: Record<string, { label: string; tone: Tone }> = {
+  completed: { label: 'In use', tone: 'ok' },
+  processing: { label: 'Processing', tone: 'warn' },
+  failed: { label: 'Failed', tone: 'danger' },
 };
 
 export default function KnowledgeBasePage() {
@@ -60,13 +61,10 @@ export default function KnowledgeBasePage() {
 
   return (
     <div className="space-y-6 max-w-6xl">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-ink mb-1">Knowledge Base</h1>
-        <p className="text-muted max-w-2xl">
-          The bot answers customers from these files. Upload your FAQs, delivery and refund policies, and product details.
-          When something changes, delete the old file and upload the new one.
-        </p>
-      </div>
+      <PageHeader
+        title="Knowledge base"
+        description="The bot answers customers from these files. When something changes, delete the old file and upload the new one."
+      />
 
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
         <section className="lg:col-span-3 min-w-0 card p-5" aria-label="Upload a file">
@@ -96,7 +94,7 @@ Hoodie,3900,12,Fleece lined hoodie`}</pre>
 
       <section className="card overflow-hidden" aria-labelledby="docs-title">
         <div className="px-5 py-4 border-b border-line flex items-center justify-between">
-          <h2 id="docs-title" className="text-lg font-bold text-ink">Your files{documents.length ? ` (${documents.length})` : ''}</h2>
+          <h2 id="docs-title" className="text-[15px] font-semibold text-ink">Your files{documents.length ? ` (${documents.length})` : ''}</h2>
         </div>
 
         {error && <p className="px-5 py-3 text-sm text-danger-ink bg-danger-soft">{error}</p>}
@@ -108,7 +106,7 @@ Hoodie,3900,12,Fleece lined hoodie`}</pre>
             No files yet. Until you add some, the bot can only answer from your product list.
           </p>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="relative overflow-x-auto">
             <table className="w-full text-sm">
               <thead className="text-left text-muted bg-subtle">
                 <tr>
@@ -123,20 +121,20 @@ Hoodie,3900,12,Fleece lined hoodie`}</pre>
                 {documents.map((doc) => {
                   const status = STATUS[doc.status] || STATUS.failed;
                   return (
-                    <tr key={doc.id} className="hover:bg-line">
+                    <tr key={doc.id} className="hover:bg-subtle">
                       <td className="px-5 py-3">
                         <span className="text-ink break-words">{doc.file_name}</span>
                         <span className="ml-2 px-1.5 py-0.5 rounded bg-subtle text-ink text-[11px] uppercase">{doc.file_type}</span>
                       </td>
                       <td className="px-5 py-3 text-muted whitespace-nowrap">{formatFileSize(doc.file_size)}</td>
-                      <td className="px-5 py-3"><span className={`px-2 py-0.5 rounded text-xs ${status.cls}`}>{status.label}</span></td>
+                      <td className="px-5 py-3"><Badge tone={status.tone} dot>{status.label}</Badge></td>
                       <td className="px-5 py-3 text-muted whitespace-nowrap">{new Date(doc.created_at).toLocaleDateString()}</td>
                       <td className="px-5 py-3 text-right">
                         <button
                           onClick={() => remove(doc)}
                           disabled={deleting === doc.id}
                           aria-label={`Delete ${doc.file_name}`}
-                          className="p-1.5 rounded text-muted hover:text-danger-ink hover:bg-danger-soft disabled:opacity-50"
+                          className="tap-icon inline-flex items-center justify-center p-2 rounded-lg text-muted hover:text-danger-ink hover:bg-danger-soft disabled:opacity-50"
                         >
                           {deleting === doc.id ? <Loader className="w-4 h-4 animate-spin" /> : <Trash className="w-4 h-4" />}
                         </button>

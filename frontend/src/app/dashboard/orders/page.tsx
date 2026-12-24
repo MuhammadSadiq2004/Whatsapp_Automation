@@ -59,7 +59,6 @@ const money = (amount: number | string, currency?: string | null) =>
 
 /** Little progress line: New → Confirmed → Preparing → Completed */
 function Progress({ status }: { status: Status }) {
-  if (status === 'cancelled') return <p className="text-xs text-muted">This order was cancelled.</p>
   const at = FLOW.indexOf(status)
   return (
     <ol className="flex items-center gap-1.5" aria-label={`Progress: ${STATUS[status].label}`}>
@@ -230,13 +229,14 @@ export default function OrdersPage() {
               const busy = updating === order.id
               const name = order.customer_name || (order.contact ? `+${order.contact.replace(/^\+/, '')}` : 'Customer')
               return (
-                <li key={order.id} className={cn('card flex flex-col', order.status === 'cancelled' && 'opacity-70')}>
+                <li key={order.id} className="card flex flex-col">
                   <div className="flex items-start gap-3 p-4 pb-3">
                     <Avatar name={name} />
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
                         <h2 className="text-sm font-semibold text-ink truncate">{name}</h2>
-                        <Badge tone={STATUS[order.status]?.tone} dot>{STATUS[order.status]?.label || order.status}</Badge>
+                        {/* Open orders show their status in the progress line below */}
+                        {!isOpen(order.status) && <Badge tone={STATUS[order.status]?.tone} dot>{STATUS[order.status]?.label || order.status}</Badge>}
                       </div>
                       <p className="text-xs text-muted mt-0.5">
                         {order.customer_name && order.contact ? `+${order.contact.replace(/^\+/, '')} · ` : ''}
@@ -261,9 +261,11 @@ export default function OrdersPage() {
                     )}
                   </div>
 
-                  <div className="px-4 pt-3.5 pb-1">
-                    <Progress status={order.status} />
-                  </div>
+                  {isOpen(order.status) && (
+                    <div className="px-4 pt-3.5 pb-1">
+                      <Progress status={order.status} />
+                    </div>
+                  )}
 
                   <div className="mt-auto flex flex-wrap items-center gap-2 p-4 pt-3">
                     {next && (
@@ -284,7 +286,7 @@ export default function OrdersPage() {
                     {order.conversation_id && (
                       <Link
                         href={`/dashboard/inbox?conversation=${order.conversation_id}`}
-                        className="ml-auto inline-flex items-center gap-1.5 text-[13px] font-medium text-muted hover:text-ink"
+                        className="tap ml-auto inline-flex items-center gap-1.5 text-[13px] font-medium text-muted hover:text-ink"
                       >
                         <MessageCircle className="w-4 h-4" /> Open chat
                       </Link>

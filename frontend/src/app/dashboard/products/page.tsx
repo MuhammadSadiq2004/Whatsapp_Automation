@@ -170,6 +170,8 @@ export default function ProductsPage() {
     return q ? products.filter((p) => p.name.toLowerCase().includes(q) || (p.description || '').toLowerCase().includes(q)) : products
   }, [products, search])
 
+  // Without any pictures, compact cards beat a wall of empty picture boxes
+  const showPictures = products.some((p) => p.image_url)
   const outOfStock = products.filter((p) => stockOf(p) === 0).length
 
   const save = async (input: ProductInput) => {
@@ -282,7 +284,7 @@ export default function ProductsPage() {
       ) : shown.length === 0 ? (
         <div className="card"><EmptyState icon={Package} title="No matches" compact>No products match “{search}”.</EmptyState></div>
       ) : view === 'table' ? (
-        <div className="card overflow-x-auto">
+        <div className="card relative overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="text-left text-xs font-medium text-muted border-b border-line">
               <tr>
@@ -325,7 +327,7 @@ export default function ProductsPage() {
             const stock = stockOf(p)
             return (
               <li key={p.id} className="card overflow-hidden flex flex-col group">
-                <button onClick={() => setEditing(p)} className="relative aspect-[4/3] bg-subtle flex items-center justify-center overflow-hidden" aria-label={`Edit ${p.name}`}>
+                {showPictures && <button onClick={() => setEditing(p)} className="relative aspect-[4/3] bg-subtle flex items-center justify-center overflow-hidden" aria-label={`Edit ${p.name}`}>
                   {p.image_url ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={p.image_url} alt="" className="w-full h-full object-cover transition-transform group-hover:scale-[1.02]" loading="lazy" />
@@ -333,14 +335,17 @@ export default function ProductsPage() {
                     <ImageIcon className="w-8 h-8 text-faint" />
                   )}
                   <span className="absolute top-2.5 left-2.5"><StockBadge stock={stock} /></span>
-                </button>
+                </button>}
                 <div className="p-4 flex-1 flex flex-col">
                   <div className="flex items-start justify-between gap-2">
-                    <h3 className="font-semibold text-ink break-words">{p.name}</h3>
+                    <h2 className="text-[15px] font-semibold text-ink break-words pt-1">{p.name}</h2>
                     {actions(p)}
                   </div>
                   {p.description && <p className="text-sm text-muted mt-1 line-clamp-2">{p.description}</p>}
-                  <p className={cn('mt-auto pt-3 text-lg font-semibold tabular-nums', stock === 0 ? 'text-muted' : 'text-ink')}>{priceText(p)}</p>
+                  <div className="mt-auto pt-3 flex items-center justify-between gap-2">
+                    <p className={cn('text-lg font-semibold tabular-nums', stock === 0 ? 'text-muted' : 'text-ink')}>{priceText(p)}</p>
+                    {!showPictures && <StockBadge stock={stock} />}
+                  </div>
                 </div>
               </li>
             )

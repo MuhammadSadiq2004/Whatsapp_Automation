@@ -73,8 +73,8 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
         description={dialog?.description}
         footer={
           <>
-            <Button onClick={() => close(false)}>{dialog?.cancelLabel || 'Cancel'}</Button>
-            <Button variant={dialog?.danger ? 'danger' : 'primary'} onClick={() => close(true)} autoFocus>
+            <Button onClick={() => close(false)} autoFocus={!!dialog?.danger}>{dialog?.cancelLabel || 'Cancel'}</Button>
+            <Button variant={dialog?.danger ? 'danger' : 'primary'} onClick={() => close(true)} autoFocus={!dialog?.danger}>
               {dialog?.confirmLabel || 'Confirm'}
             </Button>
           </>
@@ -93,7 +93,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
                     <p className="font-medium text-ink">{t.title}</p>
                     {t.detail && <p className="text-muted mt-0.5 break-words">{t.detail}</p>}
                   </div>
-                  <button onClick={() => dismiss(t.id)} className="text-faint hover:text-ink -m-1 p-1 h-fit rounded" aria-label="Dismiss">
+                  <button onClick={() => dismiss(t.id)} className="text-faint hover:text-ink -m-1.5 p-1.5 h-fit rounded" aria-label="Dismiss">
                     <X className="w-4 h-4" />
                   </button>
                 </div>

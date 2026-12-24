@@ -1,0 +1,132 @@
+// A stand-in for the Supabase client, backed by a real in-memory Postgres
+// (PGlite + pgvector). Supports the query-builder calls the backend uses.
+const { PGlite } = require('@electric-sql/pglite');
+const { vector } = require('@electric-sql/pglite-pgvector');
+const fs = require('fs');
+
+const createFakeSupabase = (migrationFiles) => {
+  const db = new PGlite({ extensions: { vector } });
+  const ready = (async () => {
+    for (const file of migrationFiles) await db.exec(fs.readFileSync(file, 'utf8'));
+  })();
+
+  const ident = (name) => {
+    if (!/^[a-z_][a-z0-9_]*$/i.test(name)) throw new Error(`bad identifier ${name}`);
+    return `"${name}"`;
+  };
+  // Postgres array columns (text[]) take an array literal; other objects are jsonb
+  const PG_ARRAY_COLUMNS = new Set(['tags', 'events']);
+  // Like Supabase's default: a select returns at most 1000 rows, whatever .limit() asks
+  const MAX_ROWS = 1000;
+  const arrayLiteral = (list) => '{' + list.map((x) => JSON.stringify(String(x))).join(',') + '}';
+  const toParam = (v, col) => {
+    if (Array.isArray(v) && PG_ARRAY_COLUMNS.has(col)) return arrayLiteral(v);
+    return v && typeof v === 'object' && !(v instanceof Date) ? JSON.stringify(v) : v;
+  };
+  const normalise = (row) => {
+    const out = {};
+    for (const [k, v] of Object.entries(row)) out[k] = v instanceof Date ? v.toISOString() : v;
+    return out;
+  };
+
+  class Query {
+    constructor(table) {
+      this.table = table;
+      this.op = 'select';
+      this.cols = '*';
+      this.filters = [];
+      this.orders = [];
+      this.limitN = null;
+      this.mode = 'many';
+      this.returning = false;
+    }
+    select(cols = '*', opts = {}) {
+      if (this.op === 'select') { this.cols = cols; this.countOnly = !!(opts.head && opts.count); }
+      else this.returning = true;
+      return this;
+    }
+    insert(rows) { this.op = 'insert'; this.rows = Array.isArray(rows) ? rows : [rows]; return this; }
+    upsert(rows, opts = {}) { this.op = 'upsert'; this.rows = Array.isArray(rows) ? rows : [rows]; this.onConflict = opts.onConflict; return this; }
+    update(patch) { this.op = 'update'; this.patch = patch; return this; }
+    delete() { this.op = 'delete'; return this; }
+    eq(col, val) { this.filters.push([col, val]); return this; }
+    gte(col, val) { this.filters.push([col, val, '>=']); return this; }
+    lte(col, val) { this.filters.push([col, val, '<=']); return this; }
+    lt(col, val) { this.filters.push([col, val, '<']); return this; }
+    is(col, val) { this.filters.push([col, val]); return this; }
+    neq(col, val) { this.filters.push([col, val, '<>']); return this; }
+    order(col, { ascending = true, nullsFirst } = {}) {
+      const nulls = nullsFirst === undefined ? '' : nullsFirst ? ' NULLS FIRST' : ' NULLS LAST';
+      this.orders.push(`${ident(col)} ${ascending ? 'ASC' : 'DESC'}${nulls}`);
+      return this;
+    }
+    limit(n) { this.limitN = n; return this; }
+    range(from, to) { this.offsetN = from; this.limitN = to - from + 1; return this; }
+    single() { this.mode = 'single'; return this; }
+    maybeSingle() { this.mode = 'maybe'; return this; }
+    then(resolve, reject) { return this.exec().then(resolve, reject); }
+
+    build() {
+      const params = [];
+      const p = (v, col) => { params.push(toParam(v, col)); return `$${params.length}`; };
+      // Built on demand so its parameters are numbered after any SET parameters
+      const whereClause = () => this.filters.length
+        ? ' WHERE ' + this.filters.map(([c, v, op = '=']) => (v === null ? `${ident(c)} IS NULL` : `${ident(c)} ${op} ${p(v)}`)).join(' AND ')
+        : '';
+      const ret = this.returning ? ' RETURNING *' : '';
+      const t = ident(this.table);
+      switch (this.op) {
+        case 'select': {
+          if (this.countOnly) return [`SELECT count(*)::int AS count FROM ${t}${whereClause()}`, params];
+          const cols = this.cols.trim() === '*' ? '*' : this.cols.split(',').map((c) => ident(c.trim())).join(', ');
+          return [`SELECT ${cols} FROM ${t}${whereClause()}${this.orders.length ? ' ORDER BY ' + this.orders.join(', ') : ''}${` LIMIT ${Math.min(Number(this.limitN) || MAX_ROWS, MAX_ROWS)}`}${this.offsetN ? ` OFFSET ${Number(this.offsetN)}` : ''}`, params];
+        }
+        case 'insert':
+        case 'upsert': {
+          const cols = [...new Set(this.rows.flatMap((r) => Object.keys(r)))];
+          const values = this.rows.map((r) => `(${cols.map((c) => (c in r ? p(r[c], c) : 'DEFAULT')).join(', ')})`).join(', ');
+          let sql = `INSERT INTO ${t} (${cols.map(ident).join(', ')}) VALUES ${values}`;
+          if (this.op === 'upsert') {
+            const conflict = this.onConflict.split(',').map((c) => c.trim());
+            const updates = cols.filter((c) => !conflict.includes(c)).map((c) => `${ident(c)} = EXCLUDED.${ident(c)}`);
+            sql += ` ON CONFLICT (${conflict.map(ident).join(', ')}) DO ${updates.length ? 'UPDATE SET ' + updates.join(', ') : 'NOTHING'}`;
+          }
+          return [sql + ret, params];
+        }
+        case 'update': {
+          const sets = Object.entries(this.patch).map(([c, v]) => `${ident(c)} = ${p(v, c)}`).join(', ');
+          return [`UPDATE ${t} SET ${sets}${whereClause()}${ret}`, params];
+        }
+        case 'delete':
+          return [`DELETE FROM ${t}${whereClause()}${ret}`, params];
+        default:
+          throw new Error(`unsupported op ${this.op}`);
+      }
+    }
+
+    async exec() {
+      await ready;
+      try {
+        const [sql, params] = this.build();
+        const result = await db.query(sql, params);
+        if (this.countOnly) return { data: null, count: result.rows[0].count, error: null };
+        const rows = result.rows.map(normalise);
+        if (this.mode === 'single') {
+          if (rows.length !== 1) return { data: null, error: { code: 'PGRST116', message: `expected 1 row, got ${rows.length}` } };
+          return { data: rows[0], error: null };
+        }
+        if (this.mode === 'maybe') {
+          if (rows.length > 1) return { data: null, error: { code: 'PGRST116', message: 'multiple rows' } };
+          return { data: rows[0] || null, error: null };
+        }
+        return { data: (this.op === 'select' || this.returning) ? rows : null, error: null };
+      } catch (e) {
+        return { data: null, error: { code: e.code, message: e.message } };
+      }
+    }
+  }
+
+  return { client: { from: (table) => new Query(table) }, db, ready };
+};
+
+module.exports = { createFakeSupabase };

@@ -1,14 +1,15 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
-import Link from 'next/link'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { getUserEmail } from '@/lib/auth'
 import { getSupportAnalytics, type SupportAnalytics } from '@/lib/analyticsApi'
-import { Info, CheckCircle, Clock, Loader, MessageCircle, RefreshCw, User } from '@/components/Icons'
+import Link from 'next/link'
+import { CheckCircle, Clock, RefreshCw } from '@/components/Icons'
+import { Alert, Badge, Button, ButtonLink, Card, CardHeader, EmptyState, LoadingRows, PageHeader, Segmented, Skeleton, Stat, type Tone } from '@/components/ui'
 
-// Chart colors: validated for the dark dashboard surface (#1f2937)
+// Chart colors: checked for contrast and color blindness on the light and dark card backgrounds
 const SERIES = { opened: '#338ced', resolved: '#e76624' }
-const MOOD = { positive: '#338ced', neutral: '#6b7280', negative: '#eb6263' }
+const MOOD = { positive: '#338ced', neutral: 'rgb(var(--faint))', negative: '#eb6263' }
 const BAR = '#338ced'
 
 const CATEGORY_LABELS: Record<string, string> = {
@@ -22,16 +23,12 @@ const CATEGORY_LABELS: Record<string, string> = {
   other: 'Other',
 }
 
-const SEVERITY_STYLES: Record<string, string> = {
-  high: 'bg-danger-soft text-danger-ink',
-  medium: 'bg-warn-soft text-warn-ink',
-  low: 'bg-line-strong text-ink',
-}
+const SEVERITY_TONE: Record<string, Tone> = { high: 'danger', medium: 'warn', low: 'neutral' }
 
 const RANGES = [
-  { days: 7, label: '7 days' },
-  { days: 30, label: '30 days' },
-  { days: 90, label: '90 days' },
+  { value: '7', label: '7 days' },
+  { value: '30', label: '30 days' },
+  { value: '90', label: '90 days' },
 ]
 
 const REFRESH_MS = 30000
@@ -48,7 +45,7 @@ function rangeFor(days: number) {
 }
 
 function formatDuration(minutes: number | null) {
-  if (minutes === null) return '—'
+  if (minutes === null) return '–'
   if (minutes < 60) return `${Math.round(minutes)} min`
   const hours = minutes / 60
   if (hours < 48) return `${hours < 10 ? hours.toFixed(1) : Math.round(hours)} h`
@@ -68,16 +65,6 @@ function niceMax(value: number) {
 }
 
 // ---------------------------------------------------------------------------
-
-function Tile({ label, value, detail, tone }: { label: string; value: string; detail?: string; tone?: 'alert' }) {
-  return (
-    <div className={`bg-surface rounded-xl p-5 border ${tone === 'alert' ? 'border-danger/30' : 'border-line'}`}>
-      <p className="text-sm text-muted mb-2">{label}</p>
-      <p className="text-3xl font-bold text-ink">{value}</p>
-      {detail && <p className="text-xs text-muted mt-2">{detail}</p>}
-    </div>
-  )
-}
 
 function TrendChart({ trend }: { trend: SupportAnalytics['trend'] }) {
   const [hover, setHover] = useState<number | null>(null)
@@ -113,19 +100,19 @@ function TrendChart({ trend }: { trend: SupportAnalytics['trend'] }) {
       <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-auto" role="img" aria-label="Complaints opened and resolved per day">
         {ticks.map((t) => (
           <g key={t}>
-            <line x1={pad.left} x2={width - pad.right} y1={y(t)} y2={y(t)} stroke="#374151" strokeWidth={1} />
-            <text x={pad.left - 6} y={y(t) + 4} textAnchor="end" fontSize={12} fill="#9ca3af">{t}</text>
+            <line x1={pad.left} x2={width - pad.right} y1={y(t)} y2={y(t)} stroke="rgb(var(--line))" strokeWidth={1} />
+            <text x={pad.left - 6} y={y(t) + 4} textAnchor="end" fontSize={12} fill="rgb(var(--muted))">{t}</text>
           </g>
         ))}
         {trend.map((d, i) => {
           const x0 = pad.left + i * slot + (slot - (barW * 2 + 2)) / 2
           return (
             <g key={d.date}>
-              {hover === i && <rect x={pad.left + i * slot} y={pad.top} width={slot} height={plotH} fill="#ffffff" opacity={0.05} />}
+              {hover === i && <rect x={pad.left + i * slot} y={pad.top} width={slot} height={plotH} fill="rgb(var(--ink))" opacity={0.06} />}
               {bar(x0, d.opened, SERIES.opened)}
               {bar(x0 + barW + 2, d.resolved, SERIES.resolved)}
               {i % labelEvery === 0 && (
-                <text x={pad.left + i * slot + slot / 2} y={height - 8} textAnchor="middle" fontSize={12} fill="#9ca3af">{shortDate(d.date)}</text>
+                <text x={pad.left + i * slot + slot / 2} y={height - 8} textAnchor="middle" fontSize={12} fill="rgb(var(--muted))">{shortDate(d.date)}</text>
               )}
               {/* Hit target: the whole day column */}
               <rect
@@ -143,7 +130,7 @@ function TrendChart({ trend }: { trend: SupportAnalytics['trend'] }) {
       </svg>
       {hovered && hover !== null && (
         <div
-          className="absolute top-0 pointer-events-none bg-subtle border border-line-strong rounded-lg px-3 py-2 text-xs shadow-lg"
+          className="absolute top-0 pointer-events-none bg-surface border border-line-strong rounded-lg px-3 py-2 text-xs shadow-pop"
           style={{ left: `${Math.min(80, Math.max(0, ((pad.left + hover * slot) / width) * 100))}%` }}
         >
           <p className="text-ink font-medium mb-1">{shortDate(hovered.date)}</p>
@@ -193,11 +180,15 @@ export default function SupportAnalyticsPage() {
   const [error, setError] = useState<string | null>(null)
   const [showTable, setShowTable] = useState(false)
 
+  const lastRequest = useRef(0)
   const load = useCallback(async () => {
     if (!userUuid) return
+    const request = ++lastRequest.current
     try {
       const { from, to } = rangeFor(days)
-      setData(await getSupportAnalytics(userUuid, from, to))
+      const result = await getSupportAnalytics(userUuid, from, to)
+      if (request !== lastRequest.current) return // another period was chosen
+      setData(result)
       setError(null)
     } catch (err: any) {
       setError(err.message)
@@ -214,118 +205,103 @@ export default function SupportAnalyticsPage() {
   }, [load])
 
   const t = data?.tiles
+  // One plain sentence before the numbers
+  const headline = !t
+    ? ''
+    : t.total_tickets === 0
+      ? 'No complaints in this period.'
+      : `${t.resolved} of ${t.total_tickets} tickets resolved${data?.common_issues[0] ? `. Most common: ${(CATEGORY_LABELS[data.common_issues[0].category] || data.common_issues[0].category).toLowerCase()}` : ''}.`
   const maxIssue = Math.max(1, ...(data?.common_issues.map((i) => i.count) || [1]))
 
   return (
     <div className="space-y-6">
-      <div className="flex justify-between items-end gap-4 flex-wrap">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-ink mb-1">Support Analytics</h1>
-          <p className="text-muted">Complaints, resolution, and what customers need help with</p>
-        </div>
-        <div className="flex items-center gap-2">
-          {RANGES.map((r) => (
-            <button
-              key={r.days}
-              onClick={() => setDays(r.days)}
-              className={`px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
-                days === r.days ? 'bg-brand text-white' : 'bg-surface text-ink hover:bg-line'
-              }`}
-            >
-              Last {r.label}
-            </button>
-          ))}
-          <button onClick={() => load()} className="p-2 rounded-lg bg-surface text-ink hover:bg-line" title="Refresh">
-            <RefreshCw className="w-4 h-4" />
-          </button>
-        </div>
-      </div>
+      <PageHeader
+        title="Support analytics"
+        description={headline || 'Complaints, how fast they were solved, and what customers need help with.'}
+        actions={
+          <>
+            <Segmented label="Period" value={String(days)} onChange={(v) => setDays(Number(v))} items={RANGES} />
+            <Button size="icon" variant="ghost" onClick={() => load()} aria-label="Refresh"><RefreshCw className="w-4 h-4" /></Button>
+          </>
+        }
+      />
 
-      {error && <div className="bg-danger-soft border border-danger/30 rounded-lg p-4 text-danger-ink text-sm">{error}</div>}
+      {error && <Alert tone="danger" title="Couldn't load analytics" action={<Button size="sm" onClick={() => load()}>Try again</Button>}>{error}</Alert>}
 
       {loading && !data ? (
-        <div className="text-muted flex items-center gap-2"><Loader className="w-4 h-4 animate-spin" /> Loading...</div>
+        <>
+          <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
+            {[0, 1, 2, 3].map((i) => <div key={i} className="card p-4"><Skeleton className="h-4 w-24" /><Skeleton className="h-8 w-16 mt-3" /><Skeleton className="h-3 w-32 mt-3" /></div>)}
+          </div>
+          <Card><LoadingRows rows={3} /></Card>
+        </>
       ) : data && t ? (
         <>
-          {/* Tiles */}
-          <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
-            <Tile
-              label="Complaints"
-              value={String(t.complaints)}
-              detail={t.requests_for_person ? `+ ${t.requests_for_person} asked for a person` : undefined}
-            />
-            <Tile
-              label="Resolved"
-              value={String(t.resolved)}
-              detail={t.resolved ? `${t.resolved_by_bot} by the bot · ${t.resolved_by_agent} by your team` : undefined}
-            />
-            <Tile
-              label="Resolution rate"
-              value={t.resolution_rate === null ? '—' : `${t.resolution_rate}%`}
-              detail={`${t.still_open} still open`}
-            />
-            <Tile
+          <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
+            <Stat
               label="Waiting for a person now"
-              value={String(t.waiting_for_person_now)}
-              detail={t.escalation_rate === null ? undefined : `${t.escalation_rate}% of tickets in this period needed a person`}
-              tone={t.waiting_for_person_now > 0 ? 'alert' : undefined}
+              value={t.waiting_for_person_now}
+              hint={t.waiting_for_person_now ? 'The bot has stopped replying to them' : 'Nobody is waiting'}
+              alert={t.waiting_for_person_now > 0}
             />
-            <Tile
-              label="Median time to resolve"
+            <Stat
+              label="Complaints"
+              value={t.complaints}
+              hint={t.requests_for_person ? `Plus ${t.requests_for_person} who asked for a person` : `${t.still_open} still open`}
+            />
+            <Stat
+              label="Resolved"
+              value={t.resolution_rate === null ? '–' : `${t.resolution_rate}%`}
+              hint={t.resolved ? `${t.resolved_by_bot} by the bot · ${t.resolved_by_agent} by your team` : `${t.still_open} still open`}
+            />
+            <Stat
+              label="Typical time to resolve"
               value={formatDuration(t.median_resolution_minutes)}
-              detail={t.median_first_response_minutes !== null ? `First staff reply: ${formatDuration(t.median_first_response_minutes)}` : undefined}
+              hint={t.median_first_response_minutes !== null ? `First staff reply: ${formatDuration(t.median_first_response_minutes)}` : undefined}
             />
           </div>
 
           {/* Needs-human queue */}
-          <div className="card">
-            <div className="p-5 border-b border-line flex justify-between items-center">
-              <h2 className="text-xl font-bold text-ink flex items-center gap-2">
-                <User className="w-5 h-5" /> Waiting for a person
-              </h2>
-              <Link href="/dashboard/inbox" className="text-sm text-brand-ink hover:underline">Open Inbox →</Link>
-            </div>
+          <Card>
+            <CardHeader title="Waiting for a person" action={<ButtonLink href="/dashboard/inbox" size="sm">Open Inbox</ButtonLink>} />
             {data.queue.length === 0 ? (
-              <p className="p-5 text-muted">Nobody is waiting. 🎉</p>
+              <EmptyState icon={CheckCircle} title="Nobody is waiting" compact>Chats the bot can&apos;t handle show up here.</EmptyState>
             ) : (
-              <div className="divide-y divide-line">
+              <ul className="px-2 pb-2">
                 {data.queue.map((q) => (
-                  <Link
-                    key={q.ticket_id}
-                    href={`/dashboard/inbox?conversation=${q.conversation_id}`}
-                    className="flex gap-4 p-4 hover:bg-line transition-colors items-start"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex gap-2 items-center flex-wrap mb-1">
-                        <span className="text-ink font-medium">{q.contact_name || `+${q.contact_phone}`}</span>
-                        <span className={`px-2 py-0.5 rounded text-xs ${SEVERITY_STYLES[q.severity]}`}>{CATEGORY_LABELS[q.category] || q.category}</span>
-                        {q.replied && <span className="px-2 py-0.5 rounded text-xs bg-info-soft text-info-ink">Replied</span>}
-                      </div>
-                      <p className="text-sm text-ink truncate">{q.summary}</p>
-                      {q.escalation_reason && <p className="text-xs text-faint mt-1">{q.escalation_reason}</p>}
-                    </div>
-                    <span className={`text-sm whitespace-nowrap flex items-center gap-1 ${q.wait_minutes > 60 ? 'text-danger-ink' : 'text-muted'}`}>
-                      <Clock className="w-4 h-4" /> {formatDuration(q.wait_minutes)}
-                    </span>
-                  </Link>
+                  <li key={q.ticket_id}>
+                    <Link href={`/dashboard/inbox?conversation=${q.conversation_id}`} className="flex gap-4 px-3 py-3 rounded-lg hover:bg-subtle transition-colors items-start">
+                      <span className="min-w-0 flex-1">
+                        <span className="flex gap-2 items-center flex-wrap mb-1">
+                          <span className="text-sm text-ink font-medium">{q.contact_name || `+${q.contact_phone}`}</span>
+                          <Badge tone={SEVERITY_TONE[q.severity]}>{CATEGORY_LABELS[q.category] || q.category}</Badge>
+                          {q.replied && <Badge tone="info">Replied</Badge>}
+                        </span>
+                        <span className="block text-sm text-muted">{q.summary}</span>
+                      </span>
+                      <span className={`text-sm whitespace-nowrap flex items-center gap-1 ${q.wait_minutes > 60 ? 'text-danger-ink font-medium' : 'text-muted'}`}>
+                        <Clock className="w-4 h-4" /> <span className="sr-only">Waiting </span>{formatDuration(q.wait_minutes)}
+                      </span>
+                    </Link>
+                  </li>
                 ))}
-              </div>
+              </ul>
             )}
-          </div>
+          </Card>
 
           {/* Trend */}
-          <div className="bg-surface rounded-xl p-5 border border-line">
+          <div className="card p-5">
             <div className="flex justify-between items-start gap-4 mb-3">
               <div>
-                <h2 className="text-xl font-bold text-ink mb-1">Per day</h2>
+                <h2 className="text-[15px] font-semibold text-ink mb-1">Tickets per day</h2>
                 <div className="flex gap-4 text-sm text-ink">
                   <span className="flex items-center gap-2"><span className="w-3 h-3 rounded-sm" style={{ background: SERIES.opened }} />Opened</span>
                   <span className="flex items-center gap-2"><span className="w-3 h-3 rounded-sm" style={{ background: SERIES.resolved }} />Resolved</span>
                 </div>
               </div>
-              <button onClick={() => setShowTable((v) => !v)} className="text-xs text-muted hover:text-ink underline">
+              <Button size="sm" variant="ghost" onClick={() => setShowTable((v) => !v)}>
                 {showTable ? 'Show chart' : 'Show table'}
-              </button>
+              </Button>
             </div>
             {showTable ? (
               <div className="max-h-64 overflow-y-auto">
@@ -351,8 +327,8 @@ export default function SupportAnalyticsPage() {
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {/* Common issues */}
-            <div className="bg-surface rounded-xl p-5 border border-line">
-              <h2 className="text-xl font-bold text-ink mb-1">Common issues</h2>
+            <div className="card p-5">
+              <h2 className="text-[15px] font-semibold text-ink mb-1">Common issues</h2>
               <p className="text-sm text-muted mb-4">Tickets by category, with what customers said most often</p>
               {data.common_issues.length === 0 ? (
                 <p className="text-muted">No complaints in this period.</p>
@@ -373,7 +349,7 @@ export default function SupportAnalyticsPage() {
                       {issue.top_summaries.length > 0 && (
                         <ul className="mt-2 space-y-0.5">
                           {issue.top_summaries.map((s) => (
-                            <li key={s.summary} className="text-xs text-muted truncate">
+                            <li key={s.summary} className="text-xs text-muted">
                               “{s.summary}”{s.count > 1 && <span className="text-faint"> ×{s.count}</span>}
                             </li>
                           ))}
@@ -387,8 +363,8 @@ export default function SupportAnalyticsPage() {
 
             <div className="space-y-6">
               {/* Mood */}
-              <div className="bg-surface rounded-xl p-5 border border-line">
-                <h2 className="text-xl font-bold text-ink mb-1 flex items-center gap-2"><MessageCircle className="w-5 h-5" /> Customer mood</h2>
+              <div className="card p-5">
+                <h2 className="text-[15px] font-semibold text-ink mb-1">Customer mood</h2>
                 <p className="text-sm text-muted mb-4">
                   {data.activity.customer_messages} customer messages in {data.activity.conversations} {data.activity.conversations === 1 ? 'chat' : 'chats'}
                 </p>
@@ -397,10 +373,9 @@ export default function SupportAnalyticsPage() {
             </div>
           </div>
 
-          <p className="text-xs text-faint flex items-center gap-2">
-            <CheckCircle className="w-3 h-3" />
+          <p className="text-xs text-faint">
             {shortDate(data.range.from)} – {shortDate(data.range.to)} · updates every 30 seconds
-            {data.truncated && <span className="text-warn-ink flex items-center gap-1"><Info className="w-3 h-3" /> Too much data: counts may be incomplete, pick a shorter range</span>}
+            {data.truncated && <span className="text-warn-ink"> · Too much data: counts may be incomplete, pick a shorter range</span>}
           </p>
         </>
       ) : null}

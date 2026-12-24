@@ -65,6 +65,15 @@ The server will run on `http://localhost:3001`
 
 **Note:** Use `npm run dev` during development as it uses nodemon to automatically restart the server when you make code changes.
 
+## Running the Tests
+
+```bash
+npm test
+```
+
+Takes about a minute. The tests use a temporary in-memory database and a fake WhatsApp API,
+so they need no `.env`, never touch your real data and send no real messages.
+
 ## API Endpoints
 
 ### POST /api/register

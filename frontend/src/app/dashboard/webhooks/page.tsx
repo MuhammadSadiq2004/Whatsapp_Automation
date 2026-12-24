@@ -14,7 +14,8 @@ import {
   type WebhookDelivery,
   type WebhookEndpoint,
 } from '@/lib/webhookApi'
-import { CheckCircle, Copy, Loader, Plus, X, XCircle, Zap } from '@/components/Icons'
+import { CheckCircle, Copy, Plus, Webhook, XCircle } from '@/components/Icons'
+import { Alert, Badge, Button, Card, EmptyState, Field, Input, LoadingRows, Modal, PageHeader, cn } from '@/components/ui'
 import { useConfirm } from '@/components/ui/feedback'
 
 const EVENT_INFO: Record<string, { label: string; description: string }> = {
@@ -60,17 +61,15 @@ function EventPicker({ events, selected, onChange }: { events: string[]; selecte
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
       {events.map((e) => (
-        <label key={e} className={`flex gap-3 items-start p-3 rounded-lg border cursor-pointer transition-colors ${
-          selected.includes(e) ? 'border-brand bg-brand-soft' : 'border-line hover:border-line-strong'
-        }`}>
+        <label key={e} className={cn('flex gap-3 items-start p-3 rounded-lg border cursor-pointer transition-colors', selected.includes(e) ? 'border-brand bg-brand-soft/60' : 'border-line hover:bg-subtle')}>
           <input
             type="checkbox"
-            className="mt-1"
+            className="mt-0.5 w-4 h-4 shrink-0 accent-[rgb(var(--brand))]"
             checked={selected.includes(e)}
             onChange={() => onChange(selected.includes(e) ? selected.filter((x) => x !== e) : [...selected, e])}
           />
           <span>
-            <span className="block text-sm text-ink">{EVENT_INFO[e]?.label || e}</span>
+            <span className="block text-sm font-medium text-ink">{EVENT_INFO[e]?.label || e}</span>
             <span className="block text-xs text-muted">{EVENT_INFO[e]?.description} · <code>{e}</code></span>
           </span>
         </label>
@@ -82,32 +81,28 @@ function EventPicker({ events, selected, onChange }: { events: string[]; selecte
 function SecretBox({ secret, onClose }: { secret: string; onClose: () => void }) {
   const [copied, setCopied] = useState(false)
   return (
-    <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50">
-      <div className="card w-full max-w-xl p-6 space-y-4">
-        <h2 className="text-xl font-bold text-ink">Your signing secret</h2>
-        <p className="text-sm text-ink">
-          Copy it now and store it in your system. <span className="text-warn-ink">It won&apos;t be shown again</span>; if you lose it, generate a new one.
-        </p>
-        <div className="flex gap-2">
-          <code className="flex-1 bg-subtle rounded-lg px-3 py-2 text-ok-ink text-sm break-all">{secret}</code>
-          <button
-            onClick={() => {
-              navigator.clipboard.writeText(secret).then(() => setCopied(true)).catch(() => {})
-            }}
-            className="px-3 rounded-lg bg-subtle text-ink hover:bg-line-strong flex items-center gap-1 text-sm"
-          >
-            <Copy className="w-4 h-4" /> {copied ? 'Copied' : 'Copy'}
-          </button>
+    // "busy" keeps Esc and outside clicks from closing it: the secret is shown only once
+    <Modal
+      open
+      busy
+      onClose={onClose}
+      title="Your signing secret"
+      description="Copy it now and store it in your system. It won't be shown again. If you lose it, make a new one."
+      footer={<Button variant="primary" onClick={onClose}>I&apos;ve saved it</Button>}
+    >
+      <div className="space-y-4">
+        <div className="flex gap-2 items-start">
+          <code className="flex-1 bg-subtle ring-1 ring-inset ring-line rounded-lg px-3 py-2 text-ink text-sm break-all">{secret}</code>
+          <Button icon={Copy} onClick={() => navigator.clipboard.writeText(secret).then(() => setCopied(true)).catch(() => {})}>
+            {copied ? 'Copied' : 'Copy'}
+          </Button>
         </div>
         <details className="text-sm text-ink">
           <summary className="cursor-pointer text-muted hover:text-ink">How to check our signature</summary>
           <pre className="mt-2 bg-subtle rounded-lg p-3 text-xs text-ink overflow-x-auto">{VERIFY_SNIPPET}</pre>
         </details>
-        <div className="flex justify-end">
-          <button onClick={onClose} className="px-5 py-2 bg-brand text-white rounded-lg font-semibold">I&apos;ve saved it</button>
-        </div>
       </div>
-    </div>
+    </Modal>
   )
 }
 
@@ -131,7 +126,7 @@ function Deliveries({ userUuid, endpointId }: { userUuid: string; endpointId: st
   if (!rows.length) return <p className="text-xs text-muted">Nothing sent yet. Use “Send test”.</p>
 
   return (
-    <div className="overflow-x-auto">
+    <div className="relative overflow-x-auto">
       <table className="w-full text-xs">
         <thead className="text-muted text-left">
           <tr>
@@ -140,14 +135,16 @@ function Deliveries({ userUuid, endpointId }: { userUuid: string; endpointId: st
             <th className="py-1 pr-3 font-medium">Response</th>
             <th className="py-1 pr-3 font-medium">Tries</th>
             <th className="py-1 pr-3 font-medium">When</th>
-            <th />
+            <th><span className="sr-only">Actions</span></th>
           </tr>
         </thead>
         <tbody className="text-ink">
           {rows.map((d) => (
             <Fragment key={d.id}>
-              <tr className="border-t border-line cursor-pointer hover:bg-line" onClick={() => setOpen(open === d.id ? null : d.id)}>
-                <td className="py-1.5 pr-3 font-mono">{d.event}</td>
+              <tr className="border-t border-line hover:bg-subtle">
+                <td className="py-1.5 pr-3 font-mono">
+                  <button aria-expanded={open === d.id} title="Show what was sent" className="underline decoration-line-strong underline-offset-2 hover:decoration-ink" onClick={() => setOpen(open === d.id ? null : d.id)}>{d.event}</button>
+                </td>
                 <td className="py-1.5 pr-3 whitespace-nowrap">
                   {d.status === 'succeeded' && <span className="text-ok-ink flex items-center gap-1"><CheckCircle className="w-3 h-3" /> Delivered</span>}
                   {d.status === 'failed' && <span className="text-danger-ink flex items-center gap-1"><XCircle className="w-3 h-3" /> Failed</span>}
@@ -155,14 +152,13 @@ function Deliveries({ userUuid, endpointId }: { userUuid: string; endpointId: st
                     <span className="text-warn-ink">{d.attempts ? `Retry ${new Date(d.next_attempt_at).toLocaleTimeString()}` : 'Sending'}</span>
                   )}
                 </td>
-                <td className="py-1.5 pr-3 text-muted max-w-[220px] truncate">{d.response_code ? `HTTP ${d.response_code}` : d.error || '—'}</td>
+                <td className="py-1.5 pr-3 text-muted max-w-[220px] truncate">{d.response_code ? `HTTP ${d.response_code}` : d.error || 'No answer yet'}</td>
                 <td className="py-1.5 pr-3">{d.attempts}</td>
                 <td className="py-1.5 pr-3 text-muted whitespace-nowrap">{timeAgo(d.created_at)}</td>
                 <td className="py-1.5 text-right">
                   {d.status === 'failed' && (
                     <button
-                      onClick={(ev) => {
-                        ev.stopPropagation()
+                      onClick={() => {
                         retryDelivery(userUuid, d.id).then(load).catch((err) => setError(err.message))
                       }}
                       className="text-muted hover:text-ink underline"
@@ -226,19 +222,17 @@ function EndpointCard({ endpoint, events, userUuid, onChanged, onSecret }: {
     })
 
   return (
-    <div className={`bg-surface rounded-xl p-5 border space-y-4 ${endpoint.active ? 'border-line' : 'border-danger/30'}`}>
+    <Card as="li" className="p-5 space-y-4">
       <div className="flex justify-between items-start gap-3">
         <div className="min-w-0">
-          <p className="text-ink font-mono text-sm break-all">{endpoint.url}</p>
+          <h2 className="text-ink font-mono text-sm break-all">{endpoint.url}</h2>
           {endpoint.description && <p className="text-sm text-muted">{endpoint.description}</p>}
-          <p className="text-xs text-faint mt-1">
+          <p className="text-xs text-muted mt-1">
             Last delivered {timeAgo(endpoint.last_success_at)}
             {endpoint.consecutive_failures > 0 && <span className="text-warn-ink"> · {endpoint.consecutive_failures} failed attempt{endpoint.consecutive_failures === 1 ? '' : 's'} in a row</span>}
           </p>
         </div>
-        <span className={`px-2 py-0.5 rounded text-xs whitespace-nowrap ${endpoint.active ? 'bg-ok-soft text-ok-ink' : 'bg-danger-soft text-danger-ink'}`}>
-          {endpoint.active ? 'On' : 'Off'}
-        </span>
+        <Badge tone={endpoint.active ? 'ok' : 'danger'} dot>{endpoint.active ? 'On' : 'Off'}</Badge>
       </div>
 
       {!endpoint.active && endpoint.disabled_reason && <p className="text-sm text-danger-ink">{endpoint.disabled_reason}</p>}
@@ -247,65 +241,67 @@ function EndpointCard({ endpoint, events, userUuid, onChanged, onSecret }: {
         <div className="space-y-3">
           <EventPicker events={events} selected={editEvents} onChange={setEditEvents} />
           <div className="flex gap-2 justify-end">
-            <button onClick={() => { setEditing(false); setEditEvents(endpoint.events) }} className="px-3 py-1.5 text-sm text-muted hover:text-ink">Cancel</button>
-            <button
+            <Button size="sm" onClick={() => { setEditing(false); setEditEvents(endpoint.events) }}>Cancel</Button>
+            <Button
+              size="sm"
+              variant="primary"
               disabled={busy || !editEvents.length}
               onClick={() => run(async () => { await updateWebhook(userUuid, endpoint.id, { events: editEvents }); setEditing(false) })}
-              className="px-3 py-1.5 text-sm rounded-lg bg-brand text-white disabled:opacity-50"
             >
               Save events
-            </button>
+            </Button>
           </div>
         </div>
       ) : (
         <div className="flex gap-1.5 flex-wrap">
           {endpoint.events.map((e) => (
-            <span key={e} className="px-2 py-0.5 rounded bg-subtle text-xs text-ink" title={e}>{EVENT_INFO[e]?.label || e}</span>
+            <span key={e} title={e}><Badge>{EVENT_INFO[e]?.label || e}</Badge></span>
           ))}
         </div>
       )}
 
-      {message && <p className={`text-sm ${message.ok ? 'text-ok-ink' : 'text-danger-ink'}`}>{message.text}</p>}
+      {message && <Alert tone={message.ok ? 'ok' : 'danger'} onDismiss={() => setMessage(null)}>{message.text}</Alert>}
 
       <div className="flex gap-2 flex-wrap items-center text-sm">
-        <button disabled={busy} onClick={sendTest} className="px-3 py-1.5 rounded-lg bg-subtle text-ink hover:bg-line-strong disabled:opacity-50">
-          {busy ? 'Working…' : 'Send test'}
-        </button>
-        {!editing && <button onClick={() => setEditing(true)} className="px-3 py-1.5 rounded-lg text-ink hover:text-ink">Edit events</button>}
-        <button
+        <Button size="sm" loading={busy} onClick={sendTest}>Send test</Button>
+        {!editing && <Button size="sm" variant="ghost" onClick={() => setEditing(true)}>Edit events</Button>}
+        <Button
+          size="sm"
+          variant="ghost"
           disabled={busy}
           onClick={() => run(() => updateWebhook(userUuid, endpoint.id, { active: !endpoint.active }))}
-          className="px-3 py-1.5 rounded-lg text-ink hover:text-ink disabled:opacity-50"
         >
           {endpoint.active ? 'Turn off' : 'Turn on'}
-        </button>
-        <button
+        </Button>
+        <Button
+          size="sm"
+          variant="ghost"
           disabled={busy}
           onClick={async () => {
             if (!(await confirm({ title: 'Make a new signing secret?', description: 'The old one stops working immediately, so update your system right away.', confirmLabel: 'Make new secret', danger: true }))) return
             run(async () => onSecret((await rotateWebhookSecret(userUuid, endpoint.id)).data.secret || ''))
           }}
-          className="px-3 py-1.5 rounded-lg text-ink hover:text-ink disabled:opacity-50"
         >
           New secret
-        </button>
-        <button
+        </Button>
+        <Button
+          size="sm"
+          variant="ghost"
           disabled={busy}
           onClick={async () => {
             if (!(await confirm({ title: 'Delete this webhook?', description: `${endpoint.url} and its delivery history will be deleted.`, confirmLabel: 'Delete webhook', danger: true }))) return
             run(() => deleteWebhook(userUuid, endpoint.id))
           }}
-          className="px-3 py-1.5 rounded-lg text-muted hover:text-danger-ink disabled:opacity-50"
         >
           Delete
-        </button>
-        <button onClick={() => setShowLog(!showLog)} className="ml-auto text-xs text-muted hover:text-ink underline">
+        </Button>
+        <Button size="sm" variant="ghost" className="ml-auto" aria-expanded={showLog} onClick={() => setShowLog(!showLog)}>
           {showLog ? 'Hide deliveries' : 'Recent deliveries'}
-        </button>
+        </Button>
       </div>
 
       {showLog && <Deliveries userUuid={userUuid} endpointId={endpoint.id} />}
-    </div>
+    </Card>
   )
 }
 
@@ -359,80 +355,59 @@ export default function WebhooksPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-end justify-between gap-4 flex-wrap">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-ink mb-1">Webhooks</h1>
-          <p className="text-muted max-w-2xl">
-            Send events to your own systems (CRM, helpdesk, Zapier, Make…). We POST JSON to your URL, signed so you can check it came from us.
-          </p>
-        </div>
-        {!adding && endpoints.length < 10 && (
-          <button
-            onClick={() => setAdding(true)}
-            className="px-6 py-3 bg-brand hover:bg-brand-strong text-white rounded-lg font-semibold flex items-center gap-2"
-          >
-            <Plus className="w-5 h-5" /> Add URL
-          </button>
-        )}
-      </div>
+      <PageHeader
+        title="Webhooks"
+        description="Send events to your own systems (CRM, helpdesk, Zapier, Make). We POST JSON to your URL, signed so you can check it came from us."
+        actions={endpoints.length > 0 && endpoints.length < 10 && <Button variant="primary" icon={Plus} onClick={() => setAdding(true)}>Add URL</Button>}
+      />
 
-      {error && (
-        <div className="bg-danger-soft border border-danger/30 rounded-lg p-4 flex justify-between gap-4">
-          <p className="text-danger-ink text-sm">{error}</p>
-          <button onClick={() => setError(null)} className="text-danger-ink text-sm hover:text-ink">Dismiss</button>
-        </div>
-      )}
+      {error && !adding && <Alert tone="danger" onDismiss={() => setError(null)}>{error}</Alert>}
 
-      {adding && (
-        <div className="bg-surface rounded-xl p-5 border border-brand space-y-4">
-          <div className="flex justify-between items-center">
-            <h2 className="text-lg font-bold text-ink">New webhook URL</h2>
-            <button onClick={() => setAdding(false)} className="text-muted hover:text-ink"><X className="w-5 h-5" /></button>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <input
-              value={url}
-              onChange={(e) => setUrl(e.target.value)}
-              placeholder="https://your-system.com/webhooks/whatsapp"
-              className="px-3 py-2 bg-surface border border-line rounded-lg text-ink placeholder-faint focus:outline-none focus:border-brand font-mono text-sm"
-            />
-            <input
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Note, e.g. HubSpot (optional)"
-              className="px-3 py-2 bg-surface border border-line rounded-lg text-ink placeholder-faint focus:outline-none focus:border-brand"
-            />
-          </div>
-          <EventPicker events={events} selected={selected} onChange={setSelected} />
-          <div className="flex justify-end">
-            <button
-              disabled={saving || !url.trim() || !selected.length}
-              onClick={add}
-              className="px-6 py-2 bg-brand hover:bg-brand-strong text-white rounded-lg font-semibold disabled:opacity-50"
-            >
-              {saving ? 'Saving…' : 'Add'}
-            </button>
-          </div>
+      <Modal
+        open={adding}
+        size="lg"
+        busy={saving}
+        onClose={() => { setAdding(false); setError(null) }}
+        title="Add a webhook URL"
+        footer={
+          <>
+            <Button disabled={saving} onClick={() => { setAdding(false); setError(null) }}>Cancel</Button>
+            <Button variant="primary" loading={saving} disabled={!url.trim() || !selected.length} onClick={add}>Add URL</Button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          {error && <Alert tone="danger">{error}</Alert>}
+          <Field label="URL" htmlFor="wh-url">
+            <Input id="wh-url" type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://your-system.com/webhooks/whatsapp" className="font-mono" />
+          </Field>
+          <Field label="Note" optional htmlFor="wh-note">
+            <Input id="wh-note" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="e.g. HubSpot" />
+          </Field>
+          <fieldset>
+            <legend className="text-sm font-medium text-ink mb-1.5">Events to send</legend>
+            <EventPicker events={events} selected={selected} onChange={setSelected} />
+          </fieldset>
         </div>
-      )}
+      </Modal>
 
       {loading ? (
-        <div className="text-muted flex items-center gap-2"><Loader className="w-4 h-4 animate-spin" /> Loading...</div>
-      ) : endpoints.length === 0 && !adding ? (
-        <div className="bg-surface rounded-xl p-10 border border-line text-center text-muted space-y-2">
-          <Zap className="w-10 h-10 mx-auto" />
-          <p>No webhook URLs yet.</p>
-          <p className="text-sm">Add one to get new orders, complaints and opt-outs in your other tools as they happen.</p>
-        </div>
+        <Card><LoadingRows rows={3} /></Card>
+      ) : endpoints.length === 0 ? (
+        <Card>
+          <EmptyState icon={Webhook} title="No webhook URLs yet" action={<Button variant="primary" icon={Plus} onClick={() => setAdding(true)}>Add URL</Button>}>
+            Get new orders, complaints and opt-outs in your other tools as they happen.
+          </EmptyState>
+        </Card>
       ) : (
-        <div className="space-y-4">
+        <ul className="space-y-4">
           {endpoints.map((e) => (
             <EndpointCard key={e.id} endpoint={e} events={events} userUuid={userUuid} onChanged={load} onSecret={setSecret} />
           ))}
-        </div>
+        </ul>
       )}
 
-      <div className="bg-surface rounded-xl p-5 border border-line text-sm text-muted space-y-1">
+      <div className="card p-5 text-sm text-muted space-y-1">
         <p className="text-ink font-medium">How delivery works</p>
         <p>Your URL must answer with a 2xx status within 10 seconds. Redirects are not followed.</p>
         <p>If it fails we try again after 1 min, 5 min, 30 min, 2 h and 12 h. A URL that keeps failing for over a day is switched off; turn it back on here.</p>

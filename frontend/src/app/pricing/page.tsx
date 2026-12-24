@@ -5,7 +5,8 @@ import { motion } from 'framer-motion';
 import Link from 'next/link';
 import Header from '../../components/Header';
 import Footer from '../../components/Footer';
-import { Check, Zap } from '../../components/Icons';
+import CTABand from '../../components/CTABand';
+import { Check } from '../../components/Icons';
 
 export default function PricingPage() {
   const plans = [
@@ -50,36 +51,26 @@ export default function PricingPage() {
   return (
     <div className="App">
       <Header />
-      <main className="pt-20">
-        {/* Hero Section */}
-        <section className="py-20 bg-gradient-to-br from-brand to-brand text-white">
-          <div className="container mx-auto px-4">
-            <motion.div
-              className="max-w-3xl mx-auto text-center"
-              initial={{ opacity: 0, y: 30 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.6 }}
-            >
-              <h1 className="text-4xl md:text-6xl font-bold mb-6">
-                Simple, Transparent Pricing
-              </h1>
-              <p className="text-xl text-white/85">
-                These are our planned prices. Nothing is charged yet, and every account has all the features.
-              </p>
-            </motion.div>
+      <main className="pt-16">
+        <section className="pt-16 pb-10 bg-canvas">
+          <div className="max-w-3xl mx-auto px-4 sm:px-6 text-center">
+            <h1 className="text-4xl md:text-5xl font-bold tracking-tight text-ink">Pricing</h1>
+            <p className="text-lg text-muted mt-4 text-pretty">
+              These are our planned prices. Nothing is charged yet, and every account has all the features.
+            </p>
           </div>
         </section>
 
         {/* Pricing Cards */}
-        <section className="py-20 bg-subtle">
+        <section className="pt-6 pb-20 bg-canvas">
           <div className="container mx-auto px-4">
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-8 max-w-6xl mx-auto">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6 max-w-5xl mx-auto">
               {plans.map((plan, index) => (
                 <motion.div
                   key={plan.name}
-                  className={`relative bg-surface rounded-2xl p-8 shadow-xl ${
+                  className={`relative flex flex-col bg-surface rounded-2xl p-7 ${
                     plan.popular
-                      ? 'border-2 border-brand scale-105 md:scale-110'
+                      ? 'border-2 border-brand shadow-pop'
                       : 'border border-line'
                   }`}
                   initial={{ opacity: 0, y: 30 }}
@@ -96,9 +87,9 @@ export default function PricingPage() {
                   )}
 
                   <div className="text-center mb-8">
-                    <h3 className="text-2xl font-bold text-ink mb-2">
+                    <h2 className="text-xl font-semibold text-ink mb-2">
                       {plan.name}
-                    </h3>
+                    </h2>
                     <div className="flex items-baseline justify-center gap-1 mb-4">
                       <span className="text-4xl font-bold text-ink">
                         {plan.price}
@@ -129,10 +120,10 @@ export default function PricingPage() {
 
                   <Link
                     href={plan.name === 'Enterprise' ? '/help#contact' : '/signup'}
-                    className={`block w-full text-center px-6 py-4 rounded-lg font-semibold transition-all duration-200 focus-ring ${
+                    className={`mt-auto block w-full text-center px-6 py-3 rounded-lg font-semibold transition-all duration-200 focus-ring ${
                       plan.popular
-                        ? 'bg-brand hover:bg-brand-strong text-white hover:shadow-lg'
-                        : 'bg-subtle text-ink hover:bg-brand hover:text-white'
+                        ? 'bg-brand hover:bg-brand-strong text-white'
+                        : 'bg-surface ring-1 ring-inset ring-line-strong text-ink hover:bg-subtle'
                     }`}
                   >
                     {plan.cta}
@@ -143,32 +134,7 @@ export default function PricingPage() {
           </div>
         </section>
 
-        {/* CTA Section */}
-        <section className="py-20 bg-gradient-to-r from-brand to-brand">
-          <div className="container mx-auto px-4">
-            <motion.div
-              className="max-w-3xl mx-auto text-center"
-              initial={{ opacity: 0, y: 30 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true }}
-              transition={{ duration: 0.5 }}
-            >
-              <Zap className="w-16 h-16 text-ink mx-auto mb-6" />
-              <h2 className="text-3xl md:text-4xl font-bold text-ink mb-4">
-                Ready to Get Started?
-              </h2>
-              <p className="text-xl text-white/85 mb-8">
-                Create an account and try the bot in the test chat.
-              </p>
-              <Link
-                href="/signup"
-                className="inline-block px-10 py-4 bg-brand hover:bg-brand-strong text-white rounded-xl font-bold text-lg transition-all duration-200 shadow-2xl hover:shadow-3xl focus-ring"
-              >
-                Create an account
-              </Link>
-            </motion.div>
-          </div>
-        </section>
+        <CTABand title="Ready to get started?" text="Create an account and try the bot in the test chat." />
       </main>
       <Footer />
     </div>

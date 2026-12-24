@@ -29,8 +29,8 @@ function KnowledgeLink({ href, icon: Icon, count, one, many, hint }: {
           <span className="block text-sm font-semibold text-ink">{count} {count === 1 ? one : many}</span>
         )}
         <span className="block text-xs text-muted">{hint}</span>
+        {count === 0 && <span className="block mt-1.5"><Badge tone="warn">Add some</Badge></span>}
       </span>
-      {count === 0 && <Badge tone="warn">Add some</Badge>}
       <ArrowRight className="w-4 h-4 text-faint group-hover:text-muted group-hover:translate-x-0.5 transition-all" />
     </Link>
   )

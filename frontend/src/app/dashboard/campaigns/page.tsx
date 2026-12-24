@@ -1,7 +1,6 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import Link from 'next/link'
 import { getUserEmail } from '@/lib/auth'
 import {
   listCampaigns,
@@ -15,14 +14,15 @@ import {
   type Campaign,
   type WhatsAppTemplate,
 } from '@/lib/campaignApi'
-import { CalendarClock, Plus, Users, Loader, X, Info } from '@/components/Icons'
+import { Megaphone, Plus } from '@/components/Icons'
+import { Alert, Badge, Button, ButtonLink, Card, EmptyState, Field, Input, LoadingRows, Modal, PageHeader, Select, cn, type Tone } from '@/components/ui'
 import { useConfirm } from '@/components/ui/feedback'
 
-const STATUS_STYLES: Record<Campaign['status'], string> = {
-  sending: 'bg-info-soft text-info-ink',
-  paused: 'bg-warn-soft text-warn-ink',
-  completed: 'bg-ok-soft text-ok-ink',
-  cancelled: 'bg-line-strong text-ink',
+const STATUS: Record<Campaign['status'], { label: string; tone: Tone }> = {
+  sending: { label: 'Sending', tone: 'info' },
+  paused: { label: 'Paused', tone: 'warn' },
+  completed: { label: 'Completed', tone: 'ok' },
+  cancelled: { label: 'Cancelled', tone: 'neutral' },
 }
 
 const LAST_SEEN_OPTIONS = [
@@ -41,7 +41,7 @@ function fillBody(body: string, params: string[]) {
 }
 
 function pct(v: number | null) {
-  return v === null ? '—' : `${v}%`
+  return v === null ? '–' : `${v}%`
 }
 
 // ---------------------------------------------------------------------------
@@ -86,17 +86,17 @@ function CampaignCard({ campaign, userUuid, onChanged }: { campaign: Campaign; u
   ]
 
   return (
-    <div className="bg-surface rounded-xl p-5 border border-line space-y-4">
+    <Card as="li" className="p-5 space-y-4">
       <div className="flex justify-between items-start gap-3">
         <div className="min-w-0">
-          <h3 className="text-lg font-bold text-ink truncate">{campaign.name}</h3>
+          <h2 className="text-[15px] font-semibold text-ink truncate">{campaign.name}</h2>
           <p className="text-xs text-muted">
-            {campaign.template_name} · {new Date(campaign.started_at).toLocaleString()}
+            {campaign.template_name} · {new Date(campaign.started_at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}
             {campaign.audience.tags?.length ? ` · tags: ${campaign.audience.tags.join(', ')}` : ''}
             {campaign.audience.last_seen_days ? ` · active in last ${campaign.audience.last_seen_days} days` : ''}
           </p>
         </div>
-        <span className={`px-2 py-0.5 rounded text-xs capitalize whitespace-nowrap ${STATUS_STYLES[campaign.status]}`}>{campaign.status}</span>
+        <Badge tone={STATUS[campaign.status].tone} dot>{STATUS[campaign.status].label}</Badge>
       </div>
 
       {campaign.status_reason && campaign.status !== 'completed' && (
@@ -108,41 +108,42 @@ function CampaignCard({ campaign, userUuid, onChanged }: { campaign: Campaign; u
       {s.pending > 0 && (
         <div>
           <div className="flex justify-between text-xs text-muted mb-1">
-            <span>Sending…</span>
-            <span>{done} / {s.total}</span>
+            <span>{campaign.status === 'sending' ? 'Sending' : 'Stopped at'}</span>
+            <span className="tabular-nums">{done} of {s.total}</span>
           </div>
-          <div className="h-2 bg-subtle rounded overflow-hidden">
+          <div className="h-2 bg-line rounded-full overflow-hidden" role="progressbar" aria-label={`${campaign.name} progress`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}>
             <div className="h-2 bg-brand transition-all" style={{ width: `${progress}%` }} />
           </div>
         </div>
       )}
 
-      <div className="grid grid-cols-4 gap-2">
+      <dl className="grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-3">
         {metrics.map((m) => (
-          <div key={m.label} className="bg-subtle rounded-lg p-3">
-            <p className="text-xs text-muted">{m.label}</p>
-            <p className="text-xl font-bold text-ink">{m.value}</p>
-            <p className="text-xs text-faint">{m.detail}</p>
+          <div key={m.label}>
+            <dt className="text-xs text-muted">{m.label}</dt>
+            <dd className="text-xl font-semibold text-ink tabular-nums mt-0.5">
+              {m.value.toLocaleString('en-US')} <span className="text-xs font-normal text-muted">{m.detail}</span>
+            </dd>
           </div>
         ))}
-      </div>
+      </dl>
 
-      {error && <p className="text-xs text-danger-ink">{error}</p>}
+      {error && <Alert tone="danger">{error}</Alert>}
 
       <div className="flex gap-2 flex-wrap items-center">
         {campaign.status === 'sending' && (
-          <button disabled={busy} onClick={() => act('pause')} className="px-3 py-1.5 rounded-lg text-sm bg-subtle text-ink hover:bg-line-strong disabled:opacity-50">Pause</button>
+          <Button size="sm" disabled={busy} onClick={() => act('pause')}>Pause</Button>
         )}
         {campaign.status === 'paused' && (
-          <button disabled={busy} onClick={() => act('resume')} className="px-3 py-1.5 rounded-lg text-sm bg-brand text-white hover:opacity-90 disabled:opacity-50">Resume</button>
+          <Button size="sm" variant="primary" disabled={busy} onClick={() => act('resume')}>Resume</Button>
         )}
         {(campaign.status === 'sending' || campaign.status === 'paused') && (
-          <button disabled={busy} onClick={() => act('cancel')} className="px-3 py-1.5 rounded-lg text-sm text-muted hover:text-danger-ink disabled:opacity-50">Cancel</button>
+          <Button size="sm" variant="ghost" disabled={busy} onClick={() => act('cancel')}>Cancel campaign</Button>
         )}
         {s.failed > 0 && (
-          <button onClick={toggleDetails} className="ml-auto text-xs text-muted hover:text-ink underline">
+          <Button size="sm" variant="ghost" className="ml-auto" aria-expanded={!!details} onClick={toggleDetails}>
             {details ? 'Hide failures' : 'Why did some fail?'}
-          </button>
+          </Button>
         )}
       </div>
 
@@ -153,7 +154,7 @@ function CampaignCard({ campaign, userUuid, onChanged }: { campaign: Campaign; u
           ))}
         </ul>
       )}
-    </div>
+    </Card>
   )
 }
 
@@ -169,6 +170,7 @@ function CreateCampaign({ userUuid, onClose, onCreated }: { userUuid: string; on
   const [tags, setTags] = useState<string[]>([])
   const [lastSeenDays, setLastSeenDays] = useState(0)
   const [audienceCount, setAudienceCount] = useState<number | null>(null)
+  const [countFailed, setCountFailed] = useState(false)
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -185,11 +187,18 @@ function CreateCampaign({ userUuid, onClose, onCreated }: { userUuid: string; on
   const audience: Audience = useMemo(() => ({ ...(tags.length ? { tags } : {}), ...(lastSeenDays ? { last_seen_days: lastSeenDays } : {}) }), [tags, lastSeenDays])
 
   useEffect(() => {
+    let stale = false // a newer choice of tags replaced this one
     setAudienceCount(null)
+    setCountFailed(false)
     const timer = setTimeout(() => {
-      previewAudience(userUuid, audience).then((r) => setAudienceCount(r.data.count)).catch(() => setAudienceCount(null))
+      previewAudience(userUuid, audience)
+        .then((r) => { if (!stale) setAudienceCount(r.data.count) })
+        .catch(() => { if (!stale) setCountFailed(true) })
     }, 200)
-    return () => clearTimeout(timer)
+    return () => {
+      stale = true
+      clearTimeout(timer)
+    }
   }, [userUuid, audience])
 
   const chooseTemplate = (key: string) => {
@@ -220,127 +229,109 @@ function CreateCampaign({ userUuid, onClose, onCreated }: { userUuid: string; on
   }
 
   return (
-    <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50" onClick={onClose}>
-      <div className="card w-full max-w-2xl max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
-        <div className="p-5 border-b border-line flex justify-between items-center">
-          <h2 className="text-xl font-bold text-ink">New campaign</h2>
-          <button onClick={onClose} className="text-muted hover:text-ink"><X className="w-5 h-5" /></button>
-        </div>
+    <Modal
+      open
+      size="lg"
+      onClose={onClose}
+      busy={sending}
+      title="New campaign"
+      description="Send an approved template to customers who agreed to hear from you."
+      footer={
+        <>
+          <Button onClick={onClose} disabled={sending}>Cancel</Button>
+          <Button variant="primary" disabled={!ready} loading={sending} onClick={submit}>
+            {audienceCount ? `Send to ${audienceCount.toLocaleString('en-US')}` : 'Send campaign'}
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-5">
+        {error && <Alert tone="danger">{error}</Alert>}
+        {templates === null ? (
+          !error && <LoadingRows rows={3} />
+        ) : templates.length === 0 ? (
+          <Alert tone="warn" title="You need an approved Marketing template first" action={<ButtonLink href="/dashboard/templates" size="sm">Go to Templates</ButtonLink>}>
+            Create one in WhatsApp Manager, wait for Meta to approve it, then sync it here.
+          </Alert>
+        ) : (
+          <>
+            <Field label="Campaign name" htmlFor="c-name" hint="Only you see this.">
+              <Input id="c-name" autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Winter sale, December" />
+            </Field>
 
-        <div className="p-5 space-y-5">
-          {templates === null ? (
-            <div className="text-muted flex items-center gap-2"><Loader className="w-4 h-4 animate-spin" /> Loading templates...</div>
-          ) : templates.length === 0 ? (
-            <div className="bg-warn-soft border border-warn/30 rounded-lg p-4 text-sm text-warn-ink">
-              You need an approved <b>Marketing</b> template first. Create one in WhatsApp Manager, then sync it on the{' '}
-              <Link href="/dashboard/templates" className="underline">Templates</Link> page.
-            </div>
-          ) : (
-            <>
-              <div>
-                <label className="block text-sm text-ink mb-1">Campaign name (only you see this)</label>
-                <input
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="e.g. Winter sale – December"
-                  className="w-full px-3 py-2 bg-surface border border-line rounded-lg text-ink placeholder-faint focus:outline-none focus:border-brand"
-                />
-              </div>
+            <Field label="Template" htmlFor="c-template">
+              <Select id="c-template" value={templateKey} onChange={(e) => chooseTemplate(e.target.value)}>
+                <option value="">Choose an approved marketing template</option>
+                {templates.map((t) => (
+                  <option key={`${t.name}|${t.language}`} value={`${t.name}|${t.language}`}>{t.name} ({t.language})</option>
+                ))}
+              </Select>
+            </Field>
 
-              <div>
-                <label className="block text-sm text-ink mb-1">Template</label>
-                <select
-                  value={templateKey}
-                  onChange={(e) => chooseTemplate(e.target.value)}
-                  className="w-full px-3 py-2 bg-surface border border-line rounded-lg text-ink focus:outline-none focus:border-brand"
-                >
-                  <option value="">Choose an approved marketing template</option>
-                  {templates.map((t) => (
-                    <option key={`${t.name}|${t.language}`} value={`${t.name}|${t.language}`}>{t.name} ({t.language})</option>
-                  ))}
-                </select>
-              </div>
-
-              {template && (
-                <div className="space-y-3">
-                  {params.map((value, i) => (
-                    <div key={i}>
-                      <label className="block text-sm text-ink mb-1">Value for {`{{${i + 1}}}`}</label>
-                      <input
-                        value={value}
-                        onChange={(e) => setParams(params.map((p, j) => (j === i ? e.target.value : p)))}
-                        placeholder={i === 0 ? 'e.g. {name}' : ''}
-                        className="w-full px-3 py-2 bg-surface border border-line rounded-lg text-ink placeholder-faint focus:outline-none focus:border-brand"
-                      />
+            {template && (
+              <div className="space-y-4">
+                {params.map((value, i) => (
+                  <Field key={i} label={`Value for {{${i + 1}}}`} htmlFor={`c-param-${i}`} hint="Type {name} to insert each customer's name.">
+                    <Input
+                      id={`c-param-${i}`}
+                      value={value}
+                      onChange={(e) => setParams(params.map((p, j) => (j === i ? e.target.value : p)))}
+                      placeholder={i === 0 ? 'e.g. {name}' : ''}
+                    />
+                  </Field>
+                ))}
+                <div>
+                  <p className="text-sm font-medium text-ink mb-1.5">What customers will see</p>
+                  <div className="bg-canvas ring-1 ring-inset ring-line rounded-xl p-4">
+                    <div className="bg-brand-soft ring-1 ring-brand/15 text-ink text-sm rounded-2xl rounded-br-md px-3.5 py-2 max-w-[85%] w-fit ml-auto whitespace-pre-wrap break-words">
+                      {fillBody(template.body_text || '', params)}
                     </div>
-                  ))}
-                  {params.length > 0 && (
-                    <p className="text-xs text-muted flex items-center gap-1"><Info className="w-3 h-3" /> Type {'{name}'} to insert each customer&apos;s name.</p>
-                  )}
-                  <div>
-                    <p className="text-xs text-muted mb-1">Preview</p>
-                    <div className="bg-[#0b141a] rounded-lg p-4">
-                      <div className="bg-[#005c4b] text-ink text-sm rounded-lg px-3 py-2 max-w-[85%] whitespace-pre-wrap">
-                        {fillBody(template.body_text || '', params)}
-                      </div>
-                    </div>
-                    {!/stop/i.test(template.body_text || '') && (
-                      <p className="text-xs text-faint mt-1">Tip: mention “Reply STOP to unsubscribe” in your template, or add Meta&apos;s opt-out button to it.</p>
-                    )}
                   </div>
+                  {!/stop/i.test(template.body_text || '') && (
+                    <p className="text-xs text-muted mt-1.5">Tip: mention “Reply STOP to unsubscribe” in your template, or add Meta&apos;s opt-out button to it.</p>
+                  )}
                 </div>
-              )}
+              </div>
+            )}
 
-              <div className="space-y-3">
-                <p className="text-sm text-ink flex items-center gap-2"><Users className="w-4 h-4" /> Who gets it</p>
-                {allTags.length > 0 && (
-                  <div>
-                    <p className="text-xs text-muted mb-1">Only contacts with any of these tags (none selected = everyone)</p>
-                    <div className="flex gap-2 flex-wrap">
-                      {allTags.map((t) => (
+            <fieldset className="space-y-3">
+              <legend className="text-sm font-medium text-ink mb-1.5">Who gets it</legend>
+              {allTags.length > 0 && (
+                <div>
+                  <div className="flex gap-2 flex-wrap">
+                    {allTags.map((t) => {
+                      const on = tags.includes(t)
+                      return (
                         <button
                           key={t}
-                          onClick={() => setTags(tags.includes(t) ? tags.filter((x) => x !== t) : [...tags, t])}
-                          className={`px-3 py-1 rounded-full text-xs border transition-colors ${
-                            tags.includes(t) ? 'bg-brand border-brand text-white' : 'border-line-strong text-ink hover:border-line-strong'
-                          }`}
+                          type="button"
+                          aria-pressed={on}
+                          onClick={() => setTags(on ? tags.filter((x) => x !== t) : [...tags, t])}
+                          className={cn(
+                            'tap px-3 h-8 rounded-full text-[13px] font-medium ring-1 ring-inset transition-colors',
+                            on ? 'bg-brand ring-brand text-white' : 'ring-line-strong text-ink hover:bg-subtle'
+                          )}
                         >
                           {t}
                         </button>
-                      ))}
-                    </div>
+                      )
+                    })}
                   </div>
-                )}
-                <select
-                  value={lastSeenDays}
-                  onChange={(e) => setLastSeenDays(Number(e.target.value))}
-                  className="w-full px-3 py-2 bg-surface border border-line rounded-lg text-ink focus:outline-none focus:border-brand"
-                >
-                  {LAST_SEEN_OPTIONS.map((o) => <option key={o.days} value={o.days}>{o.label}</option>)}
-                </select>
-                <p className="text-sm text-ink">
-                  {audienceCount === null ? 'Counting…' : `${audienceCount} subscribed contact${audienceCount === 1 ? '' : 's'}`}
-                  <span className="text-faint"> · people who replied STOP are always left out</span>
-                </p>
-              </div>
-            </>
-          )}
-
-          {error && <div className="bg-danger-soft border border-danger/30 rounded-lg p-3 text-danger-ink text-sm">{error}</div>}
-        </div>
-
-        <div className="p-5 border-t border-line flex justify-end gap-3">
-          <button onClick={onClose} className="px-4 py-2 rounded-lg text-ink hover:text-ink">Close</button>
-          <button
-            disabled={!ready || sending}
-            onClick={submit}
-            className="px-6 py-2 bg-brand hover:bg-brand-strong text-white rounded-lg font-semibold disabled:opacity-50"
-          >
-            {sending ? 'Starting…' : audienceCount ? `Send to ${audienceCount}` : 'Send'}
-          </button>
-        </div>
+                  <p className="text-xs text-muted mt-1.5">{tags.length ? 'Only contacts with any of these tags.' : 'No tag chosen: everyone subscribed.'}</p>
+                </div>
+              )}
+              <Select aria-label="Last active" value={lastSeenDays} onChange={(e) => setLastSeenDays(Number(e.target.value))}>
+                {LAST_SEEN_OPTIONS.map((o) => <option key={o.days} value={o.days}>{o.label}</option>)}
+              </Select>
+              <p className="text-sm text-muted" aria-live="polite">
+                <span className="font-semibold text-ink">{countFailed ? 'Couldn’t count the contacts. Change the choice above to try again.' : audienceCount === null ? 'Counting…' : `${audienceCount.toLocaleString('en-US')} subscribed contact${audienceCount === 1 ? '' : 's'}`}</span>
+                {' '}· people who replied STOP are always left out
+              </p>
+            </fieldset>
+          </>
+        )}
       </div>
-    </div>
+    </Modal>
   )
 }
 
@@ -375,35 +366,38 @@ export default function CampaignsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between gap-4 flex-wrap">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-ink mb-1">Campaigns</h1>
-          <p className="text-muted">Send promotions to your subscribed customers with an approved WhatsApp template</p>
-        </div>
-        <button
-          onClick={() => setShowCreate(true)}
-          className="px-6 py-3 bg-brand hover:bg-brand-strong text-white rounded-lg font-semibold hover:shadow-lg transition-all flex items-center gap-2"
-        >
-          <Plus className="w-5 h-5" /> New campaign
-        </button>
-      </div>
+      <PageHeader
+        title="Campaigns"
+        description="Send promotions to your subscribed customers with an approved WhatsApp template."
+        actions={<Button variant="primary" icon={Plus} onClick={() => setShowCreate(true)}>New campaign</Button>}
+      />
 
-      {error && <div className="bg-danger-soft border border-danger/30 rounded-lg p-4 text-danger-ink text-sm">{error}</div>}
+      {error && <Alert tone="danger">{error}</Alert>}
 
       {loading ? (
-        <div className="text-muted flex items-center gap-2"><Loader className="w-4 h-4 animate-spin" /> Loading...</div>
+        <Card><LoadingRows rows={3} /></Card>
       ) : campaigns.length === 0 ? (
-        <div className="bg-surface rounded-xl p-10 border border-line text-center text-muted space-y-2">
-          <CalendarClock className="w-10 h-10 mx-auto" />
-          <p>No campaigns yet.</p>
-          <p className="text-sm">
-            You&apos;ll need a WhatsApp Business number (Chatbot page), an approved marketing template (Templates page) and subscribed contacts (Contacts page).
-          </p>
-        </div>
+        !error && (
+          <Card>
+            <EmptyState
+              icon={Megaphone}
+              title="No campaigns yet"
+              action={
+                <>
+                  <ButtonLink href="/dashboard/chatbot">WhatsApp number</ButtonLink>
+                  <ButtonLink href="/dashboard/templates">Templates</ButtonLink>
+                  <ButtonLink href="/dashboard/bulk-upload">Contacts</ButtonLink>
+                </>
+              }
+            >
+              You need three things first: a WhatsApp Business number, an approved marketing template, and subscribed contacts.
+            </EmptyState>
+          </Card>
+        )
       ) : (
-        <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+        <ul className="grid grid-cols-1 xl:grid-cols-2 gap-4">
           {campaigns.map((c) => <CampaignCard key={c.id} campaign={c} userUuid={userUuid} onChanged={load} />)}
-        </div>
+        </ul>
       )}
 
       {showCreate && (

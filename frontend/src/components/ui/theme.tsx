@@ -45,15 +45,15 @@ const OPTIONS: { value: ThemeChoice; label: string; icon: typeof Sun }[] = [
 export function ThemePicker({ className }: { className?: string }) {
   const { choice, set } = useTheme()
   return (
-    <div role="radiogroup" aria-label="Theme" className={cn('grid grid-cols-3 gap-1 rounded-lg bg-subtle p-1 ring-1 ring-inset ring-line', className)}>
+    <div role="group" aria-label="Theme" className={cn('grid grid-cols-3 gap-1 rounded-lg bg-subtle p-1 ring-1 ring-inset ring-line', className)}>
       {OPTIONS.map(({ value, label, icon: Icon }) => (
         <button
           key={value}
-          role="radio"
-          aria-checked={choice === value}
+          type="button"
+          aria-pressed={choice === value}
           onClick={() => set(value)}
           className={cn(
-            'flex items-center justify-center gap-1.5 h-7 rounded-md text-xs font-medium transition-colors',
+            'tap flex items-center justify-center gap-1.5 h-7 rounded-md text-xs font-medium transition-colors',
             choice === value ? 'bg-surface text-ink shadow-sm ring-1 ring-line' : 'text-muted hover:text-ink'
           )}
         >
@@ -73,7 +73,7 @@ export function ThemeToggle({ className }: { className?: string }) {
       onClick={flip}
       aria-label="Switch between light and dark mode"
       title="Light / dark mode"
-      className={cn('h-9 w-9 inline-flex items-center justify-center rounded-lg text-muted hover:bg-subtle hover:text-ink transition-colors', className)}
+      className={cn('tap-icon h-9 w-9 inline-flex items-center justify-center rounded-lg text-muted hover:bg-subtle hover:text-ink transition-colors', className)}
     >
       <Sun className="w-[18px] h-[18px] hidden dark:block" />
       <Moon className="w-[18px] h-[18px] dark:hidden" />

@@ -111,13 +111,12 @@ export default function DashboardPage() {
         >
           <span className="relative flex w-10 h-10 shrink-0 rounded-full bg-danger text-white items-center justify-center font-semibold tabular-nums">
             {n.needs_human}
-            <span className="absolute inset-0 rounded-full ring-4 ring-danger/20 animate-pulse" />
           </span>
           <span className="flex-1 min-w-0 text-sm">
             <span className="block font-semibold text-danger-ink">
               {n.needs_human === 1 ? 'A customer is' : `${n.needs_human} customers are`} waiting for you
             </span>
-            <span className="block text-danger-ink/80">The bot stopped replying to them so a person can step in.</span>
+            <span className="block text-danger-ink">The bot stopped replying to them so a person can step in.</span>
           </span>
           <span className="hidden sm:inline-flex items-center gap-1 text-sm font-semibold text-danger-ink">
             Open Inbox <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" />
@@ -128,7 +127,7 @@ export default function DashboardPage() {
       {data && !setupComplete && (
         <Card className="overflow-hidden">
           <div className="flex flex-col lg:flex-row">
-            <div className="lg:w-80 shrink-0 p-5 lg:border-r border-b lg:border-b-0 border-line bg-gradient-to-br from-brand-soft/80 to-transparent">
+            <div className="lg:w-80 shrink-0 p-5 lg:border-r border-b lg:border-b-0 border-line bg-brand-soft/40">
               <Badge tone="brand">Getting started</Badge>
               <h2 className="text-lg font-semibold text-ink mt-3">Get your bot ready for customers</h2>
               <p className="text-sm text-muted mt-1">
@@ -150,7 +149,7 @@ export default function DashboardPage() {
                     href={step.href}
                     className={cn(
                       'group flex items-center gap-3 p-3 rounded-lg transition-colors',
-                      step.done ? 'text-faint' : 'text-ink hover:bg-subtle'
+                      step.done ? 'text-muted' : 'text-ink hover:bg-subtle'
                     )}
                   >
                     <span
@@ -161,7 +160,7 @@ export default function DashboardPage() {
                     >
                       {step.done ? <Check className="w-3.5 h-3.5" /> : i + 1}
                     </span>
-                    <span className={cn('text-sm flex-1', step.done && 'line-through')}>{step.label}</span>
+                    <span className="text-sm flex-1">{step.label}{step.done && <span className="sr-only"> (done)</span>}</span>
                     {!step.done && <ArrowRight className="w-4 h-4 text-faint opacity-0 group-hover:opacity-100 transition-opacity" />}
                   </Link>
                 </li>
@@ -178,7 +177,6 @@ export default function DashboardPage() {
           hint={n ? `${number(n.incoming)} messages · ${number(n.replies)} replies` : undefined}
           href="/dashboard/inbox"
           icon={Users}
-          tone="brand"
           loading={!data && !error}
         />
         <Stat
@@ -187,7 +185,6 @@ export default function DashboardPage() {
           hint={n ? (n.pending_orders ? `${number(n.pending_orders)} waiting to be confirmed` : 'None waiting') : undefined}
           href="/dashboard/orders"
           icon={ShoppingBag}
-          tone="info"
           loading={!data && !error}
         />
         <Stat
@@ -196,7 +193,6 @@ export default function DashboardPage() {
           hint="Excluding cancelled orders"
           href="/dashboard/orders"
           icon={Package}
-          tone="violet"
           loading={!data && !error}
         />
         <Stat
@@ -205,7 +201,7 @@ export default function DashboardPage() {
           hint={n ? `${number(n.needs_human)} need a person · ${number(n.resolved_tickets)} resolved` : undefined}
           href="/dashboard/analytics"
           icon={MessageCircle}
-          tone={n?.needs_human ? 'danger' : 'warn'}
+          alert={!!n?.needs_human}
           loading={!data && !error}
         />
       </div>

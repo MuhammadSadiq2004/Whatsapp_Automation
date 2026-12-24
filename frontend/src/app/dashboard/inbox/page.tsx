@@ -63,6 +63,7 @@ function Ticks({ status }: { status: InboxMessage['status'] }) {
   const double = status === 'delivered' || status === 'read'
   return (
     <span className={cn('inline-flex', status === 'read' && 'text-info-ink')} title={status}>
+      <span className="sr-only">{status}</span>
       <Check className="w-3.5 h-3.5" />
       {double && <Check className="w-3.5 h-3.5 -ml-2" />}
     </span>
@@ -79,7 +80,10 @@ export default function InboxPage() {
   const [search, setSearch] = useState('')
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [thread, setThread] = useState<{ conversation: Conversation; messages: InboxMessage[]; tickets: Ticket[] } | null>(null)
-  const [replyText, setReplyText] = useState('')
+  // One draft per chat, so text meant for one customer can't be sent to another
+  const [drafts, setDrafts] = useState<Record<string, string>>({})
+  const replyText = (selectedId && drafts[selectedId]) || ''
+  const setReplyText = (id: string, text: string) => setDrafts((d) => ({ ...d, [id]: text }))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [resolving, setResolving] = useState<Ticket | null>(null)
@@ -88,10 +92,13 @@ export default function InboxPage() {
   const lastMessageCount = useRef(0)
   const composer = useRef<HTMLTextAreaElement>(null)
 
+  const listRequest = useRef(0)
   const loadList = useCallback(async () => {
     if (!userUuid) return
+    const request = ++listRequest.current
     try {
       const response = await listConversations(userUuid, filter)
+      if (request !== listRequest.current) return // a newer tab was chosen
       setConversations(response.data)
       setCounts(response.counts)
       setError(null)
@@ -102,11 +109,15 @@ export default function InboxPage() {
     }
   }, [userUuid, filter])
 
+  // The chat open right now: a slow answer for the one you just left is ignored
+  const openId = useRef(selectedId)
+  useEffect(() => { openId.current = selectedId }, [selectedId])
+
   const loadThread = useCallback(async () => {
     if (!userUuid || !selectedId) return
     try {
       const response = await getConversation(userUuid, selectedId)
-      setThread(response.data)
+      if (openId.current === selectedId) setThread(response.data)
     } catch (err: any) {
       setError(err.message)
     }
@@ -166,7 +177,7 @@ export default function InboxPage() {
     if (!text || !selectedId || busy) return
     const ok = await run(() => sendReply(userUuid, selectedId, text))
     if (ok) {
-      setReplyText('')
+      setReplyText(selectedId, '')
       composer.current?.focus()
     }
   }
@@ -222,7 +233,7 @@ export default function InboxPage() {
 
       <div className="flex-1 min-h-0 card overflow-hidden flex">
         {/* Conversation list */}
-        <aside className={cn('w-full md:w-80 lg:w-[340px] shrink-0 border-r border-line flex flex-col min-h-0', selectedId && 'hidden md:flex')}>
+        <aside className={cn('w-full md:w-72 lg:w-[300px] shrink-0 border-r border-line flex flex-col min-h-0', selectedId && 'hidden md:flex')}>
           <div className="p-3 border-b border-line">
             <SearchInput value={search} onChange={setSearch} placeholder="Search name, number or message" />
           </div>
@@ -355,7 +366,7 @@ export default function InboxPage() {
                             </p>
                           )}
                           <p className="text-sm whitespace-pre-wrap break-words leading-relaxed">{m.body}</p>
-                          <div className="flex gap-1.5 justify-end items-center mt-0.5 text-[10.5px] text-faint">
+                          <div className="flex gap-1.5 justify-end items-center mt-0.5 text-[11px] text-faint">
                             {!outgoing && m.sentiment === 'negative' && <span className="text-danger-ink font-medium">Unhappy</span>}
                             {!outgoing && m.intent && INTENT_LABEL[m.intent] && <span>{INTENT_LABEL[m.intent]}</span>}
                             <span title={new Date(m.created_at).toLocaleString()}>{clock(m.created_at)}</span>
@@ -384,7 +395,7 @@ export default function InboxPage() {
                     id="reply"
                     ref={composer}
                     value={replyText}
-                    onChange={(e) => setReplyText(e.target.value)}
+                    onChange={(e) => selectedId && setReplyText(selectedId, e.target.value)}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' && !e.shiftKey) {
                         e.preventDefault()
@@ -409,21 +420,20 @@ export default function InboxPage() {
 
         {/* Details */}
         {conversation && (
-          <aside className="hidden xl:flex w-72 shrink-0 border-l border-line flex-col overflow-y-auto">
-            <div className="p-5 text-center border-b border-line">
-              <Avatar name={displayName(conversation)} size="lg" className="mx-auto" />
-              <p className="text-sm font-semibold text-ink mt-2">{displayName(conversation)}</p>
-              <p className="text-xs text-muted mt-0.5 flex items-center justify-center gap-1">
-                <Phone className="w-3 h-3" /> +{conversation.contact_phone}
+          <aside className="hidden xl:flex w-64 shrink-0 border-l border-line flex-col overflow-y-auto">
+            <div className="p-4 border-b border-line">
+              <h3 className="text-xs font-medium text-faint mb-2">Customer</h3>
+              <p className="text-sm text-ink flex items-center gap-1.5 tabular-nums">
+                <Phone className="w-3.5 h-3.5 text-faint" /> +{conversation.contact_phone}
               </p>
-              <p className="text-[11px] text-faint mt-1">
+              <p className="text-xs text-muted mt-1">
                 {conversation.provider === 'cloud_api' ? 'WhatsApp Business number' : 'QR demo connection'}
               </p>
             </div>
 
             <div className="p-4 space-y-4">
               <div>
-                <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-faint mb-2">Open complaint</p>
+                <h3 className="text-xs font-medium text-faint mb-2">Open complaint</h3>
                 {openTicket ? (
                   <div className="rounded-xl ring-1 ring-line p-3 space-y-2">
                     <div className="flex flex-wrap gap-1.5">
@@ -446,7 +456,7 @@ export default function InboxPage() {
 
               {pastTickets.length > 0 && (
                 <div>
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-faint mb-2">Resolved before</p>
+                  <h3 className="text-xs font-medium text-faint mb-2">Resolved before</h3>
                   <ul className="space-y-2">
                     {pastTickets.slice(0, 5).map((t) => (
                       <li key={t.id} className="text-xs text-muted">

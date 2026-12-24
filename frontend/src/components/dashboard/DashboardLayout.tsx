@@ -89,13 +89,12 @@ function WhatsAppStatus({ whatsapp }: { whatsapp?: Badges['whatsapp'] }) {
     <Link
       href="/dashboard/chatbot"
       className={cn(
-        'inline-flex items-center gap-2 h-8 px-3 rounded-full text-xs font-medium ring-1 ring-inset transition-colors',
+        'tap inline-flex items-center gap-2 h-8 px-3 rounded-full text-xs font-medium ring-1 ring-inset transition-colors',
         connected ? 'bg-ok-soft text-ok-ink ring-ok/20 hover:bg-ok-soft/70' : 'bg-warn-soft text-warn-ink ring-warn/25 hover:bg-warn-soft/70'
       )}
       title={connected ? `Connected${whatsapp.number ? ` as ${whatsapp.number}` : ''}` : 'Connect your WhatsApp number'}
     >
       <span className="relative flex w-2 h-2">
-        {connected && <span className="absolute inset-0 rounded-full bg-ok animate-ping opacity-60" />}
         <span className={cn('relative w-2 h-2 rounded-full', connected ? 'bg-ok' : 'bg-warn')} />
       </span>
       <span className="hidden sm:inline">
@@ -126,20 +125,20 @@ function UserMenu({ user, onLogout }: { user: StoredUser; onLogout: () => void }
   return (
     <div ref={ref} className="relative">
       {open && (
-        <div className="absolute bottom-full left-0 right-0 mb-2 card shadow-pop p-1.5 animate-in z-10" role="menu">
+        <div className="absolute bottom-full left-0 right-0 mb-2 card shadow-pop p-1.5 animate-in z-10">
           <div className="px-2.5 py-2">
             <p className="text-sm font-medium text-ink truncate">{name}</p>
             <p className="text-xs text-muted truncate">{user.email}</p>
           </div>
           <div className="px-2.5 pb-2.5 pt-1">
-            <p className="text-[11px] font-medium text-faint mb-1.5">Appearance</p>
+            <p className="text-xs font-medium text-faint mb-1.5">Appearance</p>
             <ThemePicker />
           </div>
           <div className="border-t border-line my-1" />
-          <Link href="/help" role="menuitem" className="flex items-center gap-2.5 px-2.5 h-9 rounded-lg text-sm text-ink hover:bg-subtle">
+          <Link href="/help" className="tap flex items-center gap-2.5 px-2.5 h-9 rounded-lg text-sm text-ink hover:bg-subtle">
             <HelpCircle className="w-4 h-4 text-muted" /> Help & setup guide
           </Link>
-          <button onClick={onLogout} role="menuitem" className="w-full flex items-center gap-2.5 px-2.5 h-9 rounded-lg text-sm text-ink hover:bg-subtle">
+          <button onClick={onLogout} className="tap w-full flex items-center gap-2.5 px-2.5 h-9 rounded-lg text-sm text-ink hover:bg-subtle">
             <LogOut className="w-4 h-4 text-muted" /> Log out
           </button>
         </div>
@@ -147,7 +146,6 @@ function UserMenu({ user, onLogout }: { user: StoredUser; onLogout: () => void }
       <button
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        aria-haspopup="menu"
         className="w-full flex items-center gap-2.5 p-2 rounded-lg hover:bg-subtle text-left transition-colors"
       >
         <Avatar name={name} size="sm" />
@@ -165,6 +163,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
   const pathname = usePathname()
   const router = useRouter()
   const [drawerOpen, setDrawerOpen] = useState(false)
+  const drawer = useRef<HTMLElement>(null)
   const [user, setUser] = useState<StoredUser | null>(null)
   const [badges, setBadges] = useState<Badges>({ needs_human: 0 })
 
@@ -190,11 +189,32 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
 
   useEffect(() => setDrawerOpen(false), [pathname])
 
+  // Browser tab title, so several open tabs can be told apart
+  useEffect(() => {
+    const page = sections.flatMap((s) => s.items).find((item) => isActive(pathname, item.href))
+    const waiting = badges.needs_human ? `(${badges.needs_human}) ` : ''
+    const title = `${waiting}${page ? `${page.name} · ` : ''}WhatsApp Auto`
+    const apply = () => { if (document.title !== title) document.title = title }
+    apply()
+    // Next.js can write the site-wide title after this runs, so put ours back
+    const observer = new MutationObserver(apply)
+    observer.observe(document.head, { childList: true, subtree: true, characterData: true })
+    return () => {
+      observer.disconnect()
+      document.title = 'WhatsApp Auto'
+    }
+  }, [pathname, badges.needs_human])
+
   useEffect(() => {
     if (!drawerOpen) return
+    const previous = document.activeElement as HTMLElement | null
+    drawer.current?.querySelector<HTMLElement>('button')?.focus()
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setDrawerOpen(false) }
     document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      previous?.focus?.()
+    }
   }, [drawerOpen])
 
   const handleLogout = () => {
@@ -208,7 +228,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
     <nav className="flex-1 overflow-y-auto px-3 py-2" aria-label="Main">
       {sections.map((section, i) => (
         <div key={section.title || i} className={i ? 'mt-6' : ''}>
-          {section.title && <p className="px-2.5 mb-1.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-faint">{section.title}</p>}
+          {section.title && <p className="px-2.5 mb-1.5 text-xs font-medium text-faint">{section.title}</p>}
           <ul className="space-y-0.5">
             {section.items.map((item) => {
               const active = isActive(pathname, item.href)
@@ -220,7 +240,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
                     href={item.href}
                     aria-current={active ? 'page' : undefined}
                     className={cn(
-                      'group relative flex items-center gap-2.5 h-9 px-2.5 rounded-lg text-sm font-medium transition-colors',
+                      'tap group relative flex items-center gap-2.5 h-9 px-2.5 rounded-lg text-sm font-medium transition-colors',
                       active ? 'bg-brand-soft text-brand-ink' : 'text-muted hover:bg-subtle hover:text-ink'
                     )}
                   >
@@ -252,7 +272,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
           <Logo />
           <span className="text-[15px] font-semibold tracking-tight text-ink">WhatsApp Auto</span>
         </Link>
-        <button onClick={() => setDrawerOpen(false)} className="lg:hidden p-1.5 -mr-1.5 rounded-lg text-muted hover:bg-subtle" aria-label="Close menu">
+        <button onClick={() => setDrawerOpen(false)} className="lg:hidden tap-icon flex items-center justify-center p-1.5 -mr-1.5 rounded-lg text-muted hover:bg-subtle" aria-label="Close menu">
           <X className="w-5 h-5" />
         </button>
       </div>
@@ -275,17 +295,17 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
         {/* Mobile drawer */}
         {drawerOpen && (
           <div className="lg:hidden fixed inset-0 z-50">
-            <div className="absolute inset-0 bg-black/40 backdrop-blur-[2px] animate-in" onClick={() => setDrawerOpen(false)} aria-hidden />
-            <aside className="absolute inset-y-0 left-0 w-[280px] max-w-[85vw] bg-surface shadow-pop animate-in" aria-label="Menu">{sidebar}</aside>
+            <div className="absolute inset-0 bg-black/50 animate-in" onClick={() => setDrawerOpen(false)} aria-hidden />
+            <aside ref={drawer} role="dialog" aria-modal="true" className="absolute inset-y-0 left-0 w-[280px] max-w-[85vw] bg-surface shadow-pop animate-in" aria-label="Menu">{sidebar}</aside>
           </div>
         )}
 
-        <div className="flex-1 flex flex-col min-w-0">
+        <div className="flex-1 flex flex-col min-w-0" inert={drawerOpen}>
           <header className="h-14 shrink-0 flex items-center gap-2 px-4 sm:px-6 border-b border-line bg-surface/80 backdrop-blur supports-[backdrop-filter]:bg-surface/70">
-            <button onClick={() => setDrawerOpen(true)} className="lg:hidden p-2 -ml-2 rounded-lg text-muted hover:bg-subtle" aria-label="Open menu">
+            <button onClick={() => setDrawerOpen(true)} className="lg:hidden tap-icon flex items-center justify-center p-2 -ml-2 rounded-lg text-muted hover:bg-subtle" aria-label="Open menu">
               <Menu className="w-5 h-5" />
             </button>
-            <Link href="/dashboard" className="lg:hidden flex items-center gap-2 mr-auto">
+            <Link href="/dashboard" className="lg:hidden flex items-center gap-2 mr-auto" aria-label="Home">
               <Logo />
             </Link>
             <div className="hidden lg:block flex-1" />

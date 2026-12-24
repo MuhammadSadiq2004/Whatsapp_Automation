@@ -27,26 +27,28 @@ type IconType = ComponentType<{ className?: string }>
 
 /* ------------------------------------------------------------------ Button */
 
-type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'soft'
+type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'soft' | 'onBrand'
 type Size = 'sm' | 'md' | 'lg' | 'icon' | 'icon-sm'
 
 const buttonBase =
-  'inline-flex items-center justify-center gap-2 font-medium rounded-lg transition-colors select-none whitespace-nowrap disabled:opacity-50 disabled:pointer-events-none focus-visible:outline-none focus-visible:ring-4'
+  'inline-flex items-center justify-center gap-2 font-medium rounded-lg transition-colors select-none whitespace-nowrap disabled:opacity-50 disabled:pointer-events-none active:opacity-80 tap'
 
 const variants: Record<Variant, string> = {
-  primary: 'bg-brand text-white shadow-sm hover:bg-brand-strong focus-visible:ring-brand/25',
-  secondary: 'bg-surface text-ink border border-line shadow-sm hover:bg-subtle hover:border-line-strong focus-visible:ring-brand/15',
-  ghost: 'text-muted hover:bg-subtle hover:text-ink focus-visible:ring-brand/15',
-  danger: 'bg-danger text-white shadow-sm hover:bg-danger/90 focus-visible:ring-danger/25',
-  soft: 'bg-brand-soft text-brand-ink hover:bg-brand-soft/70 focus-visible:ring-brand/20',
+  primary: 'bg-brand text-white shadow-sm hover:bg-brand-strong',
+  secondary: 'bg-surface text-ink border border-line shadow-sm hover:bg-subtle hover:border-line-strong',
+  ghost: 'text-muted hover:bg-subtle hover:text-ink',
+  danger: 'bg-danger text-white shadow-sm hover:bg-danger/90',
+  soft: 'bg-brand-soft text-brand-ink hover:bg-brand-soft/70',
+  // For use on a solid green band, in either theme
+  onBrand: 'bg-white text-[#0b6a3b] shadow-sm hover:bg-white/90 focus-visible:outline-white',
 }
 
 const sizes: Record<Size, string> = {
   sm: 'h-8 px-3 text-[13px]',
   md: 'h-9 px-3.5 text-sm',
   lg: 'h-11 px-5 text-[15px]',
-  icon: 'h-9 w-9',
-  'icon-sm': 'h-8 w-8',
+  icon: 'h-9 w-9 tap-icon',
+  'icon-sm': 'h-8 w-8 tap-icon',
 }
 
 export const buttonClass = (variant: Variant = 'secondary', size: Size = 'md', className?: string) =>
@@ -278,17 +280,17 @@ export function Segmented<T extends string>({
   items, value, onChange, label, size = 'md',
 }: { items: SegmentItem<T>[]; value: T; onChange: (v: T) => void; label: string; size?: 'sm' | 'md' }) {
   return (
-    <div role="tablist" aria-label={label} className="inline-flex max-w-full overflow-x-auto rounded-lg bg-subtle p-1 ring-1 ring-inset ring-line">
+    <div role="group" aria-label={label} className="inline-flex max-w-full overflow-x-auto rounded-lg bg-subtle p-1 ring-1 ring-inset ring-line">
       {items.map((item) => {
         const active = item.value === value
         return (
           <button
             key={item.value}
-            role="tab"
-            aria-selected={active}
+            type="button"
+            aria-pressed={active}
             onClick={() => onChange(item.value)}
             className={cn(
-              'inline-flex items-center gap-1.5 rounded-md font-medium whitespace-nowrap transition-colors',
+              'tap inline-flex items-center gap-1.5 rounded-md font-medium whitespace-nowrap transition-colors focus-visible:-outline-offset-2',
               size === 'sm' ? 'px-2.5 h-7 text-xs' : 'px-3 h-8 text-[13px]',
               active ? 'bg-surface text-ink shadow-sm ring-1 ring-line' : 'text-muted hover:text-ink'
             )}
@@ -297,7 +299,7 @@ export function Segmented<T extends string>({
             {item.count !== undefined && (
               <span
                 className={cn(
-                  'min-w-[18px] h-[18px] px-1 rounded-full text-[10.5px] font-semibold tabular-nums inline-flex items-center justify-center',
+                  'min-w-[18px] h-[18px] px-1 rounded-full text-[11px] font-semibold tabular-nums inline-flex items-center justify-center',
                   item.tone === 'danger' && item.count > 0 ? 'bg-danger text-white' : active ? 'bg-subtle text-ink' : 'bg-line/70 text-muted'
                 )}
               >
@@ -328,12 +330,19 @@ export function Modal({
 }) {
   const panel = useRef<HTMLDivElement>(null)
   const titleId = useId()
+  // Kept in a ref: parents pass a new onClose on every render, and re-running
+  // the effect below would move the cursor back to the first field while typing
+  const latest = useRef({ onClose, busy })
+  useEffect(() => { latest.current = { onClose, busy } })
 
   useEffect(() => {
     if (!open) return
     const previous = document.activeElement as HTMLElement | null
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !busy) onClose()
+      // With a confirm box on top of a form, only the top one reacts
+      const dialogs = document.querySelectorAll('[role="dialog"]')
+      if (dialogs[dialogs.length - 1] !== panel.current) return
+      if (e.key === 'Escape' && !latest.current.busy) latest.current.onClose()
       if (e.key === 'Tab' && panel.current) {
         // Keep keyboard focus inside the dialog
         const nodes = panel.current.querySelectorAll<HTMLElement>('a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])')
@@ -346,9 +355,10 @@ export function Modal({
     document.addEventListener('keydown', onKey)
     const overflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
-    // Focus the first field, or the dialog itself
+    // Focus the first field, or the dialog itself, unless autoFocus already chose one
     requestAnimationFrame(() => {
-      const target = panel.current?.querySelector<HTMLElement>('[autofocus],input:not([disabled]),select,textarea') || panel.current
+      if (panel.current?.contains(document.activeElement)) return
+      const target = panel.current?.querySelector<HTMLElement>('input:not([disabled]),select,textarea') || panel.current
       target?.focus()
     })
     return () => {
@@ -356,14 +366,14 @@ export function Modal({
       document.body.style.overflow = overflow
       previous?.focus?.()
     }
-  }, [open, busy, onClose])
+  }, [open])
 
   if (!open || typeof document === 'undefined') return null
   const width = size === 'sm' ? 'max-w-md' : size === 'lg' ? 'max-w-2xl' : 'max-w-lg'
 
   return createPortal(
     <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center p-0 sm:p-4">
-      <div className="absolute inset-0 bg-black/40 backdrop-blur-[2px] animate-in" onClick={() => !busy && onClose()} aria-hidden />
+      <div className="absolute inset-0 bg-black/50 animate-in" onClick={() => !busy && onClose()} aria-hidden />
       <div
         ref={panel}
         role="dialog"
@@ -392,32 +402,28 @@ export function Modal({
 /* ------------------------------------------------------------------- Stat */
 
 export function Stat({
-  label, value, hint, icon: Icon, href, tone = 'neutral', loading,
-}: { label: ReactNode; value: ReactNode; hint?: ReactNode; icon?: IconType; href?: string; tone?: Tone; loading?: boolean }) {
-  const iconTone: Record<Tone, string> = {
-    neutral: 'bg-subtle text-muted', brand: 'bg-brand-soft text-brand-ink', ok: 'bg-ok-soft text-ok-ink', warn: 'bg-warn-soft text-warn-ink',
-    danger: 'bg-danger-soft text-danger-ink', info: 'bg-info-soft text-info-ink', violet: 'bg-violet-soft text-violet-ink',
-  }
+  label, value, hint, icon: Icon, href, alert, loading,
+}: {
+  label: ReactNode; value: ReactNode; hint?: ReactNode; icon?: IconType; href?: string; loading?: boolean
+  /** Something here needs attention. Color is used only for this. */
+  alert?: boolean
+}) {
   const body = (
     <>
       <div className="flex items-center justify-between gap-3">
         <span className="text-[13px] font-medium text-muted">{label}</span>
-        {Icon && (
-          <span className={cn('w-8 h-8 rounded-lg flex items-center justify-center', iconTone[tone])}>
-            <Icon className="w-4 h-4" />
-          </span>
-        )}
+        {Icon && <Icon className={cn('w-[18px] h-[18px]', alert ? 'text-danger-ink' : 'text-faint')} />}
       </div>
       {loading ? (
         <Skeleton className="h-8 w-20 mt-2" />
       ) : (
         <p className="text-[28px] leading-9 font-semibold tracking-tight text-ink tabular-nums mt-1">{value}</p>
       )}
-      {hint && <p className="text-xs text-muted mt-1 truncate">{hint}</p>}
+      {hint && <p className={cn('text-xs mt-1', alert ? 'text-danger-ink font-medium' : 'text-muted')}>{hint}</p>}
     </>
   )
   return href ? (
-    <Link href={href} className="card p-4 block transition-shadow hover:shadow-pop hover:border-line-strong focus-visible:ring-4 focus-visible:ring-brand/15">
+    <Link href={href} className="card p-4 block transition-colors hover:border-line-strong hover:bg-subtle/50">
       {body}
     </Link>
   ) : (
@@ -477,7 +483,7 @@ export function Alert({
         {action && <div className="mt-2.5 flex flex-wrap gap-2">{action}</div>}
       </div>
       {onDismiss && (
-        <button onClick={onDismiss} className="shrink-0 -m-1 p-1 rounded-md opacity-70 hover:opacity-100" aria-label="Dismiss">
+        <button onClick={onDismiss} className="shrink-0 -m-1.5 p-1.5 h-fit rounded-md hover:bg-black/5 dark:hover:bg-white/10" aria-label="Dismiss">
           <X className="w-4 h-4" />
         </button>
       )}
@@ -489,7 +495,10 @@ export function Alert({
 
 export function Avatar({ name, size = 'md', className }: { name: string; size?: 'sm' | 'md' | 'lg'; className?: string }) {
   const parts = (name || '?').trim().split(/\s+/).filter(Boolean)
-  const letters = ((parts[0]?.[0] || '?') + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase()
+  // Unnamed customers are shown by phone number: use its last two digits
+  const letters = /^\+?\d+$/.test(name || '')
+    ? name.slice(-2)
+    : ((parts[0]?.[0] || '?') + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase()
   // Stable color per name
   const palette = ['bg-brand-soft text-brand-ink', 'bg-info-soft text-info-ink', 'bg-violet-soft text-violet-ink', 'bg-warn-soft text-warn-ink', 'bg-ok-soft text-ok-ink']
   let h = 0

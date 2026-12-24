@@ -3,14 +3,15 @@
 import { useCallback, useEffect, useState } from 'react'
 import { getUserEmail } from '@/lib/auth'
 import { listTemplates, syncTemplates, type WhatsAppTemplate } from '@/lib/campaignApi'
-import { ExternalLink, Loader, RefreshCw, Sparkles } from '@/components/Icons'
+import { ExternalLink, RefreshCw, Sparkles } from '@/components/Icons'
+import { Alert, Badge, Button, ButtonLink, Card, EmptyState, LoadingRows, PageHeader, type Tone } from '@/components/ui'
 
-const STATUS_STYLES: Record<string, string> = {
-  APPROVED: 'bg-ok-soft text-ok-ink',
-  PENDING: 'bg-warn-soft text-warn-ink',
-  REJECTED: 'bg-danger-soft text-danger-ink',
-  PAUSED: 'bg-warn-soft text-warn-ink',
-  DISABLED: 'bg-line-strong text-ink',
+const STATUS_TONE: Record<string, Tone> = {
+  APPROVED: 'ok',
+  PENDING: 'warn',
+  REJECTED: 'danger',
+  PAUSED: 'warn',
+  DISABLED: 'neutral',
 }
 
 export default function TemplatesPage() {
@@ -51,67 +52,53 @@ export default function TemplatesPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-end justify-between gap-4 flex-wrap">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-ink mb-1">Message Templates</h1>
-          <p className="text-muted max-w-2xl">
-            WhatsApp only allows promotional messages through templates that Meta has approved. Create them in WhatsApp Manager, then sync them here.
-          </p>
-        </div>
-        <div className="flex gap-2">
-          <a
-            href="https://business.facebook.com/wa/manage/message-templates/"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="px-4 py-2 bg-surface text-ink rounded-lg hover:bg-line flex items-center gap-2 text-sm"
-          >
-            <ExternalLink className="w-4 h-4" /> WhatsApp Manager
-          </a>
-          <button
-            onClick={sync}
-            disabled={syncing}
-            className="px-4 py-2 bg-brand hover:bg-brand-strong text-white rounded-lg font-semibold disabled:opacity-50 flex items-center gap-2 text-sm"
-          >
-            <RefreshCw className={`w-4 h-4 ${syncing ? 'animate-spin' : ''}`} /> {syncing ? 'Syncing...' : 'Sync from Meta'}
-          </button>
-        </div>
-      </div>
+      <PageHeader
+        title="Templates"
+        description="WhatsApp only allows promotional messages through templates that Meta has approved. Create them in WhatsApp Manager, then sync them here."
+        actions={
+          <>
+            <ButtonLink external href="https://business.facebook.com/wa/manage/message-templates/" icon={ExternalLink}>WhatsApp Manager</ButtonLink>
+            <Button variant="primary" icon={RefreshCw} loading={syncing} onClick={sync}>Sync from Meta</Button>
+          </>
+        }
+      />
 
-      {error && <div className="bg-danger-soft border border-danger/30 rounded-lg p-4 text-danger-ink text-sm">{error}</div>}
+      {error && <Alert tone="danger">{error}</Alert>}
 
       {loading ? (
-        <div className="text-muted flex items-center gap-2"><Loader className="w-4 h-4 animate-spin" /> Loading...</div>
+        <Card><LoadingRows rows={3} /></Card>
       ) : templates.length === 0 ? (
-        <div className="bg-surface rounded-xl p-10 border border-line text-center text-muted">
-          <Sparkles className="w-10 h-10 mx-auto mb-3" />
-          <p>No templates yet. Create a <span className="text-ink">Marketing</span> template in WhatsApp Manager, wait for approval, then click <span className="text-ink">Sync from Meta</span>.</p>
-        </div>
+        <Card>
+          <EmptyState icon={Sparkles} title="No templates yet">
+            Create a <b className="text-ink">Marketing</b> template in WhatsApp Manager, wait for approval, then choose <b className="text-ink">Sync from Meta</b>.
+          </EmptyState>
+        </Card>
       ) : (
         <>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          <ul className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {templates.map((t) => (
-              <div key={t.id} className="bg-surface rounded-xl p-5 border border-line flex flex-col gap-3">
+              <Card as="li" key={t.id} className="p-5 flex flex-col gap-3">
                 <div className="flex justify-between items-start gap-2">
                   <div className="min-w-0">
-                    <h3 className="text-ink font-semibold break-words">{t.name}</h3>
-                    <p className="text-xs text-muted">{t.language} · {t.category ? t.category.charAt(0) + t.category.slice(1).toLowerCase() : '—'}</p>
+                    <h2 className="text-[15px] text-ink font-semibold break-words">{t.name}</h2>
+                    <p className="text-xs text-muted">{t.language} · {t.category ? t.category.charAt(0) + t.category.slice(1).toLowerCase() : 'No category'}</p>
                   </div>
-                  <span className={`px-2 py-0.5 rounded text-xs whitespace-nowrap ${STATUS_STYLES[t.status || ''] || 'bg-line-strong text-ink'}`}>
+                  <Badge tone={STATUS_TONE[t.status || ''] || 'neutral'} dot>
                     {t.status ? t.status.charAt(0) + t.status.slice(1).toLowerCase() : 'Unknown'}
-                  </span>
+                  </Badge>
                 </div>
-                <p className="text-sm text-ink bg-subtle rounded-lg p-3 whitespace-pre-wrap flex-1">{t.body_text || '(no text body)'}</p>
-                <p className="text-xs text-faint">
+                <p className="text-sm text-ink bg-brand-soft ring-1 ring-inset ring-brand/15 rounded-2xl rounded-br-md px-3.5 py-2.5 whitespace-pre-wrap break-words flex-1">{t.body_text || '(no text body)'}</p>
+                <p className="text-xs text-muted">
                   {t.status === 'APPROVED' && t.category === 'MARKETING'
                     ? 'Can be used for campaigns'
                     : t.category !== 'MARKETING'
                       ? 'Not a marketing template: not used for campaigns'
                       : 'Usable once Meta approves it'}
                 </p>
-              </div>
+              </Card>
             ))}
-          </div>
-          {lastSync && <p className="text-xs text-faint">Last synced {lastSync.toLocaleString()}</p>}
+          </ul>
+          {lastSync && <p className="text-xs text-faint">Last synced {lastSync.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</p>}
         </>
       )}
     </div>

@@ -60,7 +60,7 @@ const settleQrWaiters = (userUuid, { value, error }) => {
  * Get auth state directory for a user UUID
  */
 const getAuthStateDir = (userUuid) => {
-  const authDir = path.join(__dirname, '..', 'auth_states', userUuid);
+  const authDir = path.join(process.env.WHATSAPP_AUTH_DIR || path.join(__dirname, '..', 'auth_states'), userUuid);
   return authDir;
 };
 

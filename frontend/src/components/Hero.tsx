@@ -1,134 +1,84 @@
 'use client'
 
-import React, { useEffect, useState } from 'react';
-import { motion } from 'framer-motion';
-import Link from 'next/link';
-import { Lock, ArrowRight } from './Icons';
+import { motion, type Variants } from 'framer-motion';
+import { Bot, Check, ShoppingBag } from './Icons';
+import { Badge, ButtonLink, cn } from './ui';
 
-const Hero = () => {
-  const [currentChipIndex, setCurrentChipIndex] = useState(0);
-  
-  const chips = [
-    "Campaigns",
-    "Chatbot Orders",
-    "Complaint Tracking",
-    "Shared Inbox"
-  ];
+// A made-up chat that follows the bot's real order flow: answer, priced summary, YES, order.
+const CHAT: { from: 'customer' | 'bot'; text: string }[] = [
+  { from: 'customer', text: 'Hi, do you have the classic tee in navy?' },
+  { from: 'bot', text: 'Yes, navy is in stock in S to XL. It’s Rs. 1,500.' },
+  { from: 'customer', text: '2 in large please' },
+  { from: 'bot', text: '2 × Classic Tee, navy, L\nTotal: Rs. 3,000\n\nReply YES to confirm.' },
+  { from: 'customer', text: 'YES' },
+];
 
-  useEffect(() => {
-    const interval = setInterval(() => {
-      setCurrentChipIndex((prev) => (prev + 1) % chips.length);
-    }, 2000);
-    return () => clearInterval(interval);
-  }, [chips.length]);
+const list: Variants = { hidden: {}, shown: { transition: { staggerChildren: 0.35, delayChildren: 0.2 } } };
+const item: Variants = { hidden: { opacity: 0, y: 8 }, shown: { opacity: 1, y: 0, transition: { duration: 0.3, ease: 'easeOut' } } };
 
+/** The product in one picture: a chat on the left becomes an order on the right. */
+function ChatToOrder() {
   return (
-    <section className="relative min-h-screen flex items-center justify-center overflow-hidden bg-canvas">
-      {/* Background Pattern/Noise */}
-      <div className="absolute inset-0 opacity-5">
-        <div className="absolute inset-0" style={{
-          backgroundImage: `url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%23ffffff' fill-opacity='1'%3E%3Cpath d='M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E")`,
-        }}></div>
-      </div>
-
-      {/* Main Content */}
-      <div className="relative z-10 container mx-auto px-4 py-20">
-        <motion.div
-          className="max-w-5xl mx-auto text-center"
-          initial={{ opacity: 0, y: 30 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6 }}
-        >
-          {/* Trust Badge */}
-          <motion.div
-            className="inline-flex items-center gap-2 bg-brand-soft backdrop-blur-sm px-5 py-2.5 rounded-full mb-8"
-            initial={{ opacity: 0, scale: 0.8 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ duration: 0.4, delay: 0.2 }}
-          >
-            <Lock className="w-4 h-4 text-brand-ink" />
-            <span className="text-sm font-medium text-ink">
-              Uses WhatsApp's official Cloud API
-            </span>
-          </motion.div>
-
-          {/* Headline */}
-          <motion.h1
-            className="text-5xl md:text-7xl lg:text-8xl font-bold mb-6 text-balance leading-tight"
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6, delay: 0.3 }}
-          >
-            <span className="text-ink">Automate</span>
-            <br />
-            <span className="text-ink">WhatsApp. </span>
-            <span className="text-brand-ink">At Scale.</span>
-          </motion.h1>
-
-          {/* Subheadline */}
-          <motion.p
-            className="text-lg md:text-xl text-ink mb-10 max-w-3xl mx-auto leading-relaxed"
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6, delay: 0.4 }}
-          >
-            Send campaigns, answer customers, and take orders on WhatsApp—without lifting a finger.
-          </motion.p>
-
-          {/* CTAs */}
-          <motion.div
-            className="flex flex-col sm:flex-row gap-4 justify-center mb-10"
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6, delay: 0.5 }}
-          >
-            <Link
-              href="/signup"
-              className="group px-10 py-4 bg-brand hover:bg-brand-strong text-white rounded-xl font-semibold text-lg transition-all duration-200 shadow-lg hover:shadow-xl focus-ring flex items-center justify-center gap-2"
-            >
-              Start Now
-              <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform duration-200" />
-            </Link>
-            <Link
-              href="/signup"
-              className="px-10 py-4 bg-transparent border-2 border-line-strong text-ink hover:bg-subtle hover:border-faint rounded-xl font-semibold text-lg transition-all duration-200 focus-ring backdrop-blur-sm"
-            >
-              Sign Up
-            </Link>
-          </motion.div>
-
-          {/* Floating Chips */}
-          <motion.div
-            className="flex flex-wrap gap-3 justify-center"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ duration: 0.6, delay: 0.6 }}
-          >
-            {chips.map((chip, index) => (
-              <motion.div
-                key={chip}
-                className={`px-5 py-2.5 rounded-full text-sm font-medium transition-all duration-300 ${
-                  index === currentChipIndex
-                    ? 'bg-brand text-white shadow-lg scale-105'
-                    : 'bg-surface text-muted border border-line'
-                }`}
-                animate={{
-                  y: index === currentChipIndex ? [0, -5, 0] : 0,
-                }}
-                transition={{
-                  duration: 1,
-                  repeat: index === currentChipIndex ? Infinity : 0,
-                  ease: "easeInOut"
-                }}
+    <motion.figure variants={list} initial="hidden" animate="shown" className="relative w-full max-w-md mx-auto lg:mr-0">
+      <div className="rounded-2xl bg-surface ring-1 ring-line shadow-pop overflow-hidden">
+        <div className="flex items-center gap-3 px-4 h-14 border-b border-line">
+          <span className="w-8 h-8 rounded-full bg-brand text-white flex items-center justify-center"><Bot className="w-4 h-4" /></span>
+          <span className="text-sm font-semibold text-ink">Your shop</span>
+          <span className="ml-auto text-xs text-muted">Bot is replying</span>
+        </div>
+        <ol className="bg-canvas px-4 pt-4 pb-20 space-y-2">
+          {CHAT.map((m) => (
+            <motion.li key={m.text} variants={item} className={cn('flex', m.from === 'bot' ? 'justify-end' : 'justify-start')}>
+              <p
+                className={cn(
+                  'max-w-[80%] rounded-2xl px-3.5 py-2 text-sm text-ink whitespace-pre-line ring-1',
+                  m.from === 'bot' ? 'bg-brand-soft ring-brand/15 rounded-br-md' : 'bg-surface ring-line rounded-bl-md'
+                )}
               >
-                {chip}
-              </motion.div>
-            ))}
-          </motion.div>
-        </motion.div>
+                <span className="sr-only">{m.from === 'bot' ? 'Bot: ' : 'Customer: '}</span>
+                {m.text}
+              </p>
+            </motion.li>
+          ))}
+        </ol>
       </div>
-    </section>
+
+      <motion.div variants={item} className="absolute left-4 right-4 sm:left-auto sm:-right-6 sm:w-80 -bottom-8 rounded-xl bg-surface ring-1 ring-line shadow-pop p-4">
+        <div className="flex items-center gap-2">
+          <ShoppingBag className="w-4 h-4 text-brand-ink" />
+          <span className="text-sm font-semibold text-ink">New order</span>
+          <Badge tone="ok" className="ml-auto"><Check className="w-3 h-3" /> Confirmed by customer</Badge>
+        </div>
+        <div className="flex items-baseline justify-between gap-3 mt-3">
+          <span className="text-sm text-muted">2 × Classic Tee, navy, L</span>
+          <span className="text-lg font-semibold text-ink tabular-nums whitespace-nowrap">Rs. 3,000</span>
+        </div>
+      </motion.div>
+
+      <figcaption className="absolute -bottom-16 inset-x-0 text-center text-xs text-muted">Example chat</figcaption>
+    </motion.figure>
   );
-};
+}
+
+const Hero = () => (
+  <section className="bg-canvas overflow-x-clip">
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-28 pb-28 lg:pt-36 lg:pb-32 grid lg:grid-cols-[1.1fr_1fr] gap-14 lg:gap-16 items-center">
+      <div className="text-center lg:text-left">
+        <h1 className="text-4xl sm:text-5xl lg:text-6xl font-bold tracking-tight text-ink text-balance leading-[1.08]">
+          Turn WhatsApp chats into <span className="text-brand-ink">orders</span>
+        </h1>
+        <p className="text-lg text-muted mt-5 max-w-xl mx-auto lg:mx-0 text-pretty">
+          A bot that answers customers from your own products and policies, takes their orders, and calls you in when someone needs a person.
+        </p>
+        <div className="flex flex-col sm:flex-row gap-3 justify-center lg:justify-start mt-8">
+          <ButtonLink href="/signup" variant="primary" size="lg">Create an account</ButtonLink>
+          <ButtonLink href="#how-it-works" size="lg">See how it works</ButtonLink>
+        </div>
+        <p className="text-sm text-muted mt-5">Works with WhatsApp&apos;s official Cloud API.</p>
+      </div>
+      <ChatToOrder />
+    </div>
+  </section>
+);
 
 export default Hero;

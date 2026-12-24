@@ -74,7 +74,7 @@ const autoInitializeWhatsApp = async () => {
   try {
     console.log('\n🔍 Checking for existing WhatsApp connections...');
     
-    const authStatesDir = path.join(__dirname, 'auth_states');
+    const authStatesDir = process.env.WHATSAPP_AUTH_DIR || path.join(__dirname, 'auth_states');
     
     if (!fs.existsSync(authStatesDir)) {
       console.log('✅ No auth_states directory found - this is normal on first startup');

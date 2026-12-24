@@ -19,7 +19,7 @@
     --line-strong: 208 213 221;
     --ink: 16 24 40;
     --muted: 71 84 103;
-    --faint: 132 142 158;
+    --faint: 96 107 124;
 
     --brand: 16 132 74;
     --brand-strong: 11 106 59;
@@ -53,7 +53,7 @@
     --line-strong: 62 69 81;
     --ink: 236 239 243;
     --muted: 163 171 184;
-    --faint: 115 124 138;
+    --faint: 140 149 163;
 
     --brand: 21 128 61;
     --brand-strong: 22 150 72;
@@ -77,6 +77,23 @@
     --violet-ink: 196 181 253;
 
     color-scheme: dark;
+  }
+
+  /* "Increase contrast" in the computer's settings */
+  @media (prefers-contrast: more) {
+    :root {
+      --line: 152 162 179;
+      --line-strong: 102 112 133;
+      --muted: 52 64 84;
+      --faint: 71 84 103;
+    }
+
+    .dark {
+      --line: 98 106 120;
+      --line-strong: 140 149 163;
+      --muted: 205 211 220;
+      --faint: 185 192 203;
+    }
   }
 
   html {
@@ -131,6 +148,24 @@
     @apply rounded-xl border border-line bg-surface shadow-card;
   }
 
+  /* Comfortable finger size on touch screens, compact with a mouse */
+  @media (pointer: coarse) {
+    .tap {
+      min-height: 44px;
+    }
+
+    .tap-icon {
+      min-width: 44px;
+      min-height: 44px;
+    }
+
+    /* iPhones zoom the page when a field's text is under 16px */
+    .field {
+      min-height: 44px;
+      font-size: 16px;
+    }
+  }
+
   .kbd {
     @apply rounded border border-line bg-subtle px-1.5 py-0.5 font-mono text-[11px] text-muted;
   }
@@ -142,7 +177,7 @@
   }
 
   .focus-ring {
-    @apply focus:outline-none focus:ring-2 focus:ring-brand focus:ring-offset-2;
+    outline-offset: 3px;
   }
 
   .gradient-bg {
