@@ -22,14 +22,14 @@ export default function PricingPage() {
     <PublicPage>
       <PageIntro title="Pricing">These are our planned prices. Nothing is charged yet.</PageIntro>
       <section className="bg-canvas" aria-label="Plans">
-        <div className="page py-12 md:py-20">
+        <div className="page section-y">
           <Slip paper="white" className="sm:!px-10 sm:!pt-6 sm:!pb-12">
             <ul className="divide-y divide-dashed divide-line-strong">
               {PLANS.map((plan) => (
                 <li key={plan.name} className="py-7 md:py-9 grid gap-x-8 gap-y-3 sm:grid-cols-2 lg:grid-cols-[1fr_18rem_1.2fr_11rem] lg:items-center">
-                  <h2 className="display text-2xl md:text-3xl">{plan.name}</h2>
+                  <h2 className="display text-[22px] md:text-2xl">{plan.name}</h2>
                   <p className="flex flex-wrap items-baseline gap-x-2 sm:row-start-2 lg:row-start-auto">
-                    <span className="display text-5xl md:text-6xl tabular-nums">{plan.price}</span>
+                    <span className="display text-4xl md:text-[44px] md:leading-none tabular-nums">{plan.price}</span>
                     <span className="text-sm text-muted">{plan.period}</span>
                   </p>
                   <div className="sm:row-span-2 lg:row-span-1">

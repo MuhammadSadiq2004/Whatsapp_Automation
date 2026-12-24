@@ -83,19 +83,19 @@ export default function FeaturesPage() {
         {FEATURES.filter((f) => f.example).map((f) => (
           <li key={f.title} className="py-10 md:py-14 grid md:grid-cols-2 gap-8 md:gap-16 items-center">
             <div>
-              <h2 className="display text-3xl md:text-[2.75rem] md:leading-[1.05]">{f.title}</h2>
-              <p className="text-lg text-muted mt-4 max-w-md text-pretty">{f.text}</p>
+              <h2 className="display text-[1.75rem] lg:text-4xl leading-[1.1]">{f.title}</h2>
+              <p className="text-[17px] leading-7 text-muted mt-3 max-w-[460px] text-pretty">{f.text}</p>
               <Points feature={f} />
             </div>
-            <div className="rounded-2xl bg-canvas px-5 py-10 sm:px-10 md:min-h-[24rem] flex flex-col justify-center">{f.example}</div>
+            <div className="rounded-xl border border-line bg-canvas px-5 py-10 sm:px-10 md:min-h-[21rem] flex flex-col justify-center">{f.example}</div>
           </li>
         ))}
       </ul>
       <div className="bg-canvas border-t border-line">
-        <ul className="page py-14 md:py-20 grid md:grid-cols-2 gap-x-16 gap-y-12">
+        <ul className="page section-y grid md:grid-cols-2 gap-x-16 gap-y-10">
           {FEATURES.filter((f) => !f.example).map((f) => (
-            <li key={f.title} className="border-t-2 border-ink pt-5">
-              <h2 className="display text-2xl">{f.title}</h2>
+            <li key={f.title} className="border-t border-line-strong pt-5">
+              <h2 className="display text-[22px]">{f.title}</h2>
               <p className="text-muted mt-2 max-w-md text-pretty">{f.text}</p>
               <Points feature={f} />
             </li>

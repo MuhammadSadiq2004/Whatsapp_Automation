@@ -20,10 +20,10 @@ export default function Slip({ paper, className = '', children }: { paper: Paper
 }
 
 /** Title line of a slip, with its status stamped on the right. */
-export function SlipHead({ title, stamp }: { title: string; stamp: string }) {
+export function SlipHead({ title, stamp, compact }: { title: string; stamp: string; compact?: boolean }) {
   return (
-    <div className="flex items-start justify-between gap-3 pb-3 border-b-2 border-ink">
-      <p className="font-bold text-xl leading-7">{title}</p>
+    <div className={`flex items-start justify-between gap-3 border-b-[1.5px] border-ink ${compact ? 'pb-2.5' : 'pb-3'}`}>
+      <p className={`font-bold leading-6 ${compact ? 'text-base' : 'text-[17px]'}`}>{title}</p>
       <p className="stamp">{stamp}</p>
     </div>
   );

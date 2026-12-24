@@ -41,9 +41,9 @@ export default function AboutPage() {
 
       <div className="page divide-y divide-line">
         <section className="py-12 md:py-16 grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] gap-6 lg:gap-16">
-          <h2 className="display text-2xl md:text-3xl">Why we made it</h2>
-          <div className="text-lg text-muted space-y-5 max-w-2xl text-pretty">
-            <p className="display text-3xl md:text-4xl leading-tight">When a shop sells on WhatsApp, the chat is the shop.</p>
+          <h2 className="display text-[22px] md:text-2xl">Why we made it</h2>
+          <div className="text-[17px] leading-7 text-muted space-y-4 max-w-[640px] text-pretty">
+            <p className="display text-[1.625rem] md:text-3xl leading-tight">When a shop sells on WhatsApp, the chat is the shop.</p>
             <p>
               The same questions about price, stock and delivery come in all day,
               and an order can get lost between two other conversations.
@@ -57,12 +57,12 @@ export default function AboutPage() {
         </section>
 
         <section className="py-12 md:py-16 grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] gap-6 lg:gap-16">
-          <h2 className="display text-2xl md:text-3xl">Questions</h2>
+          <h2 className="display text-[22px] md:text-2xl">Questions</h2>
           <Faq items={FAQS} />
         </section>
 
         <section className="py-12 md:py-16 grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] gap-6 lg:gap-16">
-          <h2 className="display text-2xl md:text-3xl">Contact</h2>
+          <h2 className="display text-[22px] md:text-2xl">Contact</h2>
           <dl className="space-y-3">
             {CONTACT.map((c) => (
               <div key={c.label + c.value} className="grid sm:grid-cols-[7rem_1fr] gap-x-4">

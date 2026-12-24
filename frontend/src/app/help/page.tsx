@@ -82,8 +82,8 @@ export default function HelpPage() {
         <ol className="py-6 md:py-10">
           {STEPS.map((step, i) => (
             <li key={step.title} className="py-7 grid grid-cols-[2.5rem_minmax(0,1fr)] md:grid-cols-[3rem_minmax(0,1fr)_minmax(0,1.6fr)] border-b border-dashed border-line-strong last:border-0 gap-x-5 md:gap-x-10 gap-y-2">
-              <span className="display text-4xl md:text-5xl leading-none tabular-nums" aria-hidden="true">{i + 1}</span>
-              <h2 className="display text-xl md:text-2xl md:pt-1">{step.title}</h2>
+              <span className="display text-[32px] md:text-4xl leading-none tabular-nums" aria-hidden="true">{i + 1}</span>
+              <h2 className="display text-lg md:text-[22px] md:pt-1">{step.title}</h2>
               <div className="col-start-2 md:col-start-3 md:pt-1">
                 <p className="text-muted text-pretty">{step.text}</p>
                 <Link href={step.href} className="link inline-block mt-2">{step.link}</Link>
@@ -93,12 +93,12 @@ export default function HelpPage() {
         </ol>
 
         <section className="py-12 md:py-16 grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] gap-6 lg:gap-16">
-          <h2 className="display text-2xl md:text-3xl">Common questions</h2>
+          <h2 className="display text-[22px] md:text-2xl">Common questions</h2>
           <Faq items={FAQ} />
         </section>
 
-        <section id="contact" className="py-12 md:py-16 grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] gap-6 lg:gap-16 scroll-mt-16">
-          <h2 className="display text-2xl md:text-3xl">Still stuck?</h2>
+        <section id="contact" className="py-12 md:py-16 grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] gap-6 lg:gap-16 scroll-mt-16 md:scroll-mt-[72px]">
+          <h2 className="display text-[22px] md:text-2xl">Still stuck?</h2>
           <div>
             <p className="text-muted">Contact us by email or WhatsApp, including if you forgot your password.</p>
             <div className="mt-5 flex flex-col sm:flex-row gap-3">

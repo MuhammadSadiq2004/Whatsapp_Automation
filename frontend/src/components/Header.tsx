@@ -41,8 +41,8 @@ const Header = () => {
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:px-3 focus:py-2 focus:rounded-lg focus:bg-surface focus:shadow-pop">
         Skip to content
       </a>
-      <nav className="page h-16 md:h-20 flex items-center gap-6 lg:gap-12" aria-label="Site">
-        <Link href="/" className="rounded-lg"><Logo large /></Link>
+      <nav className="page h-16 md:h-[72px] flex items-center gap-6 lg:gap-12" aria-label="Site">
+        <Link href="/" className="flex items-center h-11 rounded-lg"><Logo large /></Link>
 
         <ul className="hidden lg:flex items-center gap-8">
           {NAV.map((link) => (
@@ -51,7 +51,7 @@ const Header = () => {
                 href={link.href}
                 aria-current={pathname === link.href ? 'page' : undefined}
                 className={cn(
-                  'inline-flex items-center h-20 -outline-offset-2 text-base lg:text-[17px] font-medium border-y-[3px] border-t-transparent transition-colors',
+                  'inline-flex items-center h-[72px] -outline-offset-2 text-[15px] font-medium border-y-2 border-t-transparent transition-colors',
                   pathname === link.href ? 'text-ink border-b-brand' : 'text-muted border-b-transparent hover:text-ink hover:border-b-line-strong'
                 )}
               >
@@ -87,14 +87,14 @@ const Header = () => {
       </nav>
 
       {open && (
-        <div id="site-menu" className="lg:hidden absolute inset-x-0 top-full border-y border-line bg-canvas px-4 pt-2 pb-4 shadow-pop max-h-[calc(100dvh-4rem)] md:px-6 md:max-h-[calc(100dvh-5rem)] overflow-y-auto">
+        <div id="site-menu" className="lg:hidden absolute inset-x-0 top-full border-y border-line bg-canvas px-5 pt-2 pb-5 shadow-pop max-h-[calc(100dvh-4rem)] md:px-8 md:max-h-[calc(100dvh-72px)] overflow-y-auto">
           <ul>
             {NAV.map((link) => (
               <li key={link.href}>
                 <Link
                   href={link.href}
                   aria-current={pathname === link.href ? 'page' : undefined}
-                  className={cn('flex items-center h-12 text-lg font-medium', pathname === link.href ? 'text-brand-ink' : 'text-ink')}
+                  className={cn('flex items-center h-12 text-base font-medium', pathname === link.href ? 'text-brand-ink' : 'text-ink')}
                 >
                   {link.label}
                 </Link>

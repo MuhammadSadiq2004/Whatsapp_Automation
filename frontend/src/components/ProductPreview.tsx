@@ -24,26 +24,26 @@ const ALSO = [
 
 /** The dashboard's Home page, built from the same parts as the real one. Example data, nothing can be clicked. */
 const ProductPreview = () => (
-  <section id="services" className="bg-surface border-t border-line overflow-x-clip">
-    <div className="page py-16 md:py-24 lg:py-32">
-      <h2 className="display text-4xl md:text-6xl max-w-4xl">Open it and see what’s waiting</h2>
-      <p className="mt-6 text-lg md:text-xl text-muted max-w-xl text-pretty">
+  <section id="services" className="bg-canvas border-t border-line overflow-x-clip">
+    <div className="page section-y">
+      <h2 className="display-section">Open it and see what’s waiting</h2>
+      <p className="mt-4 text-[17px] leading-7 text-muted max-w-[540px] text-pretty">
         Customers who need a person and orders to confirm come first. Everything else can wait.
       </p>
 
-      <figure className="mt-10 md:mt-16">
-        <div className="rounded-xl border border-line-strong shadow-pop overflow-hidden flex bg-surface select-none" aria-hidden="true">
-          <div className="deep hidden md:flex flex-col w-60 lg:w-64 shrink-0 px-4 py-6">
-            <div className="px-2"><Logo /></div>
-            <p className="mt-4 px-3 flex items-center gap-2 text-sm text-muted"><span className="w-2 h-2 rounded-full bg-ok" /> WhatsApp connected</p>
+      <figure className="mt-8 lg:mt-12">
+        <div className="scroll-settle rounded-xl border border-line-strong shadow-[0_16px_40px_-20px_rgb(19_29_24/0.3)] overflow-hidden flex bg-surface select-none" aria-hidden="true">
+          <div className="deep hidden md:flex flex-col w-52 lg:w-56 shrink-0 px-3 py-5">
+            <div className="px-3"><Logo /></div>
+            <p className="mt-3 px-3 flex items-center gap-2 text-[13px] text-muted"><span className="w-2 h-2 rounded-full bg-ok" /> WhatsApp connected</p>
             {MENU.map((group, g) => (
-              <div key={g} className="mt-6">
-                {group.title && <p className="px-3 mb-2 text-sm text-muted">{group.title}</p>}
-                <ul className="space-y-1 text-[15px] font-medium">
+              <div key={g} className="mt-5">
+                {group.title && <p className="px-3 mb-1 text-[13px] text-muted">{group.title}</p>}
+                <ul className="space-y-0.5 text-sm font-medium">
                   {group.items.map(({ label, icon: Icon, ...rest }) => (
-                    <li key={label} className={`flex items-center gap-3 h-10 px-3 rounded-lg ${label === 'Home' ? 'bg-brand-soft text-brand-ink' : ''}`}>
-                      <Icon className="w-5 h-5" /> <span className="flex-1">{label}</span>
-                      {'count' in rest && <span className="min-w-6 h-6 px-1.5 rounded-full bg-danger text-white text-[13px] font-semibold flex items-center justify-center">{rest.count}</span>}
+                    <li key={label} className={`flex items-center gap-2.5 h-9 px-3 rounded-lg ${label === 'Home' ? 'bg-brand-soft text-brand-ink' : ''}`}>
+                      <Icon className="w-[18px] h-[18px]" /> <span className="flex-1">{label}</span>
+                      {'count' in rest && <span className="min-w-5 h-5 px-1 rounded-full bg-danger text-white text-xs font-semibold flex items-center justify-center">{rest.count}</span>}
                     </li>
                   ))}
                 </ul>
@@ -51,8 +51,8 @@ const ProductPreview = () => (
             ))}
           </div>
 
-          <div className="flex-1 min-w-0 p-4 py-6 sm:p-8 lg:p-10 space-y-8 lg:space-y-10">
-            <p className="display text-2xl sm:text-4xl">Needs your attention</p>
+          <div className="flex-1 min-w-0 p-4 py-6 sm:p-6 lg:p-8 space-y-7">
+            <p className="display text-[22px] lg:text-[26px] leading-tight">Needs your attention</p>
             <TaskSlips
               preview
               tasks={[
@@ -61,7 +61,7 @@ const ProductPreview = () => (
               ]}
             />
             <div>
-              <p className="mb-4 text-lg font-semibold text-ink">Last 30 days</p>
+              <p className="mb-3 text-base font-semibold text-ink">Last 30 days</p>
               <StatRow label="Example numbers">
                 <Stat label="Customers" value="164" hint="812 messages" />
                 <Stat label="Orders" value="57" hint="3 to confirm" />
@@ -70,16 +70,16 @@ const ProductPreview = () => (
               </StatRow>
             </div>
             <div className="hidden sm:block">
-              <p className="mb-4 text-lg font-semibold text-ink">Recent activity</p>
+              <p className="mb-3 text-base font-semibold text-ink">Recent activity</p>
               <ul className="border-t border-line divide-y divide-line">
                 {ACTIVITY.map(({ paper, icon: Icon, title, text, time, tone, status }) => (
-                  <li key={title} className="flex items-center gap-4 py-4">
-                    <span className={paper}><span className="flex w-10 h-10 rounded-lg bg-surface text-ink items-center justify-center"><Icon className="w-5 h-5" /></span></span>
+                  <li key={title} className="flex items-center gap-3 py-3">
+                    <span className={paper}><span className="flex w-9 h-9 rounded-lg bg-surface text-ink items-center justify-center"><Icon className="w-[18px] h-[18px]" /></span></span>
                     <span className="flex-1 min-w-0">
-                      <span className="block font-semibold text-ink">{title}</span>
-                      <span className="block text-[15px] text-muted truncate">{text}</span>
+                      <span className="block text-sm font-semibold text-ink">{title}</span>
+                      <span className="block text-[13px] text-muted truncate">{text}</span>
                     </span>
-                    <span className="hidden lg:block text-sm text-muted">{time}</span>
+                    <span className="hidden lg:block text-[13px] text-muted">{time}</span>
                     <Badge tone={tone}>{status}</Badge>
                   </li>
                 ))}
@@ -87,19 +87,19 @@ const ProductPreview = () => (
             </div>
           </div>
         </div>
-        <figcaption className="mt-4 text-muted">The Home page of your dashboard, with example data.</figcaption>
+        <figcaption className="mt-3 text-sm text-muted">The Home page of your dashboard, with example data.</figcaption>
       </figure>
 
-      <div className="mt-16 lg:mt-24 grid lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-8 lg:gap-16">
+      <div className="mt-12 lg:mt-16 grid lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-8 lg:gap-16">
         <div>
-          <h3 className="display text-2xl md:text-3xl">Also included</h3>
-          <ButtonLink href="/features" size="lg" className="mt-6">See all features</ButtonLink>
+          <h3 className="display text-[22px] md:text-2xl">Also included</h3>
+          <ButtonLink href="/features" size="lg" className="mt-4">See all features</ButtonLink>
         </div>
-        <dl className="grid sm:grid-cols-2 gap-x-12 gap-y-8">
+        <dl className="grid sm:grid-cols-2 gap-x-12 gap-y-6">
           {ALSO.map((f) => (
-            <div key={f.title} className="border-t-2 border-ink pt-4">
-              <dt className="text-xl font-semibold text-ink">{f.title}</dt>
-              <dd className="mt-2 text-[17px] leading-7 text-muted text-pretty">{f.text}</dd>
+            <div key={f.title} className="border-t border-line-strong pt-4">
+              <dt className="text-[17px] font-semibold text-ink">{f.title}</dt>
+              <dd className="mt-1 text-muted text-pretty">{f.text}</dd>
             </div>
           ))}
         </dl>

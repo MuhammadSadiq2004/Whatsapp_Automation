@@ -1,7 +1,6 @@
 'use client'
 
 import { useState, type ReactNode } from 'react';
-import { ChevronDown } from './Icons';
 import Bubble from './Bubble';
 import Slip, { SlipHead } from './Slip';
 import { cn } from './ui';
@@ -21,7 +20,7 @@ const CASES: { key: string; title: string; text: string; swatch: string; example
       >
         <Slip paper="pink">
           <SlipHead title="Payment / refund" stamp="Needs you" />
-          <p className="mt-4 text-[17px] leading-6">Charged twice and wants a refund. The bot is paused in this chat.</p>
+          <p className="mt-3 text-[15px] leading-[22px] text-balance">Charged twice and wants a refund. The bot is paused in this chat.</p>
         </Slip>
       </Scene>
     ),
@@ -39,7 +38,7 @@ const CASES: { key: string; title: string; text: string; swatch: string; example
       >
         <Slip paper="white">
           <SlipHead title="Canvas Tote" stamp="Out of stock" />
-          <p className="mt-4 text-[17px] leading-6">Rs. 900. Nothing to do: the bot has already answered.</p>
+          <p className="mt-3 text-[15px] leading-[22px] text-balance">Rs. 900. Nothing to do: the bot has already answered.</p>
         </Slip>
       </Scene>
     ),
@@ -57,7 +56,7 @@ const CASES: { key: string; title: string; text: string; swatch: string; example
       >
         <Slip paper="blue">
           <SlipHead title="Ayesha" stamp="Unsubscribed" />
-          <p className="mt-4 text-[17px] leading-6">Gets no more campaigns, and can still write to you.</p>
+          <p className="mt-3 text-[15px] leading-[22px] text-balance">Gets no more campaigns, and can still write to you.</p>
         </Slip>
       </Scene>
     ),
@@ -66,51 +65,68 @@ const CASES: { key: string; title: string; text: string; swatch: string; example
 
 function Scene({ chat, place, children }: { chat: ReactNode; place: string; children: ReactNode }) {
   return (
-    <div className="animate-in flex flex-col h-full">
-      <div className="space-y-4">{chat}</div>
-      <div className="mt-auto pt-10">
-        <p className="mb-4 font-semibold text-ink">{place}</p>
-        <div className="max-w-md rotate-1 [&_.slip]:px-6 [&_.slip]:pt-5 [&_.slip]:pb-8">{children}</div>
-      </div>
+    <div className="animate-in">
+      <div className="space-y-2.5">{chat}</div>
+      <p className="mt-8 mb-3 text-sm font-medium text-muted">{place}</p>
+      <div className="slip-lift max-w-[360px] rotate-1">{children}</div>
     </div>
   );
 }
 
+/** A plus that turns into a minus */
+function PlusMinus({ open }: { open: boolean }) {
+  return (
+    <span aria-hidden="true" className={cn('relative w-8 h-8 shrink-0 rounded-lg border transition-colors duration-200', open ? 'border-ink' : 'border-line-strong bg-surface group-hover:border-ink')}>
+      <span className="absolute left-1/2 top-1/2 -ml-[7px] -mt-px w-3.5 h-0.5 bg-current" />
+      <span className={cn('absolute left-1/2 top-1/2 -ml-px -mt-[7px] w-0.5 h-3.5 bg-current transition-transform duration-200', open && 'rotate-90')} />
+    </span>
+  );
+}
+
 const ChatOutcomes = () => {
-  const [open, setOpen] = useState(CASES[0].key);
-  const current = CASES.find((c) => c.key === open)!;
+  // The example stays on the last case picked, also after its row is closed
+  const [picked, setPicked] = useState(CASES[0].key);
+  const [expanded, setExpanded] = useState(true);
+  const current = CASES.find((c) => c.key === picked)!;
 
   return (
-    <section className="bg-canvas">
-      <div className="page pt-16 pb-16 md:pb-24 lg:pt-60 lg:pb-32">
-        <h2 className="display text-4xl md:text-6xl max-w-3xl">Not every chat is an order</h2>
-        <div className="mt-10 lg:mt-16 grid lg:grid-cols-2 gap-8 lg:gap-16">
-          {/* The open case lies on the same color of paper as the slip it leads to */}
-          <ul className="space-y-2">
+    <section className="bg-surface">
+      <div className="page section-y">
+        <h2 className="display-section">Not every chat is an order</h2>
+        <div className="mt-8 lg:mt-12 grid lg:grid-cols-2 gap-8 lg:gap-16 items-start">
+          <ul className="border-t border-line">
             {CASES.map((c) => {
-              const active = c.key === open;
+              const active = expanded && c.key === picked;
               return (
-                <li key={c.key} className={c.swatch}>
-                  <div className={cn('rounded-xl transition-colors duration-200', active ? 'bg-surface text-ink shadow-[0_1px_3px_rgb(19_29_24/0.18)]' : 'hover:bg-ink/5')}>
-                    <button
-                      type="button"
-                      aria-expanded={active}
-                      aria-controls="chat-example"
-                      onClick={() => setOpen(c.key)}
-                      className={cn('w-full flex items-center gap-4 px-4 sm:px-6 py-5 sm:py-6 text-left text-xl sm:text-[1.75rem] sm:leading-9 font-semibold rounded-xl', !active && '[color:rgb(var(--page-ink))]')}
-                    >
-                      <span aria-hidden="true" className={cn('shrink-0 block w-6 h-8 rounded-sm ring-1 ring-line-strong transition-transform duration-200', active ? '-rotate-12 bg-ink' : 'bg-surface')} />
-                      <span className="flex-1">{c.title}</span>
-                      <ChevronDown className={cn('w-6 h-6 shrink-0 transition-transform duration-200', active && 'rotate-180')} />
-                    </button>
-                    {active && <p className="animate-in pl-14 sm:pl-16 pr-6 pb-6 sm:pb-8 text-[17px] leading-7 text-pretty max-w-lg">{c.text}</p>}
+                <li key={c.key} className="relative border-b border-line">
+                  {/* The open case is tinted in the color of the slip it leads to */}
+                  <span aria-hidden="true" className={cn(c.swatch, 'absolute inset-0 transition-opacity duration-200', active ? 'opacity-45 dark:opacity-15' : 'opacity-0')}>
+                    <span className="block h-full bg-subtle" />
+                  </span>
+                  <button
+                    type="button"
+                    aria-expanded={active}
+                    aria-controls={`case-${c.key} chat-example`}
+                    onClick={() => { setPicked(c.key); setExpanded(!active); }}
+                    className={cn('group relative w-full flex items-center gap-4 px-4 py-5 text-left text-lg lg:text-xl font-semibold transition-colors duration-200 focus-visible:-outline-offset-2', active ? 'text-ink' : 'text-muted hover:text-ink')}
+                  >
+                    <span className={cn(c.swatch, 'shrink-0')} aria-hidden="true">
+                      <span className={cn('block w-5 h-[26px] rounded-sm bg-surface ring-1 ring-line-strong transition-transform duration-200', active && '-rotate-12')} />
+                    </span>
+                    <span className="flex-1">{c.title}</span>
+                    <PlusMinus open={active} />
+                  </button>
+                  <div id={`case-${c.key}`} className={cn('relative grid transition-[grid-template-rows,visibility] duration-200', active ? 'grid-rows-[1fr] visible' : 'grid-rows-[0fr] invisible')}>
+                    <div className="overflow-hidden">
+                      <p className="pl-[52px] pr-6 pb-6 pt-0.5 max-w-[560px] text-muted text-pretty">{c.text}</p>
+                    </div>
                   </div>
                 </li>
               );
             })}
           </ul>
-          <div id="chat-example" aria-live="polite" className="rounded-xl border border-line bg-surface p-5 sm:p-10 min-h-[30rem]">
-            <div key={current.key} className="h-full">{current.example}</div>
+          <div id="chat-example" aria-live="polite" className="rounded-xl border border-line bg-canvas p-5 sm:p-8 min-h-[24.5rem]">
+            <div key={current.key}>{current.example}</div>
           </div>
         </div>
       </div>

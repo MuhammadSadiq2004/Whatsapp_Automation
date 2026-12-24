@@ -27,7 +27,7 @@ const ReadTicks = () => (
 
 /** Faint shop doodles behind the messages, like a WhatsApp wallpaper. */
 const Wallpaper = () => (
-  <svg className="absolute inset-0 w-full h-full text-[#54656F] opacity-[0.13] dark:text-white dark:opacity-[0.05]" aria-hidden="true">
+  <svg className="absolute inset-0 w-full h-full text-[#54656F] opacity-[0.08] dark:text-white dark:opacity-[0.05]" aria-hidden="true">
     <defs>
       <pattern id="wa-doodles" width="120" height="120" patternUnits="userSpaceOnUse">
         <g fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round">
@@ -48,35 +48,40 @@ const Wallpaper = () => (
   </svg>
 );
 
-/** A picture of a WhatsApp chat for the home page. Nothing in it can be clicked. */
+/** A picture of a WhatsApp chat for the phone on the home page. The messages arrive one by one, once. Nothing in it can be clicked. */
 export default function WhatsAppChat() {
   return (
-    <div className="rounded-2xl ring-1 ring-black/10 shadow-pop overflow-hidden text-[#111B21] dark:text-[#E9EDEF] [font-family:-apple-system,BlinkMacSystemFont,'Segoe_UI',Roboto,Helvetica,Arial,sans-serif]">
-      <div className="flex items-center gap-3 px-4 sm:px-6 h-16 sm:h-[72px] bg-white dark:bg-[#202C33]">
-        <span className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-[#00806A] text-white flex items-center justify-center" aria-hidden="true"><ShoppingBag className="w-5 h-5" /></span>
+    <div className="text-[#111B21] dark:text-[#E9EDEF] [font-family:-apple-system,BlinkMacSystemFont,'Segoe_UI',Roboto,Helvetica,Arial,sans-serif]">
+      {/* Status bar with the camera */}
+      <div className="relative flex items-center h-9 px-6 text-[13px] font-semibold bg-white dark:bg-[#202C33]" aria-hidden="true">
+        4:14
+        <span className="absolute left-1/2 top-2 -translate-x-1/2 w-[76px] h-[21px] rounded-full bg-[#101413]" />
+      </div>
+      <div className="flex items-center gap-3 px-4 h-[52px] bg-white dark:bg-[#202C33]">
+        <span className="w-9 h-9 rounded-full bg-[#00806A] text-white flex items-center justify-center" aria-hidden="true"><ShoppingBag className="w-[18px] h-[18px]" /></span>
         <div className="leading-tight">
-          <p className="font-semibold text-lg leading-6">Your shop</p>
-          <p className="text-sm text-[#54656F] dark:text-[#8696A0]">online</p>
+          <p className="font-semibold text-[15px] leading-5">Your shop</p>
+          <p className="text-[13px] leading-4 text-[#54656F] dark:text-[#8696A0]">online</p>
         </div>
       </div>
 
       <div className="relative bg-[#EFEAE2] dark:bg-[#0B141A]">
         <Wallpaper />
-        <ol className="relative px-4 sm:px-6 pt-6 pb-24 space-y-3">
-          {CHAT.map((m) => {
+        <ol className="relative px-3 pt-3 pb-20 space-y-1.5">
+          {CHAT.map((m, i) => {
             const mine = m.from === 'customer';
             return (
-              <li key={m.text} className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
-                <div className={`relative max-w-[88%] rounded-lg px-3 pt-2 pb-2.5 text-base sm:text-[17px] leading-6 shadow-[0_1px_0.5px_rgb(11_20_26/0.13)] ${mine ? `${OUT} rounded-tr-none` : `${IN} rounded-tl-none`}`}>
+              <li key={m.text} style={{ animationDelay: `${0.4 + i * 0.45}s` }} className={`chat-arrive flex ${mine ? 'origin-right justify-end' : 'origin-left justify-start'}`}>
+                <div className={`relative max-w-[88%] rounded-lg px-2.5 py-1.5 text-sm leading-5 shadow-[0_1px_0.5px_rgb(11_20_26/0.13)] ${mine ? `${OUT} rounded-tr-none` : `${IN} rounded-tl-none`}`}>
                   {/* The little tail in the top corner */}
                   <span aria-hidden="true" className={`absolute top-0 w-2 h-3 ${mine ? `-right-2 ${OUT} [clip-path:polygon(0_0,100%_0,0_100%)]` : `-left-2 ${IN} [clip-path:polygon(0_0,100%_0,100%_100%)]`}`} />
                   <p className="whitespace-pre-line break-words">
                     <span className="sr-only">{mine ? 'Customer: ' : 'Shop bot: '}</span>
                     {m.body ?? m.text}
                     {/* Keeps room on the last line for the time */}
-                    <span aria-hidden="true" className={`inline-block h-1 ${mine ? 'w-24' : 'w-[4.5rem]'}`} />
+                    <span aria-hidden="true" className={`inline-block h-1 ${mine ? 'w-[4.75rem]' : 'w-14'}`} />
                   </p>
-                  <span className="absolute bottom-1.5 right-2.5 flex items-center gap-1 text-[13px] leading-[15px] text-[#54656F] dark:text-white/80">
+                  <span className="absolute bottom-1 right-2 flex items-center gap-1 text-[11.5px] leading-[15px] text-[#54656F] dark:text-white/80">
                     {m.time}
                     {mine && <ReadTicks />}
                   </span>
@@ -85,10 +90,10 @@ export default function WhatsAppChat() {
             );
           })}
         </ol>
-        <div className="relative flex items-center gap-3 px-4 sm:px-6 h-16 bg-[#F0F2F5] dark:bg-[#202C33] text-[#54656F] dark:text-[#8696A0]" aria-hidden="true">
-          <Plus className="w-6 h-6 shrink-0" />
-          <span className="flex-1 h-10 rounded-lg bg-white dark:bg-[#2A3942] dark:text-[#AEBAC1] flex items-center px-4">Message</span>
-          <Send className="w-6 h-6 shrink-0" />
+        <div className="relative flex items-center gap-3 px-4 h-[56px] text-sm bg-[#F0F2F5] dark:bg-[#202C33] text-[#54656F] dark:text-[#8696A0]" aria-hidden="true">
+          <Plus className="w-5 h-5 shrink-0" />
+          <span className="flex-1 h-9 rounded-lg bg-white dark:bg-[#2A3942] dark:text-[#AEBAC1] flex items-center px-4">Message</span>
+          <Send className="w-5 h-5 shrink-0" />
         </div>
       </div>
     </div>

@@ -21,7 +21,6 @@
     --line-strong: 194 202 195;
     --control: 124 137 129;
     --ink: 19 29 24;
-    --page-ink: 19 29 24;
     --muted: 74 88 80;
     --faint: 93 107 99;
 
@@ -58,7 +57,6 @@
     --line-strong: 67 80 72;
     --control: 108 124 115;
     --ink: 231 237 233;
-    --page-ink: 231 237 233;
     --muted: 165 177 169;
     --faint: 144 157 149;
 
@@ -147,9 +145,17 @@
 }
 
 @layer components {
-  /* Centered content column of the public pages: 1280px with its side padding */
+  /*
+   * Public pages: one column width, one section rhythm, one type scale.
+   *   page: 1200px of content plus its side padding (20, 32, 48, 56px)
+   *   section-y: 56px on phones, 72px on tablets, 96px on desktops
+   */
   .page {
-    @apply mx-auto w-full max-w-[1280px] px-4 sm:px-6 lg:px-8;
+    @apply mx-auto w-full max-w-[1312px] px-5 md:px-8 lg:px-12 xl:px-14;
+  }
+
+  .section-y {
+    @apply py-14 md:py-[72px] lg:py-24;
   }
 
   /*
@@ -282,41 +288,33 @@
     text-wrap: balance;
   }
 
-  /* Page-top headlines: the widest, heaviest cut */
+  /* Page-top headlines: a wider, heavier cut. 32-44px on phones, 48-68px on desktops */
   .display-xl {
     @apply text-ink;
-    font-weight: 750;
-    font-stretch: 122%;
-    letter-spacing: -0.035em;
-    line-height: 0.98;
+    font-size: clamp(2rem, 10.2vw, 2.75rem);
+    font-weight: 700;
+    font-stretch: 116%;
+    letter-spacing: -0.03em;
+    line-height: 1.05;
     text-wrap: balance;
   }
 
-  /* The home page headline fills its column: two lines on tablets, four beside the chat on desktops */
-  .hero-copy {
-    container-type: inline-size;
-  }
-
-  .display-hero {
-    font-size: min(calc(100cqw / 6.2), 4.5rem);
-  }
-
-  @media (min-width: 640px) {
-    .display-hero {
-      font-size: calc(100cqw / 9.7);
-      line-height: 0.95;
+  @media (min-width: 768px) {
+    .display-xl {
+      font-size: clamp(3rem, 4.8vw, 4.25rem);
     }
   }
 
-  @media (min-width: 1024px) {
-    .display-hero {
-      font-size: calc(100cqw / 6.2);
-    }
+  /* Section headings: 28-42px */
+  .display-section {
+    @apply display;
+    font-size: clamp(1.75rem, 1.25rem + 2vw, 2.625rem);
+    line-height: 1.1;
   }
 
   /* Status on a slip, like a rubber stamp */
   .stamp {
-    @apply inline-block shrink-0 whitespace-nowrap rounded border-2 border-current px-2 text-sm font-bold leading-6 text-ink;
+    @apply inline-block shrink-0 whitespace-nowrap rounded border-2 border-current px-1.5 text-[13px] font-bold leading-5 text-ink;
     transform: rotate(-4deg);
   }
 
@@ -328,6 +326,137 @@
 
   .slip-shadow {
     filter: drop-shadow(0 0 0.5px rgb(19 29 24 / 0.5)) drop-shadow(0 8px 14px rgb(19 29 24 / 0.16));
+  }
+
+  /* A sheet lifts a little under the pointer */
+  .slip-lift {
+    transition: translate 0.2s ease-out;
+  }
+
+  @media (hover: hover) {
+    .slip-lift:hover {
+      translate: 0 -4px;
+    }
+  }
+
+  /*
+   * The phone on the home page. It is angled towards the headline and turns past
+   * the reader as they scroll. Browsers without scroll timelines show it angled and still.
+   */
+  .phone-scene {
+    perspective: 1300px;
+  }
+
+  .phone,
+  .phone-slip {
+    transform-style: preserve-3d;
+  }
+
+  .phone {
+    position: relative;
+    transform: rotateX(7deg) rotateY(-20deg) rotateZ(1.5deg);
+  }
+
+  .phone-edge {
+    position: absolute;
+    inset: 0;
+    border-radius: 40px;
+    background: #55605b;
+  }
+
+  .phone-edge:nth-child(9) {
+    box-shadow: 24px 32px 48px rgb(0 0 0 / 0.38);
+  }
+
+  .phone-slip {
+    transform: translateZ(56px) rotate(-5deg);
+  }
+
+  .chat-arrive {
+    animation: chat-arrive 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  @keyframes chat-arrive {
+    from {
+      opacity: 0;
+      transform: translateY(10px) scale(0.96);
+    }
+  }
+
+  /* Motion tied to scrolling: runs in the browser itself, without JavaScript */
+  @media (prefers-reduced-motion: no-preference) {
+    @supports (animation-timeline: view()) {
+      /* Stacked layout: turns while the phone crosses the screen */
+      .phone {
+        animation: phone-turn linear both;
+        animation-timeline: view();
+      }
+
+      .phone-slip {
+        --drift: 0px;
+        animation: phone-slip linear both;
+        animation-timeline: view();
+      }
+
+      /* Beside the headline the phone is in view from the start, so it follows the page instead */
+      @media (min-width: 1024px) {
+        .phone,
+        .phone-slip {
+          animation-timeline: scroll(root);
+          animation-range: 0 720px;
+        }
+
+        .phone-slip {
+          --drift: -16px;
+        }
+      }
+
+      @media (min-width: 1280px) {
+        .phone-slip {
+          --drift: -112px;
+        }
+      }
+
+      /* The dashboard tips up from the page until it faces the reader */
+      .scroll-settle {
+        transform-origin: 50% 0;
+        animation: scroll-settle linear both;
+        animation-timeline: view();
+        animation-range: entry 0% cover 40%;
+      }
+
+      /* A sheet folds down into place */
+      .scroll-unfold {
+        transform-origin: 50% 0;
+        animation: scroll-unfold linear both;
+        animation-timeline: view();
+        animation-range: entry 0% cover 40%;
+      }
+    }
+  }
+
+  @keyframes phone-turn {
+    to {
+      transform: rotateX(-5deg) rotateY(22deg) rotateZ(-1.5deg);
+    }
+  }
+
+  @keyframes phone-slip {
+    to {
+      transform: translate3d(var(--drift), -8px, 140px) rotate(-10deg);
+    }
+  }
+
+  @keyframes scroll-settle {
+    from {
+      transform: perspective(1600px) rotateX(16deg) scale(0.96);
+    }
+  }
+
+  @keyframes scroll-unfold {
+    from {
+      transform: perspective(1200px) rotateX(-32deg) rotate(1.5deg);
+    }
   }
 
   /* The slip comes out of the chat, once */
