@@ -53,6 +53,7 @@ const createFakeSupabase = (migrationFiles) => {
     gte(col, val) { this.filters.push([col, val, '>=']); return this; }
     lte(col, val) { this.filters.push([col, val, '<=']); return this; }
     lt(col, val) { this.filters.push([col, val, '<']); return this; }
+    in(col, list) { this.filters.push([col, list, 'in']); return this; }
     is(col, val) { this.filters.push([col, val]); return this; }
     neq(col, val) { this.filters.push([col, val, '<>']); return this; }
     /** Only the form the backend uses: "name.ilike.%tee%,description.ilike.%tee%" */
@@ -73,7 +74,7 @@ const createFakeSupabase = (migrationFiles) => {
       const p = (v, col) => { params.push(toParam(v, col)); return `$${params.length}`; };
       // Built on demand so its parameters are numbered after any SET parameters
       const whereClause = () => {
-        const all = this.filters.map(([c, v, op = '=']) => (v === null ? `${ident(c)} IS NULL` : `${ident(c)} ${op} ${p(v)}`));
+        const all = this.filters.map(([c, v, op = '=']) => (v === null ? `${ident(c)} IS NULL` : op === 'in' ? (v.length ? `${ident(c)} IN (${v.map((x) => p(x)).join(', ')})` : 'FALSE') : `${ident(c)} ${op} ${p(v)}`));
         if (this.orFilter) all.push(`(${this.orFilter.map(([c, v]) => `${ident(c)} ILIKE ${p(v)}`).join(' OR ')})`);
         return all.length ? ' WHERE ' + all.join(' AND ') : '';
       };

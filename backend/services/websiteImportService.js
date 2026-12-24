@@ -99,10 +99,10 @@ const save = async (tenant, { ids, stock, currency } = {}) => {
   try {
     const summary = await catalogImportService.saveProducts(
       tenant,
-      chosen.map(({ name, price, description, image_url, url }) => ({
+      chosen.map(({ name, price, description, image_url, url, category }) => ({
         name, price, description,
         ...(image_url ? { image_url } : {}),
-        metadata: { ...(money ? { currency: money } : {}), source: site, ...(url ? { source_url: url } : {}) }
+        metadata: { ...(money ? { currency: money } : {}), source: site, ...(url ? { source_url: url } : {}), ...(category ? { category } : {}) }
       })),
       (row, existing, index) => {
         const { available } = chosen[index];

@@ -23,6 +23,8 @@ const whatsappToUuidMap = new Map();
 const reconnectionAttempts = new Map();
 // Store auth state retry attempts
 const authStateRetries = new Map();
+// Users who disconnected on purpose: a reconnect that was already planned must not bring the link back
+const unlinked = new Set();
 
 const CONNECTION_TIMEOUT_MS = 60000; // 60 seconds - increased for better stability
 const KEEPALIVE_INTERVAL_MS = 25000; // 25 seconds
@@ -30,6 +32,7 @@ const MAX_RECONNECTION_ATTEMPTS = 5; // Max reconnection attempts before requiri
 // Store processed message IDs to prevent duplicates
 const processedMessages = new Map(); // Map<messageId, timestamp>
 const MESSAGE_EXPIRY_MS = 300000; // 5 minutes
+const LOGOUT_TIMEOUT_MS = 10000;
 const RECONNECTION_DELAY_MS = 3000; // Initial delay before reconnection
 const MAX_AUTH_STATE_RETRIES = 3; // Retry count before deleting auth state
 
@@ -241,6 +244,8 @@ const attemptReconnection = async (userUuid) => {
     
     await new Promise(resolve => setTimeout(resolve, delay));
     
+    if (unlinked.has(userUuid)) return;
+
     // Check if already reconnected
     const status = connectionStatus.get(userUuid);
     if (status === 'active') {
@@ -296,6 +301,7 @@ const handleConnectionTimeout = async (userUuid) => {
 const initializing = new Map();
 
 const initializeWhatsAppClient = (userUuid, startTimeout = true) => {
+  unlinked.delete(userUuid);
   const existingSocket = activeSockets.get(userUuid);
   const existingStatus = connectionStatus.get(userUuid);
 
@@ -600,45 +606,44 @@ const getQRCode = async (userUuid, timeout = 30000) => {
 };
 
 /**
- * Disconnect WhatsApp client for a user
+ * Unlink a user's number, at their request. Resolves to false when nothing was linked, otherwise to
+ * { removedFromPhone }: false means WhatsApp couldn't be told, so the phone still lists this device.
  */
 const disconnectWhatsApp = async (userUuid) => {
-  try {
-    console.log(`🔌 Disconnecting WhatsApp for user ${userUuid}`);
+  const socket = activeSockets.get(userUuid);
+  if (!socket && !authStateExists(userUuid)) return false;
+  console.log(`🔌 Disconnecting WhatsApp for user ${userUuid}`);
 
-    const socket = activeSockets.get(userUuid);
-    if (socket) {
-      await socket.logout();
-      activeSockets.delete(userUuid);
+  // First, so nothing brings the link back while we wait for WhatsApp
+  unlinked.add(userUuid);
+  clearKeepalive(userUuid);
+  clearConnectionTimeout(userUuid);
+
+  let removedFromPhone = false;
+  if (socket) {
+    let timer;
+    try {
+      await Promise.race([
+        socket.logout(),
+        new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('WhatsApp did not answer')), LOGOUT_TIMEOUT_MS); })
+      ]);
+      removedFromPhone = true;
+    } catch (error) {
+      console.warn(`⚠️ WhatsApp could not be told that user ${userUuid} disconnected: ${error.message}`);
+      try { socket.end(); } catch { /* already closed */ }
     }
-
-    clearKeepalive(userUuid);
-    clearConnectionTimeout(userUuid);
-    
-    // Force delete auth state
-    const authDir = getAuthStateDir(userUuid);
-    if (fs.existsSync(authDir)) {
-      fs.rmSync(authDir, { recursive: true, force: true });
-    }
-    
-    updateConnectionStatus(userUuid, 'disconnected');
-
-    // Clean up all tracking
-    reconnectionAttempts.delete(userUuid);
-    authStateRetries.delete(userUuid);
-
-    // Remove WhatsApp number mapping
-    for (const [number, uuid] of whatsappToUuidMap.entries()) {
-      if (uuid === userUuid) {
-        whatsappToUuidMap.delete(number);
-      }
-    }
-
-    console.log(`✅ WhatsApp disconnected for user ${userUuid}`);
-  } catch (error) {
-    console.error(`❌ Error disconnecting WhatsApp for user ${userUuid}:`, error);
-    throw error;
+    clearTimeout(timer);
   }
+
+  activeSockets.delete(userUuid);
+  latestQr.delete(userUuid);
+  reconnectionAttempts.delete(userUuid);
+  authStateRetries.delete(userUuid);
+  for (const [number, uuid] of whatsappToUuidMap) if (uuid === userUuid) whatsappToUuidMap.delete(number);
+  // Without these keys the link can't be used again, not even after a restart
+  fs.rmSync(getAuthStateDir(userUuid), { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+  updateConnectionStatus(userUuid, 'disconnected');
+  return { removedFromPhone };
 };
 
 /**

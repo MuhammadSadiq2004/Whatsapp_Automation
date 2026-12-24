@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { authFetch, getUserEmail } from '@/lib/auth'
-import { Copy, MapPin, MessageCircle, ShoppingBag, RefreshCw } from '@/components/Icons'
+import { retryShopifyOrder, type ShopifyOrderFields } from '@/lib/shopifyApi'
+import { AlertTriangle, Copy, MapPin, MessageCircle, ShoppingBag, RefreshCw } from '@/components/Icons'
 import {
   Alert, Button, ButtonLink, EmptyState, LoadingRows, PageHeader, SearchInput, Segmented, Select, cn, timeAgo,
 } from '@/components/ui'
@@ -19,7 +20,7 @@ interface OrderItem {
   line_total?: number
 }
 
-interface Order {
+interface Order extends ShopifyOrderFields {
   id: string
   contact: string | null
   customer_name: string | null
@@ -56,6 +57,12 @@ const isOpen = (s: Status) => s === 'pending' || s === 'confirmed' || s === 'pro
 const money = (amount: number | string, currency?: string | null) =>
   `${currency ? `${currency} ` : ''}${Number(amount || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}`
 
+/** Where the order stands in Shopify. Problems are shown separately. */
+const shopifyText = (o: Order) =>
+  o.shopify_status === 'waiting' ? 'Waiting for Shopify' : o.shopify_order_name ? `Shopify ${o.shopify_order_name}` : null
+const shopifyProblem = (o: Order) =>
+  o.shopify_status === 'failed' ? 'Not in Shopify' : o.shopify_status === 'cancel_failed' ? 'Not cancelled in Shopify' : null
+
 const phoneOf = (o: Order) => (o.contact ? `+${o.contact.replace(/^\+/, '')}` : null)
 
 /** Everything a courier or colleague needs, as plain text to paste anywhere. */
@@ -83,6 +90,7 @@ export default function OrdersPage() {
   const [filter, setFilter] = useState<Filter>('open')
   const [search, setSearch] = useState('')
   const [updating, setUpdating] = useState<string | null>(null)
+  const [retrying, setRetrying] = useState<string | null>(null)
 
   const load = useCallback(async () => {
     if (!userEmail) {
@@ -116,7 +124,7 @@ export default function OrdersPage() {
     if (status === 'cancelled') {
       const ok = await confirm({
         title: 'Cancel this order?',
-        description: `The order from ${order.customer_name || order.contact || 'this customer'} (${money(order.total_price, order.currency)}) will be marked cancelled. The customer is only told if you switched on order messages in WhatsApp & bot.`,
+        description: `The order from ${order.customer_name || order.contact || 'this customer'} (${money(order.total_price, order.currency)}) will be marked cancelled. The customer is only told if you switched on order messages in WhatsApp & bot.${order.shopify_status === 'sent' ? ' It’s cancelled in Shopify too, and can’t be opened again.' : ''}`,
         confirmLabel: 'Cancel order',
         cancelLabel: 'Keep it',
         danger: true,
@@ -140,6 +148,22 @@ export default function OrdersPage() {
       toast.error('Couldn’t update the order', err.message)
     } finally {
       setUpdating(null)
+    }
+  }
+
+  const retryShopify = async (order: Order) => {
+    setRetrying(order.id)
+    try {
+      const saved = await retryShopifyOrder(userEmail, order.id)
+      setOrders((list) => list.map((o) => (o.id === order.id ? { ...o, ...saved } : o)))
+      if (saved.shopify_status === 'sent') toast.success(`Created in Shopify as ${saved.shopify_order_name}`)
+      else if (saved.shopify_status === 'cancelled') toast.success('Cancelled in Shopify')
+      else if (saved.shopify_status === 'waiting' || saved.shopify_status === 'cancelling') toast.info('Shopify didn’t answer', 'We’ll keep trying.')
+      else toast.error('Shopify still refuses it', saved.shopify_error || undefined)
+    } catch (err: any) {
+      toast.error('Couldn’t try again', err.message)
+    } finally {
+      setRetrying(null)
     }
   }
 
@@ -167,7 +191,7 @@ export default function OrdersPage() {
     return orders.filter((o) => {
       if (filter === 'open' ? !isOpen(o.status) : filter !== 'all' && o.status !== filter) return false
       if (!q) return true
-      return [o.customer_name, o.contact, o.description, o.delivery_address, o.id].some((v) => (v || '').toLowerCase().includes(q))
+      return [o.customer_name, o.contact, o.description, o.delivery_address, o.id, o.shopify_order_name].some((v) => (v || '').toLowerCase().includes(q))
     })
   }, [orders, filter, search])
 
@@ -249,6 +273,7 @@ export default function OrdersPage() {
                       <p className="text-[13px] text-muted tabular-nums">
                         {order.customer_name && phone && <span className="block">{phone}</span>}
                         <span className="block" title={new Date(order.created_at).toLocaleString()}>{timeAgo(order.created_at)} · #{order.id.slice(0, 8).toUpperCase()}</span>
+                        {shopifyText(order) && <span className="block">{shopifyText(order)}</span>}
                       </p>
                     </td>
                     <td role="cell" className={cn(cell, 'row-start-2 col-span-2')}>
@@ -269,6 +294,15 @@ export default function OrdersPage() {
                           <MapPin className="w-4 h-4 mt-0.5 shrink-0" />
                           <span className="min-w-0 break-words"><span className="sr-only">Deliver to </span>{order.delivery_address}</span>
                         </p>
+                      )}
+                      {shopifyProblem(order) && (
+                        <div className="mt-2 flex gap-1.5 text-warn-ink md:max-w-xs">
+                          <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />
+                          <div className="min-w-0">
+                            <p className="break-words"><span className="font-medium">{shopifyProblem(order)}.</span> {order.shopify_error}</p>
+                            <Button size="sm" className="mt-1.5" loading={retrying === order.id} onClick={() => retryShopify(order)}>Try again</Button>
+                          </div>
+                        </div>
                       )}
                     </td>
                     <td role="cell" className={cn(cell, 'text-right font-semibold text-ink tabular-nums whitespace-nowrap')}>{money(order.total_price, order.currency)}</td>

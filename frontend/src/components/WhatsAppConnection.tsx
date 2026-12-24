@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react'
 import { 
+  disconnectWhatsApp,
   getQRCode, 
   initializeWhatsApp, 
   getSessionStatus,
@@ -9,6 +10,7 @@ import {
 } from '@/lib/whatsappApi'
 import { CheckCircle, Loader, QrCode, RefreshCw } from './Icons'
 import { Alert, Badge, Button, Skeleton } from './ui'
+import { useConfirm, useToast } from './ui/feedback'
 
 interface WhatsAppConnectionProps {
   userUuid: string
@@ -23,7 +25,10 @@ export default function WhatsAppConnection({
   onConnected,
   onDisconnected 
 }: WhatsAppConnectionProps) {
+  const toast = useToast()
+  const confirm = useConfirm()
   const [status, setStatus] = useState<ConnectionStatus>('disconnected')
+  const [disconnecting, setDisconnecting] = useState(false)
   const [qrCode, setQrCode] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [session, setSession] = useState<WhatsAppSession | null>(null)
@@ -57,8 +62,8 @@ export default function WhatsAppConnection({
           })
         }
       }
-    } catch (err) {
-      console.error('Error checking session status:', err)
+    } catch {
+      // Checked again in a few seconds
     }
   }
 
@@ -99,11 +104,8 @@ export default function WhatsAppConnection({
           return currentStatus
         })
       }
-    } catch (err: any) {
-      // QR code might not be available yet, this is normal
-      if (err.message && !err.message.includes('404') && !err.message.includes('timeout')) {
-        console.error('Error polling QR code:', err)
-      }
+    } catch {
+      // No QR code yet, or the server is restarting: the next poll tries again
       // Transition to connecting state even if QR code isn't available yet
       setStatus((currentStatus) => {
         if (currentStatus === 'initializing') {
@@ -156,9 +158,38 @@ export default function WhatsAppConnection({
       statusCheckIntervalRef.current = setInterval(checkSessionStatus, 5000)
       
     } catch (err: any) {
-      console.error('Error initializing WhatsApp:', err)
       setError(err.message || 'Failed to initialize WhatsApp')
       setStatus('error')
+    }
+  }
+
+  const handleDisconnect = async () => {
+    const ok = await confirm({
+      title: `Disconnect ${session?.whatsapp_number}?`,
+      description: 'The bot stops answering on this number. Your chats, orders and settings stay here. To use it again, scan a new QR code.',
+      confirmLabel: 'Disconnect',
+      cancelLabel: 'Keep it',
+      danger: true,
+    })
+    if (!ok) return
+    // Asking for a QR code would start a new link
+    if (pollingIntervalRef.current) {
+      clearInterval(pollingIntervalRef.current)
+      pollingIntervalRef.current = null
+    }
+    setDisconnecting(true)
+    try {
+      const { removed_from_phone } = await disconnectWhatsApp(userUuid)
+      setSession(null)
+      setQrCode(null)
+      setStatus('disconnected')
+      if (onDisconnected) onDisconnected()
+      if (removed_from_phone) toast.success('WhatsApp disconnected')
+      else toast.info('Disconnected here', 'We couldn’t reach WhatsApp. On your phone, open Settings, then Linked devices, and remove this device there too.')
+    } catch (err: any) {
+      toast.error('Couldn’t disconnect', err.message)
+    } finally {
+      setDisconnecting(false)
     }
   }
 
@@ -174,30 +205,26 @@ export default function WhatsAppConnection({
     // Immediately check if already connected
     const checkInitialConnection = async () => {
       try {
-        console.log(`🔍 [${userUuid}] Checking initial connection status...`);
         const response = await getSessionStatus(userUuid)
         if (response.success && response.data?.whatsapp_number) {
-          console.log(`✅ [${userUuid}] Already connected!`);
           setSession(response.data)
           setStatus('connected')
           setQrCode(null)
           if (onConnected) onConnected()
           return
         }
-      } catch (err) {
-        console.log(`ℹ️ [${userUuid}] Not connected yet, initializing...`)
+      } catch {
+        // Not connected yet: start it below
       }
       
       // Try to auto-initialize if auth state exists
       try {
-        console.log(`🔄 [${userUuid}] Auto-initializing WhatsApp...`);
         await initializeWhatsApp(userUuid)
         
         // After initialization, check status
         await new Promise(resolve => setTimeout(resolve, 2000))
         const statusResponse = await getSessionStatus(userUuid)
         if (statusResponse.success && statusResponse.data?.whatsapp_number) {
-          console.log(`✅ [${userUuid}] Auto-init successful, already connected!`);
           setSession(statusResponse.data)
           setStatus('connected')
           setQrCode(null)
@@ -206,13 +233,11 @@ export default function WhatsAppConnection({
         }
         
         // Not connected, start polling for QR code
-        console.log(`📱 [${userUuid}] Waiting for QR code...`);
         setStatus('initializing')
         pollingIntervalRef.current = setInterval(pollQRCode, 2000)
         await pollQRCode()
         
-      } catch (err) {
-        console.warn(`⚠️ [${userUuid}] Auto-init failed, will wait for manual init`);
+      } catch {
         setStatus('disconnected')
       }
     }
@@ -292,10 +317,13 @@ export default function WhatsAppConnection({
       )}
 
       {status === 'connected' && session?.whatsapp_number && (
-        <div className="flex items-center gap-3 rounded-lg bg-ok-soft text-ok-ink p-3">
-          <CheckCircle className="w-5 h-5 shrink-0" />
-          <p className="text-sm">Linked to <strong>{session.whatsapp_number}</strong>. The bot answers messages to this number.</p>
-        </div>
+        <>
+          <div className="flex items-center gap-3 rounded-lg bg-ok-soft text-ok-ink p-3">
+            <CheckCircle className="w-5 h-5 shrink-0" />
+            <p className="text-sm">Linked to <strong>{session.whatsapp_number}</strong>. The bot answers messages to this number.</p>
+          </div>
+          <Button className="mt-3" onClick={handleDisconnect} loading={disconnecting}>Disconnect</Button>
+        </>
       )}
 
       {status === 'error' && (

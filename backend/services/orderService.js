@@ -1,5 +1,7 @@
 const supabase = require('../config/supabase');
 const webhookService = require('./webhookService');
+const { cleanCategory, MAX_NAME } = require('./categoryService');
+const shopifyOrders = require('./shopifyOrderService');
 
 /**
  * Create a product
@@ -49,13 +51,19 @@ const cleanProductInput = (input = {}, { partial = false } = {}) => {
     if (c.length > 8) throw badRequest('Currency is too long');
     out.currency = c || null;
   }
+  if (has('category')) {
+    const c = input.category == null ? '' : String(input.category).trim();
+    if (c.length > MAX_NAME) throw badRequest(`Category names can be ${MAX_NAME} characters at most`);
+    out.category = cleanCategory(c) || null;
+  }
   return out;
 };
 
 const createProduct = async (userUuid, productData) => {
-  const { currency, ...fields } = cleanProductInput(productData);
+  const { currency, category, ...fields } = cleanProductInput(productData);
   const metadata = productData.metadata && typeof productData.metadata === 'object' ? { ...productData.metadata } : {};
   if (currency) metadata.currency = currency;
+  if (category) metadata.category = category;
 
   const { data, error } = await supabase
     .from('products')
@@ -137,16 +145,20 @@ const getProductById = async (productId) => {
   }
 };
 
-/**
- * Update product
- */
+/** Shopify's products are changed in Shopify: anything set here would be overwritten by the next sync. */
+const refuseIfFromShopify = async (userUuid, productId, advice) => {
+  const { data } = await supabase.from('products').select('*').eq('id', productId).eq('user_uuid', userUuid).maybeSingle();
+  if (data?.shopify_variant_id) throw Object.assign(new Error(`This product comes from Shopify. ${advice}`), { status: 409 });
+};
+
 /**
  * Update one of this account's products. Returns null if it isn't theirs.
  */
 const updateProduct = async (userUuid, productId, updates) => {
-  const { currency, ...fields } = cleanProductInput(updates, { partial: true });
+  if (Object.keys(updates || {}).some((key) => key !== 'category')) await refuseIfFromShopify(userUuid, productId, 'Change it there; only its category is set here.');
+  const { currency, category, ...fields } = cleanProductInput(updates, { partial: true });
 
-  if (currency !== undefined) {
+  if (currency !== undefined || category !== undefined) {
     const { data: current, error: readError } = await supabase
       .from('products')
       .select('metadata')
@@ -156,8 +168,10 @@ const updateProduct = async (userUuid, productId, updates) => {
     if (readError && readError.code !== '22P02') throw new Error(readError.message || 'Failed to load product');
     if (!current) return null;
     const metadata = { ...(current.metadata || {}) };
-    if (currency) metadata.currency = currency;
-    else delete metadata.currency;
+    for (const [key, value] of Object.entries({ currency, category })) {
+      if (value) metadata[key] = value;
+      else if (value === null) delete metadata[key];
+    }
     fields.metadata = metadata;
   }
   if (!Object.keys(fields).length) throw badRequest('Nothing to change');
@@ -178,6 +192,7 @@ const updateProduct = async (userUuid, productId, updates) => {
  * the items, so they are unaffected. Returns false if it isn't theirs.
  */
 const deleteProduct = async (userUuid, productId) => {
+  await refuseIfFromShopify(userUuid, productId, 'Delete it there and it goes away here too.');
   const { data, error } = await supabase
     .from('products')
     .delete()
@@ -304,10 +319,11 @@ const ORDER_STATUSES = ['pending', 'confirmed', 'processing', 'completed', 'canc
 const moveStock = async (userUuid, productId, by, { force = false } = {}) => {
   for (let attempt = 0; attempt < 8; attempt++) {
     const { data: product, error } = await supabase
-      .from('products').select('stock_quantity').eq('id', productId).eq('user_uuid', userUuid).maybeSingle();
+      .from('products').select('*').eq('id', productId).eq('user_uuid', userUuid).maybeSingle();
     if (error) throw new Error(error.message || 'Failed to read stock');
     if (!product) return { ok: false, left: 0 }; // deleted since
     const left = product.stock_quantity;
+    if (product.always_in_stock) return { ok: true, left };
     if (left + by < 0 && !force) return { ok: false, left };
     const { data: changed, error: updateError } = await supabase
       .from('products').update({ stock_quantity: Math.max(0, left + by) })
@@ -359,6 +375,9 @@ const updateOrderStatus = async (orderId, status, userUuid) => {
     const current = await getOrderById(orderId, userUuid);
     if (!current) return null;
     const keepsStock = status !== 'cancelled';
+    if (current.status === 'cancelled' && keepsStock && ['cancelling', 'cancelled'].includes(current.shopify_status)) {
+      throw Object.assign(new Error("This order is cancelled in Shopify too, which can't be undone. Create a new order there."), { status: 409 });
+    }
     // stock_taken is only on items of orders placed while stock was tracked
     const moving = (Array.isArray(current.items) ? current.items : []).filter((i) => i.stock_taken === !keepsStock);
 
@@ -395,6 +414,7 @@ const updateOrderStatus = async (orderId, status, userUuid) => {
       await returnStock(userUuid, moving);
     }
     webhookService.emit(userUuid, 'order.status_changed', data);
+    if (!keepsStock) shopifyOrders.cancelled(data).catch((e) => console.error('❌ Order not cancelled in Shopify:', e.message));
     return data;
   } catch (error) {
     console.error('Error in updateOrderStatus:', error);

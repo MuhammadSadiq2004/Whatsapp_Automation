@@ -28,7 +28,7 @@ export default function AuthShell({ title, subtitle, children, footer }: {
           </div>
         </main>
       </div>
-      <aside className="deep hidden lg:block overflow-hidden" aria-label="About Chatslip">
+      <aside className="deep hidden lg:block overflow-hidden" aria-label="About Karoobaat">
         <div className="sticky top-0 h-dvh flex flex-col px-12 xl:px-16 py-5">
           <div className="flex items-center justify-between">
             <Link href="/" className="rounded-lg"><Logo /></Link>

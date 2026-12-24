@@ -77,7 +77,6 @@ export async function getQRCode(userUuid: string): Promise<QRCodeResponse> {
     );
     return response.data;
   } catch (error: any) {
-    console.error('Error getting QR code:', error);
     throw new Error(
       error.response?.data?.message || 'Failed to get QR code'
     );
@@ -95,7 +94,6 @@ export async function initializeWhatsApp(userUuid: string): Promise<InitializeRe
     );
     return response.data;
   } catch (error: any) {
-    console.error('Error initializing WhatsApp:', error);
     throw new Error(
       error.response?.data?.message || 'Failed to initialize WhatsApp client'
     );
@@ -112,10 +110,19 @@ export async function getSessionStatus(userUuid: string): Promise<SessionRespons
     );
     return response.data;
   } catch (error: any) {
-    console.error('Error getting session status:', error);
     throw new Error(
       error.response?.data?.message || 'Failed to get session status'
     );
+  }
+}
+
+/** Unlink the personal WhatsApp. removed_from_phone is false when WhatsApp couldn't be reached. */
+export async function disconnectWhatsApp(userUuid: string): Promise<{ removed_from_phone: boolean }> {
+  try {
+    const response = await api.delete<{ data: { removed_from_phone: boolean } }>(`${API_BASE_URL}/whatsapp/${encodeURIComponent(userUuid)}`);
+    return response.data.data;
+  } catch (error: any) {
+    throw new Error(error.response?.data?.message || 'Failed to disconnect');
   }
 }
 
@@ -238,7 +245,11 @@ export interface Product {
   /** @deprecated the API returns stock_quantity */
   stock?: number;
   image_url?: string | null;
-  metadata?: { currency?: string; [key: string]: unknown } | null;
+  /** Set on products that come from Shopify: only their category is changed here */
+  shopify_variant_id?: string | null;
+  /** Shopify doesn't count this one, or sells it at 0 as well */
+  always_in_stock?: boolean;
+  metadata?: { currency?: string; category?: string; [key: string]: unknown } | null;
   created_at: string;
   updated_at?: string;
 }
@@ -250,6 +261,34 @@ export interface ProductInput {
   stock_quantity?: number;
   image_url?: string;
   currency?: string;
+  category?: string;
+}
+
+export interface CategoryGroup {
+  name: string;
+  ids: string[];
+}
+
+export const categoryOf = (p: Product) => (typeof p.metadata?.category === 'string' ? p.metadata.category : '');
+
+/** Categories the AI proposes for products without one. Saves nothing. */
+export async function suggestCategories(userUuid: string): Promise<CategoryGroup[]> {
+  try {
+    const response = await api.post<{ data: CategoryGroup[] }>(`${API_BASE_URL}/products/${encodeURIComponent(userUuid)}/categories/suggest`);
+    return response.data.data;
+  } catch (error: any) {
+    throw new Error(error.response?.data?.message || 'Failed to sort the products');
+  }
+}
+
+/** Set the category of the listed products; an empty name removes it. Returns how many changed. */
+export async function saveCategories(userUuid: string, categories: CategoryGroup[]): Promise<number> {
+  try {
+    const response = await api.put<{ data: { changed: number } }>(`${API_BASE_URL}/products/${encodeURIComponent(userUuid)}/categories`, { categories });
+    return response.data.data.changed;
+  } catch (error: any) {
+    throw new Error(error.response?.data?.message || 'Failed to save the categories');
+  }
 }
 
 export interface ProductListResponse {
@@ -296,7 +335,6 @@ export async function sendChatMessage(
     );
     return response.data;
   } catch (error: any) {
-    console.error('Error sending message:', error);
     throw new Error(
       error.response?.data?.message || 'Failed to send message'
     );
@@ -333,7 +371,6 @@ export async function uploadFile(
     );
     return response.data;
   } catch (error: any) {
-    console.error('Error uploading file:', error);
     throw new Error(
       error.response?.data?.message || 'Failed to upload file'
     );
@@ -350,7 +387,6 @@ export async function getDocuments(userUuid: string): Promise<DocumentListRespon
     );
     return response.data;
   } catch (error: any) {
-    console.error('Error getting documents:', error);
     throw new Error(
       error.response?.data?.message || 'Failed to get documents'
     );
@@ -378,7 +414,6 @@ export async function getProducts(userUuid: string): Promise<ProductListResponse
     );
     return response.data;
   } catch (error: any) {
-    console.error('Error getting products:', error);
     throw new Error(
       error.response?.data?.message || 'Failed to get products'
     );
@@ -425,7 +460,6 @@ export async function createProduct(
     );
     return response.data;
   } catch (error: any) {
-    console.error('Error creating product:', error);
     throw new Error(
       error.response?.data?.message || 'Failed to create product'
     );
@@ -442,7 +476,6 @@ export async function getOrders(userUuid: string): Promise<OrderListResponse> {
     );
     return response.data;
   } catch (error: any) {
-    console.error('Error getting orders:', error);
     throw new Error(
       error.response?.data?.message || 'Failed to get orders'
     );

@@ -21,6 +21,7 @@ const ownAccount = [requireAuth, requireOwnTenant('user_uuid')];
 router.post('/whatsapp/:user_uuid/initialize', ownAccount, chatbotController.initializeWhatsApp);
 router.get('/whatsapp/:user_uuid/qr-code', ownAccount, chatbotController.getQRCode);
 router.get('/whatsapp/:user_uuid/status', ownAccount, chatbotController.getSessionStatus);
+router.delete('/whatsapp/:user_uuid', ownAccount, chatbotController.disconnectWhatsApp);
 
 // WhatsApp Cloud API number (Meta's official API)
 router.get('/whatsapp/:user_uuid/cloud', ownAccount, whatsappCloudController.getCloudAccount);
@@ -33,6 +34,8 @@ router.post('/upload', requireAuth, chatbotController.uploadFile);
 // Product routes
 router.get('/products/:user_uuid', ownAccount, chatbotController.getProducts);
 router.post('/products/:user_uuid', ownAccount, chatbotController.createProduct);
+router.post('/products/:user_uuid/categories/suggest', ownAccount, chatbotController.suggestCategories);
+router.put('/products/:user_uuid/categories', ownAccount, chatbotController.saveCategories);
 router.put('/products/:user_uuid/:product_id', ownAccount, chatbotController.updateProduct);
 router.delete('/products/:user_uuid/:product_id', ownAccount, chatbotController.deleteProduct);
 

@@ -543,6 +543,27 @@
     text-wrap: balance;
   }
 
+  /* A menu that grows out of its button. Transitions, not keyframes, so a quick second click turns it around midway. */
+  .pop-menu {
+    visibility: hidden;
+    opacity: 0;
+    transform: scale(0.82);
+    transition:
+      transform 0.2s cubic-bezier(0.4, 0, 0.7, 0.2),
+      opacity 0.2s ease-in,
+      visibility 0.2s;
+  }
+
+  .pop-menu.is-open {
+    visibility: visible;
+    opacity: 1;
+    transform: none;
+    transition:
+      transform 0.36s cubic-bezier(0.32, 0.72, 0, 1),
+      opacity 0.2s ease-out,
+      visibility 0.36s;
+  }
+
   .animate-in {
     animation: enter 0.16s cubic-bezier(0.22, 1, 0.36, 1);
   }

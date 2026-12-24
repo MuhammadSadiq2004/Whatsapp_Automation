@@ -89,7 +89,7 @@ export default function PricingPage() {
               <SlipHead title="What you pay for" stamp="Two bills" />
               <dl className="divide-y divide-dashed divide-line-strong text-[15px]">
                 <div className="py-4">
-                  <dt className="font-semibold">Your Chatslip plan</dt>
+                  <dt className="font-semibold">Your Karoobaat plan</dt>
                   <dd className="mt-0.5 text-muted">One price a month. Nothing is charged yet.</dd>
                 </div>
                 <div className="pt-4 pb-2">

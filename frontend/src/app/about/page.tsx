@@ -45,7 +45,7 @@ export default function AboutPage() {
   return (
     <PublicPage>
       <PageIntro title="For shops that sell in the chat">
-        Chatslip is for businesses whose customers ask, order and complain on WhatsApp.
+        Karoobaat is for businesses whose customers ask, order and complain on WhatsApp.
       </PageIntro>
 
       <section className="page section-y grid grid-cols-1 lg:grid-cols-2 gap-x-16 gap-y-10 items-center">

@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ComponentType, type MouseEvent, type ReactNode } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { clearSession, getStoredUser, type StoredUser } from '@/lib/auth'
@@ -90,10 +90,18 @@ function UserMenu({ user, onLogout }: { user: StoredUser; onLogout: () => void }
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
+  // The menu grows out of the point that was clicked and shrinks back into it
+  const [originX, setOriginX] = useState('50%')
+
+  const toggle = (e: MouseEvent<HTMLButtonElement>) => {
+    // Opened with the keyboard there is no pointer position, so it grows from the middle
+    if (!open) setOriginX(e.detail ? `${Math.round(e.clientX - e.currentTarget.getBoundingClientRect().left)}px` : '50%')
+    setOpen(!open)
+  }
 
   useEffect(() => {
     if (!open) return
-    const onDown = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false) }
+    const onDown = (e: globalThis.MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false) }
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
       setOpen(false)
@@ -110,31 +118,33 @@ function UserMenu({ user, onLogout }: { user: StoredUser; onLogout: () => void }
   const name = user.name || user.email
   return (
     <div ref={ref} className="relative">
-      {open && (
-        <div className="absolute bottom-full left-0 right-0 mb-2 card shadow-pop p-1.5 animate-in z-10">
-          <div className="px-2.5 py-2">
-            <p className="text-sm font-medium text-ink truncate">{name}</p>
-            <p className="text-xs text-muted truncate">{user.email}</p>
-          </div>
-          <div className="px-2.5 pb-2.5 pt-1">
-            <p className="text-[13px] text-muted mb-1.5">Appearance</p>
-            <ThemePicker />
-          </div>
-          <div className="border-t border-line my-1" />
-          <Link href="/dashboard/webhooks" onClick={() => setOpen(false)} className="tap flex items-center gap-2.5 px-2.5 h-9 rounded-lg text-sm text-ink hover:bg-subtle">
-            <Webhook className="w-4 h-4 text-muted" /> Webhooks
-          </Link>
-          <Link href="/help" className="tap flex items-center gap-2.5 px-2.5 h-9 rounded-lg text-sm text-ink hover:bg-subtle">
-            <HelpCircle className="w-4 h-4 text-muted" /> Help & setup guide
-          </Link>
-          <button onClick={onLogout} className="tap w-full flex items-center gap-2.5 px-2.5 h-9 rounded-lg text-sm text-ink hover:bg-subtle">
-            <LogOut className="w-4 h-4 text-muted" /> Log out
-          </button>
+      {/* Always on the page, so closing can be animated too. Hidden, it can't be focused or read out. */}
+      <div
+        className={cn('pop-menu absolute bottom-full left-0 right-0 mb-2 card shadow-pop p-1.5 z-10', open && 'is-open')}
+        style={{ transformOrigin: `${originX} calc(100% + 0.5rem)` }}
+      >
+        <div className="px-2.5 py-2">
+          <p className="text-sm font-medium text-ink truncate">{name}</p>
+          <p className="text-xs text-muted truncate">{user.email}</p>
         </div>
-      )}
+        <div className="px-2.5 pb-2.5 pt-1">
+          <p className="text-[13px] text-muted mb-1.5">Appearance</p>
+          <ThemePicker />
+        </div>
+        <div className="border-t border-line my-1" />
+        <Link href="/dashboard/webhooks" onClick={() => setOpen(false)} className="tap flex items-center gap-2.5 px-2.5 h-9 rounded-lg text-sm text-ink hover:bg-subtle">
+          <Webhook className="w-4 h-4 text-muted" /> Webhooks
+        </Link>
+        <Link href="/help" className="tap flex items-center gap-2.5 px-2.5 h-9 rounded-lg text-sm text-ink hover:bg-subtle">
+          <HelpCircle className="w-4 h-4 text-muted" /> Help & setup guide
+        </Link>
+        <button onClick={onLogout} className="tap w-full flex items-center gap-2.5 px-2.5 h-9 rounded-lg text-sm text-ink hover:bg-subtle">
+          <LogOut className="w-4 h-4 text-muted" /> Log out
+        </button>
+      </div>
       <button
         ref={trigger}
-        onClick={() => setOpen((v) => !v)}
+        onClick={toggle}
         aria-expanded={open}
         className="w-full flex items-center gap-2.5 p-2 rounded-lg hover:bg-subtle text-left transition-colors"
       >

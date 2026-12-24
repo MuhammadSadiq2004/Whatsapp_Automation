@@ -3,6 +3,7 @@ const fileProcessingService = require('../services/fileProcessingService');
 const embeddingService = require('../services/embeddingService');
 const whatsappService = require('../services/whatsappService');
 const orderService = require('../services/orderService');
+const categoryService = require('../services/categoryService');
 const botService = require('../services/botService');
 const botSettings = require('../services/botSettingsService');
 const messagingService = require('../services/messagingService');
@@ -180,6 +181,18 @@ const getSessionStatus = async (req, res) => {
   }
 };
 
+/** Unlink the personal WhatsApp. The bot stops answering on that number. */
+const disconnectWhatsApp = async (req, res) => {
+  try {
+    const result = await whatsappService.disconnectWhatsApp(req.tenant);
+    if (!result) return res.status(404).json({ success: false, message: 'No WhatsApp is linked' });
+    res.status(200).json({ success: true, data: { removed_from_phone: result.removedFromPhone } });
+  } catch (error) {
+    console.error('Error disconnecting WhatsApp:', error);
+    res.status(500).json({ success: false, message: 'Couldn’t disconnect. Try again.' });
+  }
+};
+
 /**
  * Get products for user
  */
@@ -223,9 +236,31 @@ const updateProduct = async (req, res) => {
     if (!product) return res.status(404).json({ success: false, message: 'Product not found' });
     res.status(200).json({ success: true, data: product });
   } catch (error) {
-    if (error.status === 400) return res.status(400).json({ success: false, message: error.message });
+    if (error.status) return res.status(error.status).json({ success: false, message: error.message });
     console.error('Error updating product:', error);
     res.status(500).json({ success: false, message: 'Failed to update product' });
+  }
+};
+
+/** Categories the AI proposes for products without one. Nothing is saved until the owner sends them back. */
+const suggestCategories = async (req, res) => {
+  try {
+    res.status(200).json({ success: true, data: await categoryService.suggest(req.tenant) });
+  } catch (error) {
+    if (error.isQuotaError || error.isServiceError) return res.status(503).json({ success: false, message: 'The AI service is busy right now. Please try again in a minute.' });
+    if (error.status) return res.status(error.status).json({ success: false, message: error.message });
+    console.error('Error suggesting categories:', error);
+    res.status(500).json({ success: false, message: 'Failed to sort the products' });
+  }
+};
+
+const saveCategories = async (req, res) => {
+  try {
+    res.status(200).json({ success: true, data: { changed: await categoryService.save(req.tenant, req.body?.categories) } });
+  } catch (error) {
+    if (error.status) return res.status(error.status).json({ success: false, message: error.message });
+    console.error('Error saving categories:', error);
+    res.status(500).json({ success: false, message: 'Failed to save the categories' });
   }
 };
 
@@ -236,6 +271,7 @@ const deleteProduct = async (req, res) => {
     }
     res.status(200).json({ success: true });
   } catch (error) {
+    if (error.status) return res.status(error.status).json({ success: false, message: error.message });
     console.error('Error deleting product:', error);
     res.status(500).json({ success: false, message: 'Failed to delete product' });
   }
@@ -444,11 +480,14 @@ module.exports = {
   saveBotSettings,
   deleteDocument,
   updateProduct,
+  suggestCategories,
+  saveCategories,
   deleteProduct,
   uploadFile,
   getQRCode,
   initializeWhatsApp,
   getSessionStatus,
+  disconnectWhatsApp,
   getProducts,
   createProduct,
   getOrders,

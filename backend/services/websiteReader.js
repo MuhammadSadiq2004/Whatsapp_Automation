@@ -2,6 +2,8 @@ const http = require('http');
 const https = require('https');
 const zlib = require('zlib');
 const { validateUrl, safeLookup } = require('./webhookService');
+const { cleanCategory } = require('./categoryService');
+const { speaksToAi } = require('./promptSafety');
 
 /**
  * Reads every product from a shop's website.
@@ -19,8 +21,8 @@ const { validateUrl, safeLookup } = require('./webhookService');
  * time grows with the page size, and never with patterns that can hang.
  */
 
-const USER_AGENT = 'ChatslipImporter/1.0';
-const ROBOTS_NAME = 'chatslipimporter';
+const USER_AGENT = 'KaroobaatImporter/1.0';
+const ROBOTS_NAME = 'karoobaatimporter';
 const TIMEOUT_MS = 20000;
 const MAX_BYTES = 10 * 1024 * 1024; // one page or data file, unpacked
 const MAX_REDIRECTS = 5;
@@ -236,7 +238,7 @@ const toPrice = (value) => {
  * A product as the importer uses it. `available`: true, false, or null when
  * the website doesn't say. Returns null without a name or price.
  */
-const makeProduct = ({ name, price, currency, description, image, available, url, note }) => {
+const makeProduct = ({ name, price, currency, description, image, available, url, note, category }) => {
   const cleanName = plain(name, 200);
   const amount = Math.round(toPrice(price) * 100) / 100;
   if (!cleanName || !Number.isFinite(amount) || amount < 0 || amount > MAX_PRICE) return null;
@@ -250,7 +252,8 @@ const makeProduct = ({ name, price, currency, description, image, available, url
     image_url: picture,
     available: available ?? null,
     url: url || null,
-    note: note || (amount === 0 ? 'Price is 0' : null)
+    category: cleanCategory(plain(category, 200)) || null,
+    note: speaksToAi(`${cleanName}. ${plain(description, 2000)}`) ? 'The text on the website seems to give instructions to an AI. Read it before you add this' : note || (amount === 0 ? 'Price is 0' : null)
   };
 };
 
@@ -309,7 +312,7 @@ const readShopify = async (ctx) => {
       const options = (Array.isArray(p.options) ? p.options : [])
         .filter((o) => o && Array.isArray(o.values) && !(o.values.length === 1 && o.values[0] === 'Default Title'));
       ctx.add(fromVariants(
-        { name: p.title, description: p.body_html, image: p.images?.[0]?.src, currency, url: `${ctx.origin}/products/${p.handle}` },
+        { name: p.title, category: p.product_type, description: p.body_html, image: p.images?.[0]?.src, currency, url: `${ctx.origin}/products/${p.handle}` },
         options,
         (Array.isArray(p.variants) ? p.variants : []).map((v) => ({ label: v.title, price: v.price, available: v.available, image: v.featured_image?.src }))
       ));
@@ -343,6 +346,7 @@ const readWooCommerce = async (ctx) => {
         .map((a) => ({ name: a?.name, values: (Array.isArray(a?.terms) ? a.terms : []).map((t) => t?.name) }));
       ctx.add([makeProduct({
         name: p.name,
+        category: p.categories?.[0]?.name,
         price: amount,
         currency: prices.currency_code,
         description: [optionsText(options), plain(p.short_description || p.description, 2000)].filter(Boolean).join(' '),
@@ -441,7 +445,7 @@ const imageOf = (value) => {
 const fromJsonLd = (node, pageUrl) => {
   let url = pageUrl;
   try { if (typeof node.url === 'string') url = new URL(node.url, pageUrl).toString(); } catch { /* keep the page's */ }
-  const base = { name: node.name, description: node.description, image: imageOf(node.image), url };
+  const base = { name: node.name, category: asList(node.category).find((c) => typeof c === 'string'), description: node.description, image: imageOf(node.image), url };
   const variants = asList(node.hasVariant).filter((v) => v && typeof v === 'object' && v.offers).map((v) => ({ v, offer: readOffers(v.offers) })).filter((x) => x.offer);
   if (variants.length) {
     const options = [['Size', 'size'], ['Colour', 'color']].map(([name, key]) => ({ name, values: variants.map(({ v }) => v[key]) }));
@@ -647,7 +651,7 @@ const readWebsite = async (address, { signal, onProgress = () => {} } = {}) => {
   if (await readShopify(ctx)) source = 'shopify';
   else if (await readWooCommerce(ctx)) source = 'woocommerce';
   else {
-    if (!ctx.robots.allowed(home.url)) throw userError("Your website's robots.txt file tells tools like this one not to read it. Allow \"ChatslipImporter\" there, or import a spreadsheet instead.");
+    if (!ctx.robots.allowed(home.url)) throw userError("Your website's robots.txt file tells tools like this one not to read it. Allow \"KaroobaatImporter\" there, or import a spreadsheet instead.");
     const listed = await sitemapPages(ctx);
     if (listed.length) await readPages(ctx, listed, { follow: false, limit: MAX_PAGES });
     if (!byName.size && !ctx.stopped()) {

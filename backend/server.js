@@ -15,6 +15,9 @@ const ticketService = require('./services/ticketService');
 const campaignService = require('./services/campaignService');
 const webhookService = require('./services/webhookService');
 const whatsappService = require('./services/whatsappService');
+const shopifyRoutes = require('./routes/shopifyRoutes');
+const shopifySync = require('./services/shopifySyncService');
+const shopifyOrders = require('./services/shopifyOrderService');
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -61,6 +64,7 @@ app.use('/api', inboxRoutes);
 app.use('/api', campaignRoutes);
 app.use('/api', webhookSettingsRoutes);
 app.use('/api', whatsappWebhookRoutes);
+app.use('/api', shopifyRoutes);
 
 // Health check endpoint
 app.get('/health', (req, res) => {
@@ -155,6 +159,16 @@ app.listen(PORT, async () => {
   setInterval(() => {
     ticketService.autoResolveStale().catch((error) => console.error('❌ Auto-resolve failed:', error.message));
   }, 15 * 60 * 1000).unref();
+
+  // Shopify: read shops again at intervals, and finish orders that are still waiting (every minute, one round at a time)
+  let shopifyBusy = false;
+  setInterval(async () => {
+    if (shopifyBusy) return;
+    shopifyBusy = true;
+    await shopifyOrders.processDue().catch((error) => console.error('❌ Shopify orders:', error.message));
+    await shopifySync.syncDue().catch((error) => console.error('❌ Shopify sync:', error.message));
+    shopifyBusy = false;
+  }, 60 * 1000).unref();
 
   // Auto-initialize WhatsApp connections after server starts
   await autoInitializeWhatsApp();

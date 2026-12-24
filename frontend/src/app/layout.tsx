@@ -8,8 +8,8 @@ const archivo = Archivo({ subsets: ['latin'], axes: ['wdth'], variable: '--font-
 
 export const metadata: Metadata = {
   title: {
-    default: 'Chatslip',
-    template: '%s · Chatslip',
+    default: 'Karoobaat',
+    template: '%s · Karoobaat',
   },
   description: 'Answers product questions on WhatsApp, takes orders, and hands the chat to you when a customer needs a person.',
 }

@@ -1,4 +1,5 @@
 const supabase = require('../config/supabase');
+const { cleanCategory } = require('./categoryService');
 
 /**
  * Turns an uploaded JSON or CSV product catalog into rows of the products
@@ -13,6 +14,7 @@ const FIELD_ALIASES = {
   description: ['description', 'details', 'desc', 'summary'],
   stock: ['quantity_in_stock', 'stock', 'stock_quantity', 'in_stock', 'inventory', 'qty', 'quantity'],
   currency: ['currency'],
+  category: ['category', 'product_category', 'product_type', 'collection', 'department'],
   image: ['image_url', 'image', 'image_link', 'picture', 'photo', 'photo_url', 'img']
 };
 
@@ -88,11 +90,13 @@ const toProduct = (record, sourceFile) => {
   const description = pick(record, 'description');
   const stock = pick(record, 'stock');
   const currency = pick(record, 'currency');
+  const category = pick(record, 'category');
+  const categoryName = category ? cleanCategory(String(category.value)) : '';
   const image = pick(record, 'image');
   const imageUrl = image && /^https?:\/\/\S+$/i.test(String(image.value).trim()) ? String(image.value).trim() : null;
   const stockValue = stock ? parseInt(String(stock.value).replace(/,/g, ''), 10) : NaN;
 
-  const used = new Set([name, price, description, stock, currency, imageUrl && image].filter(Boolean).map((f) => f.key));
+  const used = new Set([name, price, description, stock, currency, categoryName && category, imageUrl && image].filter(Boolean).map((f) => f.key));
   const extra = Object.fromEntries(Object.entries(record).filter(([k]) => !used.has(k)));
 
   return {
@@ -102,7 +106,7 @@ const toProduct = (record, sourceFile) => {
     stock_quantity: Number.isFinite(stockValue) && stockValue >= 0 ? stockValue : 0,
     // Only when given, so a re-import without pictures keeps the ones already saved
     ...(imageUrl ? { image_url: imageUrl } : {}),
-    metadata: { ...extra, ...(currency ? { currency: String(currency.value).trim() } : {}), source_file: sourceFile }
+    metadata: { ...extra, ...(currency ? { currency: String(currency.value).trim() } : {}), ...(categoryName ? { category: categoryName } : {}), source_file: sourceFile }
   };
 };
 
@@ -112,7 +116,7 @@ const loadExisting = async (tenant) => {
   for (;;) {
     const { data, error } = await supabase
       .from('products')
-      .select('id, name, image_url, stock_quantity')
+      .select('*')
       .eq('user_uuid', tenant)
       .order('id', { ascending: true })
       .range(all.length, all.length + PAGE - 1);
@@ -149,8 +153,11 @@ const saveProducts = async (tenant, products, adjust = (row) => row) => {
   const rows = new Map();
   products.forEach((product, index) => {
     const existing = byName.get(product.name.toLowerCase());
+    // A list without a category keeps the one already set
+    const category = product.metadata?.category || existing?.metadata?.category;
     rows.set(product.name.toLowerCase(), {
       ...adjust(product, existing, index),
+      ...(category ? { metadata: { ...product.metadata, category } } : {}),
       user_uuid: tenant,
       // A list without a picture keeps the one already saved
       image_url: product.image_url || existing?.image_url || null,
@@ -159,7 +166,9 @@ const saveProducts = async (tenant, products, adjust = (row) => row) => {
   });
 
   const all = [...rows.values()];
-  const updated = await writeRows(all.filter((r) => r.id), (batch) => supabase.from('products').upsert(batch, { onConflict: 'id' }));
+  // Products that come from Shopify are changed there, so those count as skipped
+  const linked = new Set([...byName.values()].filter((p) => p.shopify_variant_id).map((p) => p.id));
+  const updated = await writeRows(all.filter((r) => r.id && !linked.has(r.id)), (batch) => supabase.from('products').upsert(batch, { onConflict: 'id' }));
   const imported = await writeRows(all.filter((r) => !r.id), (batch) => supabase.from('products').insert(batch));
   return { imported, updated, skipped: all.length - imported - updated };
 };
