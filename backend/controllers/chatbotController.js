@@ -3,154 +3,18 @@ const fileProcessingService = require('../services/fileProcessingService');
 const embeddingService = require('../services/embeddingService');
 const whatsappService = require('../services/whatsappService');
 const orderService = require('../services/orderService');
-const ragService = require('../services/ragService');
-const geminiService = require('../services/geminiService');
+const botService = require('../services/botService');
+const catalogImportService = require('../services/catalogImportService');
+
+// Every route below runs behind requireAuth. req.tenant is the logged-in
+// owner's email; routes with :user_uuid have already been checked against it.
 
 /**
- * Create a new chatbot
- */
-const createChatbot = async (req, res) => {
-  try {
-    const { name } = req.body;
-    const userId = req.user?.id || req.body.user_id; // Assuming auth middleware sets req.user
-
-    if (!userId) {
-      return res.status(401).json({
-        success: false,
-        message: 'User authentication required'
-      });
-    }
-
-    const chatbot = await chatbotService.createChatbot(userId, name);
-
-    res.status(201).json({
-      success: true,
-      message: 'Chatbot created successfully',
-      data: chatbot
-    });
-  } catch (error) {
-    console.error('Error creating chatbot:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Failed to create chatbot',
-      error: error.message
-    });
-  }
-};
-
-/**
- * Get all chatbots for a user
- */
-const getChatbots = async (req, res) => {
-  try {
-    const userId = req.user?.id || req.query.user_id;
-
-    if (!userId) {
-      return res.status(401).json({
-        success: false,
-        message: 'User authentication required'
-      });
-    }
-
-    const chatbots = await chatbotService.getChatbotsByUserId(userId);
-
-    res.status(200).json({
-      success: true,
-      count: chatbots.length,
-      data: chatbots
-    });
-  } catch (error) {
-    console.error('Error fetching chatbots:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Failed to fetch chatbots',
-      error: error.message
-    });
-  }
-};
-
-/**
- * Get chatbot by ID
- */
-const getChatbot = async (req, res) => {
-  try {
-    const { id } = req.params;
-    const chatbot = await chatbotService.getChatbotById(id);
-
-    if (!chatbot) {
-      return res.status(404).json({
-        success: false,
-        message: 'Chatbot not found'
-      });
-    }
-
-    res.status(200).json({
-      success: true,
-      data: chatbot
-    });
-  } catch (error) {
-    console.error('Error fetching chatbot:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Failed to fetch chatbot',
-      error: error.message
-    });
-  }
-};
-
-/**
- * Update chatbot
- */
-const updateChatbot = async (req, res) => {
-  try {
-    const { id } = req.params;
-    const updates = req.body;
-
-    const chatbot = await chatbotService.updateChatbot(id, updates);
-
-    res.status(200).json({
-      success: true,
-      message: 'Chatbot updated successfully',
-      data: chatbot
-    });
-  } catch (error) {
-    console.error('Error updating chatbot:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Failed to update chatbot',
-      error: error.message
-    });
-  }
-};
-
-/**
- * Delete chatbot
- */
-const deleteChatbot = async (req, res) => {
-  try {
-    const { id } = req.params;
-    await chatbotService.deleteChatbot(id);
-
-    res.status(200).json({
-      success: true,
-      message: 'Chatbot deleted successfully'
-    });
-  } catch (error) {
-    console.error('Error deleting chatbot:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Failed to delete chatbot',
-      error: error.message
-    });
-  }
-};
-
-/**
- * Upload and process file for chatbot
+ * Upload and process a knowledge-base file for the logged-in account
  */
 const uploadFile = async (req, res) => {
   try {
-    const { user_uuid } = req.body;
+    const user_uuid = req.tenant;
     const file = req.files?.file || req.file;
 
     if (!file) {
@@ -160,21 +24,13 @@ const uploadFile = async (req, res) => {
       });
     }
 
-    if (!user_uuid) {
-      return res.status(400).json({
-        success: false,
-        message: 'user_uuid is required'
-      });
-    }
-
     // Determine file type
     const fileName = file.name;
-    const fileExtension = fileName.split('.').pop().toLowerCase();
-    const fileType = fileExtension;
+    const fileType = fileName.split('.').pop().toLowerCase();
 
     // Process file
     const fileBuffer = file.data || file.buffer || Buffer.from(file);
-    const { text, chunks } = await fileProcessingService.processFile(
+    const { chunks } = await fileProcessingService.processFile(
       fileBuffer,
       fileName,
       fileType
@@ -203,13 +59,23 @@ const uploadFile = async (req, res) => {
     // Update document status
     await fileProcessingService.updateDocumentStatus(document.id, 'completed');
 
+    // JSON/CSV catalogs also fill the products table, which prices orders
+    let products = { imported: 0, updated: 0, skipped: 0 };
+    try {
+      products = await catalogImportService.importFromFile(user_uuid, fileType, fileBuffer, fileName);
+    } catch (error) {
+      console.error('Catalog import failed:', error.message);
+    }
+
     res.status(200).json({
       success: true,
       message: 'File processed and embeddings generated successfully',
       data: {
         document_id: document.id,
         chunks_count: chunks.length,
-        embeddings_count: embeddings.length
+        embeddings_count: embeddings.length,
+        products_imported: products.imported,
+        products_updated: products.updated
       }
     });
   } catch (error) {
@@ -289,24 +155,13 @@ const getSessionStatus = async (req, res) => {
   try {
     const { user_uuid } = req.params;
 
-    // Use the getConnectionStatus helper from whatsappService
     const connectionStatus = whatsappService.getConnectionStatus(user_uuid);
-
-    // connectionStatus already contains isConnected status
-    // Get WhatsApp number if connected
-    let whatsappNumber = null;
-
-    // Only try to get whatsapp number if we have an active connection
-    if (connectionStatus.isConnected && whatsappService.activeSockets) {
-      const socketData = whatsappService.activeSockets.get(user_uuid);
-      whatsappNumber = socketData?.user?.id?.split('@')[0] || null;
-    }
 
     res.status(200).json({
       success: true,
       data: {
         user_uuid: user_uuid,
-        whatsapp_number: whatsappNumber,
+        whatsapp_number: connectionStatus.whatsappNumber,
         status: connectionStatus.isConnected ? 'connected' : 'disconnected',
         isConnected: connectionStatus.isConnected,
         connectionStatus: connectionStatus.status,
@@ -322,7 +177,6 @@ const getSessionStatus = async (req, res) => {
     });
   }
 };
-
 
 /**
  * Get products for user
@@ -352,23 +206,36 @@ const getProducts = async (req, res) => {
  */
 const createProduct = async (req, res) => {
   try {
-    const { user_uuid } = req.params;
-    const productData = req.body;
-
-    const product = await orderService.createProduct(user_uuid, productData);
-
-    res.status(201).json({
-      success: true,
-      message: 'Product created successfully',
-      data: product
-    });
+    const product = await orderService.createProduct(req.tenant, req.body || {});
+    res.status(201).json({ success: true, message: 'Product created', data: product });
   } catch (error) {
+    if (error.status === 400) return res.status(400).json({ success: false, message: error.message });
     console.error('Error creating product:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Failed to create product',
-      error: error.message
-    });
+    res.status(500).json({ success: false, message: 'Failed to create product' });
+  }
+};
+
+const updateProduct = async (req, res) => {
+  try {
+    const product = await orderService.updateProduct(req.tenant, req.params.product_id, req.body || {});
+    if (!product) return res.status(404).json({ success: false, message: 'Product not found' });
+    res.status(200).json({ success: true, data: product });
+  } catch (error) {
+    if (error.status === 400) return res.status(400).json({ success: false, message: error.message });
+    console.error('Error updating product:', error);
+    res.status(500).json({ success: false, message: 'Failed to update product' });
+  }
+};
+
+const deleteProduct = async (req, res) => {
+  try {
+    if (!(await orderService.deleteProduct(req.tenant, req.params.product_id))) {
+      return res.status(404).json({ success: false, message: 'Product not found' });
+    }
+    res.status(200).json({ success: true });
+  } catch (error) {
+    console.error('Error deleting product:', error);
+    res.status(500).json({ success: false, message: 'Failed to delete product' });
   }
 };
 
@@ -378,11 +245,8 @@ const createProduct = async (req, res) => {
 const getOrders = async (req, res) => {
   try {
     const { user_uuid } = req.params;
-    console.log(`📋 GET /api/orders/${user_uuid} - Fetching orders...`);
-
     const orders = await orderService.getOrdersByUserUuid(user_uuid);
 
-    console.log(`✅ Returning ${orders.length} orders for user: ${user_uuid}`);
     res.status(200).json({
       success: true,
       count: orders.length,
@@ -399,7 +263,7 @@ const getOrders = async (req, res) => {
 };
 
 /**
- * Update order status
+ * Update order status (only for orders that belong to the logged-in account)
  */
 const updateOrderStatus = async (req, res) => {
   try {
@@ -413,7 +277,21 @@ const updateOrderStatus = async (req, res) => {
       });
     }
 
-    const updatedOrder = await orderService.updateOrderStatus(order_id, status);
+    if (!orderService.ORDER_STATUSES.includes(status)) {
+      return res.status(400).json({
+        success: false,
+        message: `Status must be one of: ${orderService.ORDER_STATUSES.join(', ')}`
+      });
+    }
+
+    const updatedOrder = await orderService.updateOrderStatus(order_id, status, req.tenant);
+
+    if (!updatedOrder) {
+      return res.status(404).json({
+        success: false,
+        message: 'Order not found'
+      });
+    }
 
     res.status(200).json({
       success: true,
@@ -431,144 +309,57 @@ const updateOrderStatus = async (req, res) => {
 };
 
 /**
- * Query chatbot using RAG
- */
-const queryChatbot = async (req, res) => {
-  try {
-    const { chatbot_id } = req.params;
-    const { query, top_k = 5 } = req.body;
-
-    if (!query) {
-      return res.status(400).json({
-        success: false,
-        message: 'Query is required'
-      });
-    }
-
-    // Verify chatbot exists
-    const chatbot = await chatbotService.getChatbotById(chatbot_id);
-    if (!chatbot) {
-      return res.status(404).json({
-        success: false,
-        message: 'Chatbot not found'
-      });
-    }
-
-    // Retrieve context using RAG
-    const { context, chunks, found } = await ragService.retrieveContext(
-      chatbot_id,
-      query,
-      parseInt(top_k)
-    );
-
-    if (!found) {
-      return res.status(200).json({
-        success: true,
-        message: 'No relevant information found',
-        data: {
-          answer: "I don't have information about that in my knowledge base. Please upload relevant documents or ask about available products.",
-          context: null,
-          chunks: []
-        }
-      });
-    }
-
-    // Build RAG prompt
-    const prompt = ragService.buildRAGPrompt(query, context);
-
-    // Generate response using Gemini
-    const answer = await geminiService.generateResponse(prompt);
-
-    res.status(200).json({
-      success: true,
-      data: {
-        answer,
-        context,
-        chunks: chunks.map(c => ({
-          content: c.content,
-          similarity: c.similarity
-        }))
-      }
-    });
-  } catch (error) {
-    console.error('Error querying chatbot:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Failed to process query',
-      error: error.message
-    });
-  }
-};
-
-/**
- * Send message to chatbot (web chat interface)
+ * Dashboard test chat: the same bot customers get on WhatsApp, in dry-run mode
+ * (orders and conversation state are never saved). The browser sends the
+ * recent chat as `history`: [{ role: 'customer' | 'assistant', text }].
  */
 const sendMessage = async (req, res) => {
   try {
     const { user_uuid } = req.params;
-    const { message, user_phone = 'web_user' } = req.body;
+    const { message, history } = req.body;
 
-    if (!message) {
+    if (!message || typeof message !== 'string' || !message.trim()) {
       return res.status(400).json({
         success: false,
         message: 'Message is required'
       });
     }
 
-    if (!user_uuid) {
-      return res.status(400).json({
-        success: false,
-        message: 'user_uuid is required'
-      });
-    }
+    const cleanHistory = (Array.isArray(history) ? history : [])
+      .filter((m) => m && (m.role === 'customer' || m.role === 'assistant') && typeof m.text === 'string')
+      .slice(-10)
+      .map((m) => ({ role: m.role, text: m.text.slice(0, 2000) }));
 
-    // Detect intent
-    const intent = await geminiService.detectIntent(message);
-
-    let response;
-    if (intent === 'question') {
-      // Use RAG for questions
-      const { context, found } = await ragService.retrieveContext(message, user_uuid, 5);
-
-      if (found) {
-        response = await geminiService.generateResponse(message, context);
-      } else {
-        response = "I don't have information about that. Please ask about our products or upload relevant knowledge base documents.";
-      }
-    } else if (intent === 'order') {
-      // Get products for ordering
-      const products = await orderService.getProductsByUserUuid(user_uuid);
-      if (products.length > 0) {
-        response = orderService.formatProductList(products);
-      } else {
-        response = "No products are currently available. Please contact support.";
-      }
-    } else {
-      // General conversation
-      response = await geminiService.generateResponse(
-        `You are a helpful customer service assistant. Respond to: ${message}`
-      );
-    }
+    const outcome = await botService.generateReply({
+      tenant: user_uuid,
+      contactPhone: 'dashboard-test',
+      body: message.slice(0, 4000),
+      history: cleanHistory,
+      dryRun: true
+    });
 
     res.status(200).json({
       success: true,
       data: {
-        message: response,
-        intent
+        message: outcome.text,
+        intent: outcome.intent,
+        sentiment: outcome.sentiment,
+        complaint: outcome.complaint
       }
     });
   } catch (error) {
     console.error('Error sending message:', error);
-    res.status(500).json({
+    const busy = error.isQuotaError || error.isServiceError;
+    res.status(error.isQuotaError ? 429 : busy ? 503 : 500).json({
       success: false,
-      message: 'Failed to send message',
+      message: busy ? 'The AI service is busy right now. Please try again in a minute.' : 'The bot could not reply. Check the backend log for details.',
       error: error.message
     });
   }
 };
 
 /**
- * Get documents for chatbot
+ * Get documents for user
  */
 const getDocuments = async (req, res) => {
   try {
@@ -591,74 +382,21 @@ const getDocuments = async (req, res) => {
   }
 };
 
-/**
- * Get connection status
- */
-const getConnectionStatus = async (req, res) => {
+const deleteDocument = async (req, res) => {
   try {
-    const { id } = req.params;
-
-    const chatbot = await chatbotService.getChatbotById(id);
-    if (!chatbot) {
-      return res.status(404).json({
-        success: false,
-        message: 'Chatbot not found'
-      });
-    }
-
-    const status = await whatsappService.getConnectionStatus(id);
-
-    res.status(200).json({
-      success: true,
-      data: status
-    });
+    const deleted = await chatbotService.deleteDocument(req.tenant, req.params.document_id);
+    if (!deleted) return res.status(404).json({ success: false, message: 'Document not found' });
+    res.status(200).json({ success: true });
   } catch (error) {
-    console.error('Error getting connection status:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Failed to get connection status',
-      error: error.message
-    });
-  }
-};
-
-/**
- * Force reconnect WhatsApp
- */
-const forceReconnect = async (req, res) => {
-  try {
-    const { id } = req.params;
-
-    const chatbot = await chatbotService.getChatbotById(id);
-    if (!chatbot) {
-      return res.status(404).json({
-        success: false,
-        message: 'Chatbot not found'
-      });
-    }
-
-    await whatsappService.forceReconnect(id);
-
-    res.status(200).json({
-      success: true,
-      message: 'Force reconnect initiated. Please scan the new QR code.'
-    });
-  } catch (error) {
-    console.error('Error force reconnecting:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Failed to force reconnect',
-      error: error.message
-    });
+    console.error('Error deleting document:', error);
+    res.status(500).json({ success: false, message: 'Failed to delete document' });
   }
 };
 
 module.exports = {
-  createChatbot,
-  getChatbots,
-  getChatbot,
-  updateChatbot,
-  deleteChatbot,
+  deleteDocument,
+  updateProduct,
+  deleteProduct,
   uploadFile,
   getQRCode,
   initializeWhatsApp,
@@ -667,9 +405,6 @@ module.exports = {
   createProduct,
   getOrders,
   updateOrderStatus,
-  queryChatbot,
   sendMessage,
-  getDocuments,
-  getConnectionStatus,
-  forceReconnect
+  getDocuments
 };

@@ -2,18 +2,106 @@
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * Design tokens. Colors are "R G B" so Tailwind can add opacity
+ * (bg-brand/10). Light is the default; .dark on <html> switches.
+ *   canvas: page background      surface: cards, panels
+ *   subtle: hover, wells, tables  line: borders
+ *   ink: main text   muted: secondary text   faint: hints, placeholders
+ *   <status>: solid fill   <status>-soft: tinted background   <status>-ink: text
+ */
 @layer base {
-  html {
-    @apply dark;
+  :root {
+    --canvas: 246 247 249;
+    --surface: 255 255 255;
+    --subtle: 242 244 247;
+    --line: 228 231 236;
+    --line-strong: 208 213 221;
+    --ink: 16 24 40;
+    --muted: 71 84 103;
+    --faint: 132 142 158;
+
+    --brand: 16 132 74;
+    --brand-strong: 11 106 59;
+    --brand-soft: 231 247 237;
+    --brand-ink: 9 110 58;
+
+    --ok: 7 148 85;
+    --ok-soft: 236 253 243;
+    --ok-ink: 6 118 71;
+    --warn: 220 104 3;
+    --warn-soft: 255 247 230;
+    --warn-ink: 165 64 7;
+    --danger: 217 45 32;
+    --danger-soft: 254 241 240;
+    --danger-ink: 180 35 24;
+    --info: 21 112 239;
+    --info-soft: 237 246 255;
+    --info-ink: 23 92 211;
+    --violet: 122 90 248;
+    --violet-soft: 244 242 255;
+    --violet-ink: 89 37 220;
+
+    color-scheme: light;
   }
-  
-  body {
-    @apply bg-gray-900 text-gray-100;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", "Apple Color Emoji", "Segoe UI Emoji", sans-serif;
+
+  .dark {
+    --canvas: 12 14 18;
+    --surface: 22 25 31;
+    --subtle: 31 35 43;
+    --line: 43 48 58;
+    --line-strong: 62 69 81;
+    --ink: 236 239 243;
+    --muted: 163 171 184;
+    --faint: 115 124 138;
+
+    --brand: 21 128 61;
+    --brand-strong: 22 150 72;
+    --brand-soft: 19 48 33;
+    --brand-ink: 92 222 140;
+
+    --ok: 22 163 74;
+    --ok-soft: 17 46 31;
+    --ok-ink: 110 231 160;
+    --warn: 217 119 6;
+    --warn-soft: 54 37 14;
+    --warn-ink: 251 191 104;
+    --danger: 220 38 38;
+    --danger-soft: 58 22 24;
+    --danger-ink: 252 165 165;
+    --info: 37 99 235;
+    --info-soft: 21 36 66;
+    --info-ink: 147 197 253;
+    --violet: 124 58 237;
+    --violet-soft: 41 30 72;
+    --violet-ink: 196 181 253;
+
+    color-scheme: dark;
   }
 
   html {
     scroll-behavior: smooth;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    @apply bg-canvas text-ink antialiased;
+  }
+
+  /* Thin scrollbars that match the theme */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(var(--line-strong)) transparent;
+  }
+
+  /* Visible keyboard focus everywhere (mouse clicks don't show it) */
+  :focus-visible {
+    outline: 2px solid rgb(var(--brand));
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: rgb(var(--brand) / 0.2);
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -24,10 +112,27 @@
       animation-iteration-count: 1 !important;
       transition-duration: 0.01ms !important;
     }
-    
+
     html {
       scroll-behavior: auto;
     }
+  }
+}
+
+@layer components {
+  /* Shared form control look, used by <Input>, <Select>, <Textarea> and raw fields */
+  .field {
+    @apply block w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-faint shadow-sm transition-colors;
+    @apply hover:border-line-strong focus:border-brand focus:outline-none focus:ring-4 focus:ring-brand/15;
+    @apply disabled:cursor-not-allowed disabled:bg-subtle disabled:text-faint;
+  }
+
+  .card {
+    @apply rounded-xl border border-line bg-surface shadow-card;
+  }
+
+  .kbd {
+    @apply rounded border border-line bg-subtle px-1.5 py-0.5 font-mono text-[11px] text-muted;
   }
 }
 
@@ -37,7 +142,7 @@
   }
 
   .focus-ring {
-    @apply focus:outline-none focus:ring-2 focus:ring-whatsapp-accent-blue focus:ring-offset-2;
+    @apply focus:outline-none focus:ring-2 focus:ring-brand focus:ring-offset-2;
   }
 
   .gradient-bg {
@@ -45,16 +150,27 @@
   }
 
   .glass-panel {
-    background: rgba(255, 255, 255, 0.85);
+    background: rgb(var(--surface) / 0.85);
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
   }
 
-  .dark .glass-panel {
-    background: rgba(17, 24, 39, 0.85);
-  }
-
   .custom-ease {
     transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .animate-in {
+    animation: enter 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  @keyframes enter {
+    from {
+      opacity: 0;
+      transform: translateY(4px) scale(0.99);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
   }
 }

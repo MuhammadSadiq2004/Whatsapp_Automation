@@ -1,4 +1,5 @@
 const registerService = require('../services/registerService');
+const { signToken } = require('../config/auth');
 
 /**
  * Handle user login
@@ -17,15 +18,7 @@ const loginUser = async (req, res) => {
       });
     }
 
-    // Log to console
-    console.log('\n🔐 User Login:');
-    console.log('================================');
-    console.log(`ID: ${user.id}`);
-    console.log(`Email: ${user.email}`);
-    console.log(`Name: ${user.display_name}`);
-    console.log(`Role: ${user.role}`);
-    console.log(`Timestamp: ${new Date().toISOString()}`);
-    console.log('================================\n');
+    console.log(`🔐 Account #${user.id} signed in`);
 
     res.status(200).json({
       success: true,
@@ -35,7 +28,8 @@ const loginUser = async (req, res) => {
         name: user.display_name,
         email: user.email,
         role: user.role,
-        createdAt: user.created_at
+        createdAt: user.created_at,
+        token: signToken(user)
       }
     });
   } catch (error) {

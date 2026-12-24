@@ -61,7 +61,7 @@ whatsapp-automation-web-eng/
    ```
    - Go to Project Settings > API and copy your:
      - Project URL (SUPABASE_URL)
-     - Anon/Public Key (SUPABASE_ANON_KEY)
+     - Secret key, under API Keys (SUPABASE_SERVICE_ROLE_KEY). It's for the backend only: never put it in the frontend.
 
 2. Navigate to the backend directory:
 ```bash
@@ -76,9 +76,19 @@ cp .env.example .env
 4. Update `.env` with your Supabase credentials:
 ```
 SUPABASE_URL=your_supabase_project_url
-SUPABASE_ANON_KEY=your_supabase_anon_key
+SUPABASE_SERVICE_ROLE_KEY=your_supabase_secret_key
+GEMINI_API_KEY=your_gemini_api_key
+GEMINI_MODEL=gemini-3.5-flash-lite
+JWT_SECRET=at_least_32_random_characters
 PORT=3001
 ```
+
+   `JWT_SECRET` signs login tokens and is required: the server won't start without it. Generate one with:
+   `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"`
+
+   `GEMINI_MODEL` picks the AI model. Google retires old models (for example, `gemini-2.5-flash` no longer works with new keys). If the main model is retired or overloaded, the backend tries `GEMINI_FALLBACK_MODEL` (default `gemini-flash-lite-latest`) and logs a warning.
+
+   For a new Supabase project, create every table by running the files in `backend/migrations/` in order (`001_...` through `007_...`) in the SQL Editor. Migration 007 turns on Row Level Security and removes the public key's access to every table, so only the backend, using the secret key, can read or write data. To connect a real WhatsApp number through Meta's Cloud API, see the last section of `docs/FEATURE_PLAN.md`.
 
 5. Install dependencies:
 ```bash

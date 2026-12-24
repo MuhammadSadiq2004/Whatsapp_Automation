@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import Header from '../../components/Header';
 import Footer from '../../components/Footer';
-import { Shield, Zap, Globe, MessageCircle, Mail, Phone, MapPin } from '../../components/Icons';
+import { Shield, Zap, MessageCircle, Mail, Phone, MapPin } from '../../components/Icons';
 
 export default function AboutPage() {
   const [openFaq, setOpenFaq] = useState<number | null>(null);
@@ -13,32 +13,32 @@ export default function AboutPage() {
     {
       id: 1,
       question: 'What is WhatsApp Automation?',
-      answer: 'WhatsApp Automation is a platform that helps businesses automate their WhatsApp communications, including bulk messaging, chatbot responses, campaign management, and analytics. It enables businesses to scale their customer communications efficiently while maintaining privacy and compliance.',
+      answer: "It helps shops run their WhatsApp. A chatbot answers customer questions and takes orders, complaints are recorded for your team, and you can send campaigns to customers who agreed to hear from you.",
     },
     {
       id: 2,
       question: 'How does the platform work?',
-      answer: 'Our platform connects to your WhatsApp Business account via secure APIs. You can create campaigns, schedule messages, set up automated chatbot responses, and track performance through our intuitive dashboard. All communications are encrypted and comply with WhatsApp\'s policies.',
+      answer: "You connect your WhatsApp Business number through Meta's official Cloud API, then add your products and policies. The bot answers customers from that information. Orders, complaints and chats that need a person appear in your dashboard.",
     },
     {
       id: 3,
       question: 'Is it safe to use?',
-      answer: 'Yes, absolutely. We prioritize security and privacy. All data is encrypted in transit and at rest. We comply with GDPR, CCPA, and other data protection regulations. Your customer data is never shared with third parties without explicit consent.',
+      answer: "Your dashboard needs a login, and each business can only see its own data. Your WhatsApp access token is stored encrypted and never shown again. To write its replies, the bot sends customer messages, along with relevant product and policy text, to Google's Gemini AI service. Messages travel through WhatsApp, which is run by Meta.",
     },
     {
       id: 4,
       question: 'What features are included?',
-      answer: 'Our platform includes bulk messaging, campaign management, chatbot automation, template management, contact import/export, analytics dashboard, scheduling, and real-time notifications. Advanced features are available in higher-tier plans.',
+      answer: "The chatbot, orders, complaint tickets, a shared inbox, products, a knowledge base, contacts, campaigns with approved templates, support analytics and webhooks. Every account has all of them.",
     },
     {
       id: 5,
       question: 'Can I integrate with other tools?',
-      answer: 'Yes, we offer API access and integrations with popular CRM systems, e-commerce platforms, and marketing tools. Our API documentation is available for developers to build custom integrations.',
+      answer: "Yes, with webhooks. The app can send events such as new orders, complaints and opt-outs to any web address you choose. There are no ready-made integrations for specific CRM or shop systems.",
     },
     {
       id: 6,
       question: 'What kind of support do you provide?',
-      answer: 'We offer 24/7 customer support via email and chat. Enterprise customers get dedicated account managers and priority support. We also provide comprehensive documentation, video tutorials, and webinars.',
+      answer: "You can contact us by email or WhatsApp using the details on this page. The Help page has a step-by-step setup guide.",
     },
   ];
 
@@ -80,7 +80,7 @@ export default function AboutPage() {
       <Header />
       <main className="pt-20">
         {/* Hero Section */}
-        <section className="py-20 bg-gradient-to-br from-whatsapp-deep-teal to-whatsapp-teal text-white">
+        <section className="py-20 bg-gradient-to-br from-brand to-brand text-white">
           <div className="container mx-auto px-4">
             <motion.div
               className="max-w-3xl mx-auto text-center"
@@ -91,15 +91,15 @@ export default function AboutPage() {
               <h1 className="text-4xl md:text-6xl font-bold mb-6">
                 About WhatsApp Automation
               </h1>
-              <p className="text-xl text-whatsapp-pale-bubble">
-                Empowering businesses to communicate at scale with privacy, reliability, and innovation
+              <p className="text-xl text-white/85">
+                Helping shops answer customers, take orders and handle complaints on WhatsApp
               </p>
             </motion.div>
           </div>
         </section>
 
         {/* Application Details */}
-        <section className="py-20 bg-gray-900">
+        <section className="py-20 bg-subtle">
           <div className="container mx-auto px-4">
             <motion.div
               className="max-w-4xl mx-auto"
@@ -108,69 +108,66 @@ export default function AboutPage() {
               viewport={{ once: true }}
               transition={{ duration: 0.5 }}
             >
-              <h2 className="text-3xl md:text-4xl font-bold text-white mb-8 text-center">
+              <h2 className="text-3xl md:text-4xl font-bold text-ink mb-8 text-center">
                 About Our Application
               </h2>
               <div className="prose prose-lg max-w-none">
-                <p className="text-gray-400 leading-relaxed mb-6">
-                  WhatsApp Automation is a comprehensive platform designed to help businesses of all sizes automate and scale their WhatsApp communications. Built with privacy and security at its core, our platform enables you to:
+                <p className="text-muted leading-relaxed mb-6">
+                  WhatsApp Automation helps businesses look after customers on WhatsApp. With it you can:
                 </p>
-                <ul className="list-disc list-inside space-y-3 text-gray-400 mb-8">
-                  <li>Send bulk messages to multiple contacts and groups simultaneously</li>
-                  <li>Schedule campaigns in advance for optimal engagement</li>
-                  <li>Automate customer interactions with intelligent chatbots</li>
-                  <li>Track and analyze campaign performance with detailed analytics</li>
-                  <li>Manage message templates for consistent branding</li>
-                  <li>Import and organize contacts efficiently</li>
-                  <li>Process orders and handle customer queries automatically</li>
+                <ul className="list-disc list-inside space-y-3 text-muted mb-8">
+                  <li>Answer customer questions with a chatbot that uses your products and policies</li>
+                  <li>Take orders in the chat, at the prices you set</li>
+                  <li>Record complaints and send the serious ones to a person</li>
+                  <li>Reply to customers yourself from one inbox</li>
+                  <li>Send campaigns to customers who agreed to hear from you</li>
+                  <li>See common issues and how many complaints were resolved</li>
+                  <li>Import products and contacts from a file</li>
                 </ul>
-                <p className="text-gray-400 leading-relaxed">
-                  Our platform is trusted by over 10,000 businesses worldwide, from startups to enterprise organizations. We maintain a 99.9% uptime guarantee and provide 24/7 support to ensure your communications never stop.
-                </p>
               </div>
             </motion.div>
           </div>
         </section>
 
         {/* Core Values */}
-        <section className="py-20 bg-gray-800">
+        <section className="py-20 bg-surface">
           <div className="container mx-auto px-4">
-            <h2 className="text-3xl md:text-4xl font-bold text-white mb-12 text-center">
+            <h2 className="text-3xl md:text-4xl font-bold text-ink mb-12 text-center">
               Our Core Values
             </h2>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-8 max-w-6xl mx-auto">
               {[
                 {
                   title: 'Privacy First',
-                  description: 'We prioritize user privacy and data protection in everything we build.',
+                  description: 'Each business can only see its own customers, chats and orders.',
                   icon: <Shield className="w-8 h-8" />,
                 },
                 {
                   title: 'Reliability',
-                  description: '99.9% uptime guarantee ensures your communications never stop.',
+                  description: 'Failed deliveries are shown with the reason, so nothing gets lost quietly.',
                   icon: <Zap className="w-8 h-8" />,
                 },
                 {
-                  title: 'Global Scale',
-                  description: 'Supporting businesses in 50+ countries with localized features.',
-                  icon: <Globe className="w-8 h-8" />,
+                  title: 'People in Control',
+                  description: 'The bot hands complaints and tricky chats to your team, and you can take over any chat.',
+                  icon: <MessageCircle className="w-8 h-8" />,
                 },
               ].map((value, index) => (
                 <motion.div
                   key={value.title}
-                  className="bg-gray-900 rounded-2xl p-8 text-center shadow-lg"
+                  className="bg-subtle rounded-2xl p-8 text-center shadow-lg"
                   initial={{ opacity: 0, y: 30 }}
                   whileInView={{ opacity: 1, y: 0 }}
                   viewport={{ once: true }}
                   transition={{ duration: 0.4, delay: index * 0.1 }}
                 >
-                  <div className="inline-flex p-4 bg-gradient-to-br from-whatsapp-teal to-whatsapp-light-green rounded-2xl text-white mb-6">
+                  <div className="inline-flex p-4 bg-brand hover:bg-brand-strong rounded-2xl text-white mb-6">
                     {value.icon}
                   </div>
-                  <h3 className="text-2xl font-bold text-white mb-3">
+                  <h3 className="text-2xl font-bold text-ink mb-3">
                     {value.title}
                   </h3>
-                  <p className="text-gray-400">
+                  <p className="text-muted">
                     {value.description}
                   </p>
                 </motion.div>
@@ -180,7 +177,7 @@ export default function AboutPage() {
         </section>
 
         {/* FAQs */}
-        <section className="py-20 bg-gray-900">
+        <section className="py-20 bg-subtle">
           <div className="container mx-auto px-4">
             <motion.div
               className="max-w-4xl mx-auto"
@@ -189,14 +186,14 @@ export default function AboutPage() {
               viewport={{ once: true }}
               transition={{ duration: 0.5 }}
             >
-              <h2 className="text-3xl md:text-4xl font-bold text-white mb-12 text-center">
+              <h2 className="text-3xl md:text-4xl font-bold text-ink mb-12 text-center">
                 Frequently Asked Questions
               </h2>
               <div className="space-y-4">
                 {faqs.map((faq) => (
                   <motion.div
                     key={faq.id}
-                    className="bg-gray-800 rounded-xl overflow-hidden"
+                    className="bg-surface rounded-xl overflow-hidden"
                     initial={{ opacity: 0, y: 20 }}
                     whileInView={{ opacity: 1, y: 0 }}
                     viewport={{ once: true }}
@@ -206,11 +203,11 @@ export default function AboutPage() {
                       className="w-full px-6 py-4 text-left flex items-center justify-between focus-ring rounded-xl"
                       onClick={() => setOpenFaq(openFaq === faq.id ? null : faq.id)}
                     >
-                      <span className="font-semibold text-white">
+                      <span className="font-semibold text-ink">
                         {faq.question}
                       </span>
                       <svg
-                        className={`w-5 h-5 text-whatsapp-teal transition-transform duration-200 ${
+                        className={`w-5 h-5 text-brand-ink transition-transform duration-200 ${
                           openFaq === faq.id ? 'rotate-180' : ''
                         }`}
                         fill="none"
@@ -222,7 +219,7 @@ export default function AboutPage() {
                     </button>
                     {openFaq === faq.id && (
                       <motion.div
-                        className="px-6 pb-4 text-gray-400"
+                        className="px-6 pb-4 text-muted"
                         initial={{ opacity: 0, height: 0 }}
                         animate={{ opacity: 1, height: 'auto' }}
                         exit={{ opacity: 0, height: 0 }}
@@ -239,7 +236,7 @@ export default function AboutPage() {
         </section>
 
         {/* Contact Details */}
-        <section className="py-20 bg-gray-800">
+        <section className="py-20 bg-surface">
           <div className="container mx-auto px-4">
             <motion.div
               className="max-w-4xl mx-auto"
@@ -248,7 +245,7 @@ export default function AboutPage() {
               viewport={{ once: true }}
               transition={{ duration: 0.5 }}
             >
-              <h2 className="text-3xl md:text-4xl font-bold text-white mb-12 text-center">
+              <h2 className="text-3xl md:text-4xl font-bold text-ink mb-12 text-center">
                 Get In Touch
               </h2>
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -256,7 +253,7 @@ export default function AboutPage() {
                   <motion.a
                     key={contact.label}
                     href={contact.link || '#'}
-                    className={`bg-gray-900 rounded-xl p-6 shadow-lg hover:shadow-xl transition-all duration-200 focus-ring ${
+                    className={`bg-subtle rounded-xl p-6 shadow-lg hover:shadow-xl transition-all duration-200 focus-ring ${
                       contact.link ? 'hover:scale-105' : ''
                     }`}
                     initial={{ opacity: 0, y: 20 }}
@@ -265,14 +262,14 @@ export default function AboutPage() {
                     transition={{ duration: 0.3, delay: index * 0.1 }}
                   >
                     <div className="flex items-start gap-4">
-                      <div className="p-3 bg-gradient-to-br from-whatsapp-teal to-whatsapp-light-green rounded-lg text-white">
+                      <div className="p-3 bg-brand hover:bg-brand-strong rounded-lg text-white">
                         {contact.icon}
                       </div>
                       <div>
-                        <h3 className="font-semibold text-white mb-1">
+                        <h3 className="font-semibold text-ink mb-1">
                           {contact.label}
                         </h3>
-                        <p className="text-gray-400">
+                        <p className="text-muted">
                           {contact.value}
                         </p>
                       </div>

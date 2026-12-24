@@ -1,14 +1,14 @@
 'use client'
 
 import { useState, useEffect, useRef } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
 import { 
   getQRCode, 
   initializeWhatsApp, 
   getSessionStatus,
   type WhatsAppSession 
 } from '@/lib/whatsappApi'
-import { QrCode, CheckCircle, XCircle, Loader, RefreshCw } from './Icons'
+import { CheckCircle, Loader, QrCode, RefreshCw } from './Icons'
+import { Alert, Badge, Button, Skeleton } from './ui'
 
 interface WhatsAppConnectionProps {
   userUuid: string
@@ -244,170 +244,64 @@ export default function WhatsAppConnection({
     }
   }, [])
 
-  const getStatusIcon = () => {
-    switch (status) {
-      case 'connected':
-        return <CheckCircle className="w-5 h-5 text-green-400" />
-      case 'initializing':
-      case 'connecting':
-        return <Loader className="w-5 h-5 text-yellow-400 animate-spin" />
-      case 'error':
-        return <XCircle className="w-5 h-5 text-red-400" />
-      default:
-        return <XCircle className="w-5 h-5 text-gray-400" />
-    }
+  const statusBadge: Record<string, { tone: 'ok' | 'warn' | 'danger' | 'neutral'; text: string }> = {
+    connected: { tone: 'ok', text: 'Connected' },
+    initializing: { tone: 'warn', text: 'Starting…' },
+    connecting: { tone: 'warn', text: 'Waiting for scan' },
+    error: { tone: 'danger', text: 'Connection error' },
+    disconnected: { tone: 'neutral', text: 'Not connected' },
   }
-
-  const getStatusText = () => {
-    switch (status) {
-      case 'connected':
-        return 'Connected'
-      case 'initializing':
-        return 'Initializing...'
-      case 'connecting':
-        return 'Waiting for QR scan...'
-      case 'error':
-        return 'Connection Error'
-      default:
-        return 'Not Connected'
-    }
-  }
-
-  const getStatusColor = () => {
-    switch (status) {
-      case 'connected':
-        return 'bg-green-500'
-      case 'initializing':
-      case 'connecting':
-        return 'bg-yellow-500 animate-pulse'
-      case 'error':
-        return 'bg-red-500'
-      default:
-        return 'bg-gray-500'
-    }
-  }
+  const badge = statusBadge[status] || statusBadge.disconnected
 
   return (
-    <div className="bg-gray-800 rounded-xl p-6 border border-gray-700">
-      <div className="flex items-center justify-between mb-6">
-        <div className="flex items-center gap-4">
-          <div className="p-4 bg-gradient-to-br from-whatsapp-teal to-whatsapp-light-green rounded-xl">
-            <QrCode className="w-8 h-8 text-white" />
-          </div>
-          <div>
-            <h3 className="text-xl font-bold text-white">WhatsApp Connection</h3>
-            <p className="text-gray-400">Connect your WhatsApp account to enable chatbot</p>
-          </div>
-        </div>
-        <div className="flex items-center gap-3">
-          <div className={`w-3 h-3 rounded-full ${getStatusColor()}`}></div>
-          <div className="flex items-center gap-2">
-            {getStatusIcon()}
-            <span className={`font-medium ${
-              status === 'connected' ? 'text-green-400' :
-              status === 'error' ? 'text-red-400' :
-              status === 'connecting' || status === 'initializing' ? 'text-yellow-400' :
-              'text-gray-400'
-            }`}>
-              {getStatusText()}
-            </span>
-          </div>
-        </div>
+    <div className="rounded-xl ring-1 ring-inset ring-line bg-surface p-5">
+      <div className="flex items-center justify-between gap-3 mb-4">
+        <p className="text-sm font-medium text-ink">Personal WhatsApp (QR code)</p>
+        <Badge tone={badge.tone} dot>{badge.text}</Badge>
       </div>
 
       {status === 'disconnected' && (
-        <div className="text-center py-8">
-          <p className="text-gray-400 mb-6">
-            Click the button below to initialize WhatsApp connection and get a QR code to scan.
-          </p>
-          <button
-            onClick={handleInitialize}
-            className="px-6 py-3 bg-gradient-to-r from-whatsapp-teal to-whatsapp-light-green text-white rounded-lg font-semibold hover:shadow-lg transition-all flex items-center gap-2 mx-auto"
-          >
-            <QrCode className="w-5 h-5" />
-            Connect WhatsApp
-          </button>
+        <div className="text-center py-4">
+          <p className="text-sm text-muted mb-4">Get a QR code, then scan it from WhatsApp on your phone.</p>
+          <Button variant="primary" icon={QrCode} onClick={handleInitialize}>Show QR code</Button>
         </div>
       )}
 
-      {status === 'initializing' && (
-        <div className="text-center py-8">
-          <Loader className="w-12 h-12 text-yellow-400 animate-spin mx-auto mb-4" />
-          <p className="text-gray-400">Initializing WhatsApp client...</p>
+      {(status === 'initializing' || (status === 'connecting' && !qrCode)) && (
+        <div className="py-6 flex flex-col items-center gap-3">
+          <Skeleton className="w-56 h-56 rounded-xl" />
+          <p className="text-sm text-muted flex items-center gap-2"><Loader className="w-4 h-4 animate-spin" /> Preparing a QR code…</p>
         </div>
       )}
 
-      {status === 'connecting' && !qrCode && (
-        <div className="text-center py-8">
-          <Loader className="w-12 h-12 text-yellow-400 animate-spin mx-auto mb-4" />
-          <p className="text-gray-400">Waiting for QR code to be generated...</p>
-          <p className="text-sm text-gray-500 mt-2">This may take a few moments</p>
+      {status === 'connecting' && qrCode && (
+        <div className="flex flex-col sm:flex-row items-center gap-5">
+          <div className="bg-white p-3 rounded-xl ring-1 ring-line shrink-0">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={qrCode} alt="WhatsApp QR code" className="w-52 h-52" />
+          </div>
+          <div className="text-sm text-muted space-y-3">
+            <ol className="list-decimal pl-5 space-y-1.5">
+              <li>Open WhatsApp on your phone</li>
+              <li>Go to <strong className="text-ink">Settings → Linked devices</strong></li>
+              <li>Tap <strong className="text-ink">Link a device</strong> and point the camera here</li>
+            </ol>
+            <Button size="sm" icon={RefreshCw} onClick={handleRefresh}>New QR code</Button>
+          </div>
         </div>
       )}
-
-      <AnimatePresence>
-        {status === 'connecting' && qrCode && (
-          <motion.div
-            initial={{ opacity: 0, scale: 0.9 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.9 }}
-            className="text-center py-6"
-          >
-            <div className="mb-4">
-              <p className="text-white font-medium mb-2">Scan this QR code with WhatsApp</p>
-              <p className="text-sm text-gray-400 mb-4">
-                Open WhatsApp on your phone → Settings → Linked Devices → Link a Device
-              </p>
-            </div>
-            <div className="flex justify-center mb-4">
-              <div className="bg-white p-4 rounded-lg inline-block">
-                <img 
-                  src={qrCode} 
-                  alt="WhatsApp QR Code" 
-                  className="w-64 h-64"
-                />
-              </div>
-            </div>
-            <button
-              onClick={handleRefresh}
-              className="px-4 py-2 bg-gray-700 text-white rounded-lg hover:bg-gray-600 transition-colors flex items-center gap-2 mx-auto"
-            >
-              <RefreshCw className="w-4 h-4" />
-              Refresh QR Code
-            </button>
-          </motion.div>
-        )}
-      </AnimatePresence>
 
       {status === 'connected' && session?.whatsapp_number && (
-        <motion.div
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="text-center py-6"
-        >
-          <CheckCircle className="w-16 h-16 text-green-400 mx-auto mb-4" />
-          <p className="text-white font-medium mb-2">WhatsApp Connected Successfully!</p>
-          <p className="text-sm text-gray-400">
-            Connected to: {session.whatsapp_number}
-          </p>
-        </motion.div>
-      )}
-
-      {status === 'error' && error && (
-        <div className="bg-red-500/10 border border-red-500/20 rounded-lg p-4 mb-4">
-          <p className="text-red-400 text-sm">{error}</p>
+        <div className="flex items-center gap-3 rounded-lg bg-ok-soft text-ok-ink p-3">
+          <CheckCircle className="w-5 h-5 shrink-0" />
+          <p className="text-sm">Linked to <strong>{session.whatsapp_number}</strong>. The bot answers messages to this number.</p>
         </div>
       )}
 
       {status === 'error' && (
-        <div className="text-center">
-          <button
-            onClick={handleInitialize}
-            className="px-6 py-3 bg-gradient-to-r from-whatsapp-teal to-whatsapp-light-green text-white rounded-lg font-semibold hover:shadow-lg transition-all flex items-center gap-2 mx-auto"
-          >
-            <RefreshCw className="w-5 h-5" />
-            Try Again
-          </button>
+        <div className="space-y-3">
+          {error && <Alert tone="danger">{error}</Alert>}
+          <Button variant="primary" icon={RefreshCw} onClick={handleInitialize}>Try again</Button>
         </div>
       )}
     </div>

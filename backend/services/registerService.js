@@ -21,16 +21,6 @@ const comparePassword = async (password, hash) => {
  */
 const saveUser = async (userData) => {
   try {
-    // Debug: Log what we're about to save
-    console.log('Service - userData received:', {
-      hasUserType: !!userData.userType,
-      userType: userData.userType,
-      userTypeType: typeof userData.userType,
-      hasAccountType: !!userData.accountType,
-      accountType: userData.accountType,
-      accountTypeType: typeof userData.accountType,
-      fullUserData: JSON.stringify(userData, null, 2)
-    });
 
     // Validate required fields
     if (!userData.userType) {
@@ -62,10 +52,6 @@ const saveUser = async (userData) => {
       throw new Error('Account type is required and cannot be empty after processing');
     }
 
-    console.log('Service - Prepared values:', {
-      user_type: userTypeValue,
-      account_type: accountTypeValue
-    });
 
     const { data, error } = await supabase
       .from('users')
@@ -151,33 +137,10 @@ const authenticateUser = async (email, password) => {
   }
 };
 
-/**
- * Get all users (for admin/testing purposes)
- */
-const getAllUsers = async () => {
-  try {
-    const { data, error } = await supabase
-      .from('users')
-      .select('id, email, display_name, phone, company, user_type, account_type, role, created_at, updated_at')
-      .order('created_at', { ascending: false });
-
-    if (error) {
-      console.error('Supabase error:', error);
-      throw new Error(error.message || 'Failed to fetch users');
-    }
-
-    return data || [];
-  } catch (error) {
-    console.error('Error fetching users:', error);
-    return [];
-  }
-};
-
 module.exports = {
   hashPassword,
   comparePassword,
   saveUser,
   findUserByEmail,
-  authenticateUser,
-  getAllUsers
+  authenticateUser
 };

@@ -15,15 +15,11 @@ export default function PricingPage() {
       period: '/month',
       description: 'Perfect for small businesses getting started',
       features: [
-        'Up to 1,000 messages/month',
-        '5 campaigns',
-        'Basic chatbot',
-        'Email support',
-        'Template library',
-        'Basic analytics',
+        "Up to 1,000 messages/month",
+        "Every feature in the app",
       ],
       popular: false,
-      cta: 'Start Free Trial',
+      cta: 'Create an account',
     },
     {
       name: 'Professional',
@@ -31,17 +27,11 @@ export default function PricingPage() {
       period: '/month',
       description: 'For growing businesses with higher volume',
       features: [
-        'Up to 10,000 messages/month',
-        'Unlimited campaigns',
-        'Advanced chatbot',
-        'Priority support',
-        'Custom templates',
-        'Advanced analytics',
-        'API access',
-        'Bulk contact import',
+        "Up to 10,000 messages/month",
+        "Every feature in the app",
       ],
       popular: true,
-      cta: 'Start Free Trial',
+      cta: 'Create an account',
     },
     {
       name: 'Enterprise',
@@ -49,18 +39,11 @@ export default function PricingPage() {
       period: '',
       description: 'For large organizations with custom needs',
       features: [
-        'Unlimited messages',
-        'Unlimited campaigns',
-        'AI-powered chatbot',
-        'Dedicated account manager',
-        'Custom integrations',
-        'White-label options',
-        'SLA guarantee',
-        'On-premise deployment',
-        'Custom training',
+        "Message volume agreed with you",
+        "Every feature in the app",
       ],
       popular: false,
-      cta: 'Contact Sales',
+      cta: 'Contact us',
     },
   ];
 
@@ -69,7 +52,7 @@ export default function PricingPage() {
       <Header />
       <main className="pt-20">
         {/* Hero Section */}
-        <section className="py-20 bg-gradient-to-br from-whatsapp-deep-teal to-whatsapp-teal text-white">
+        <section className="py-20 bg-gradient-to-br from-brand to-brand text-white">
           <div className="container mx-auto px-4">
             <motion.div
               className="max-w-3xl mx-auto text-center"
@@ -80,24 +63,24 @@ export default function PricingPage() {
               <h1 className="text-4xl md:text-6xl font-bold mb-6">
                 Simple, Transparent Pricing
               </h1>
-              <p className="text-xl text-whatsapp-pale-bubble">
-                Choose the plan that fits your business. All plans include a 14-day free trial.
+              <p className="text-xl text-white/85">
+                These are our planned prices. Nothing is charged yet, and every account has all the features.
               </p>
             </motion.div>
           </div>
         </section>
 
         {/* Pricing Cards */}
-        <section className="py-20 bg-gray-900">
+        <section className="py-20 bg-subtle">
           <div className="container mx-auto px-4">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-8 max-w-6xl mx-auto">
               {plans.map((plan, index) => (
                 <motion.div
                   key={plan.name}
-                  className={`relative bg-gray-800 rounded-2xl p-8 shadow-xl ${
+                  className={`relative bg-surface rounded-2xl p-8 shadow-xl ${
                     plan.popular
-                      ? 'border-2 border-whatsapp-light-green scale-105 md:scale-110'
-                      : 'border border-gray-700'
+                      ? 'border-2 border-brand scale-105 md:scale-110'
+                      : 'border border-line'
                   }`}
                   initial={{ opacity: 0, y: 30 }}
                   whileInView={{ opacity: 1, y: 0 }}
@@ -106,27 +89,27 @@ export default function PricingPage() {
                 >
                   {plan.popular && (
                     <div className="absolute -top-4 left-1/2 transform -translate-x-1/2">
-                      <span className="bg-whatsapp-light-green text-white px-4 py-1 rounded-full text-sm font-semibold">
-                        Most Popular
+                      <span className="bg-brand text-white px-4 py-1 rounded-full text-sm font-semibold">
+                        Recommended
                       </span>
                     </div>
                   )}
 
                   <div className="text-center mb-8">
-                    <h3 className="text-2xl font-bold text-white mb-2">
+                    <h3 className="text-2xl font-bold text-ink mb-2">
                       {plan.name}
                     </h3>
                     <div className="flex items-baseline justify-center gap-1 mb-4">
-                      <span className="text-4xl font-bold text-white">
+                      <span className="text-4xl font-bold text-ink">
                         {plan.price}
                       </span>
                       {plan.period && (
-                        <span className="text-gray-400">
+                        <span className="text-muted">
                           {plan.period}
                         </span>
                       )}
                     </div>
-                    <p className="text-gray-400 text-sm">
+                    <p className="text-muted text-sm">
                       {plan.description}
                     </p>
                   </div>
@@ -134,10 +117,10 @@ export default function PricingPage() {
                   <ul className="space-y-4 mb-8">
                     {plan.features.map((feature) => (
                       <li key={feature} className="flex items-start gap-3">
-                        <div className="flex-shrink-0 w-5 h-5 bg-whatsapp-light-green rounded-full flex items-center justify-center mt-0.5">
+                        <div className="flex-shrink-0 w-5 h-5 bg-brand rounded-full flex items-center justify-center mt-0.5">
                           <Check className="w-3 h-3 text-white" />
                         </div>
-                        <span className="text-gray-300 text-sm">
+                        <span className="text-ink text-sm">
                           {feature}
                         </span>
                       </li>
@@ -145,11 +128,11 @@ export default function PricingPage() {
                   </ul>
 
                   <Link
-                    href={plan.name === 'Enterprise' ? '/contact' : '/signup'}
+                    href={plan.name === 'Enterprise' ? '/help#contact' : '/signup'}
                     className={`block w-full text-center px-6 py-4 rounded-lg font-semibold transition-all duration-200 focus-ring ${
                       plan.popular
-                        ? 'bg-gradient-to-r from-whatsapp-teal to-whatsapp-light-green text-white hover:shadow-lg'
-                        : 'bg-gray-700 text-white hover:bg-whatsapp-teal hover:text-white'
+                        ? 'bg-brand hover:bg-brand-strong text-white hover:shadow-lg'
+                        : 'bg-subtle text-ink hover:bg-brand hover:text-white'
                     }`}
                   >
                     {plan.cta}
@@ -161,7 +144,7 @@ export default function PricingPage() {
         </section>
 
         {/* CTA Section */}
-        <section className="py-20 bg-gradient-to-r from-whatsapp-teal to-whatsapp-deep-teal">
+        <section className="py-20 bg-gradient-to-r from-brand to-brand">
           <div className="container mx-auto px-4">
             <motion.div
               className="max-w-3xl mx-auto text-center"
@@ -170,18 +153,18 @@ export default function PricingPage() {
               viewport={{ once: true }}
               transition={{ duration: 0.5 }}
             >
-              <Zap className="w-16 h-16 text-white mx-auto mb-6" />
-              <h2 className="text-3xl md:text-4xl font-bold text-white mb-4">
+              <Zap className="w-16 h-16 text-ink mx-auto mb-6" />
+              <h2 className="text-3xl md:text-4xl font-bold text-ink mb-4">
                 Ready to Get Started?
               </h2>
-              <p className="text-xl text-whatsapp-pale-bubble mb-8">
-                Start your free trial today. No credit card required.
+              <p className="text-xl text-white/85 mb-8">
+                Create an account and try the bot in the test chat.
               </p>
               <Link
                 href="/signup"
-                className="inline-block px-10 py-4 bg-whatsapp-light-green hover:bg-green-500 text-whatsapp-deep-teal rounded-xl font-bold text-lg transition-all duration-200 shadow-2xl hover:shadow-3xl focus-ring"
+                className="inline-block px-10 py-4 bg-brand hover:bg-brand-strong text-white rounded-xl font-bold text-lg transition-all duration-200 shadow-2xl hover:shadow-3xl focus-ring"
               >
-                Start Free Trial
+                Create an account
               </Link>
             </motion.div>
           </div>

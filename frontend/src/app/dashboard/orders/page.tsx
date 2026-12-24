@@ -1,296 +1,301 @@
 'use client'
 
-import { useState, useEffect } from 'react'
-import { motion } from 'framer-motion'
-import { Package, Check, Clock } from '@/components/Icons'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import Link from 'next/link'
+import { authFetch, getUserEmail } from '@/lib/auth'
+import { ArrowRight, MessageCircle, ShoppingBag, RefreshCw } from '@/components/Icons'
+import {
+  Alert, Avatar, Badge, Button, ButtonLink, EmptyState, LoadingRows, PageHeader, SearchInput, Segmented, Select, cn, timeAgo, type Tone,
+} from '@/components/ui'
+import { useConfirm, useToast } from '@/components/ui/feedback'
+
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api'
+
+type Status = 'pending' | 'confirmed' | 'processing' | 'completed' | 'cancelled'
+
+interface OrderItem {
+  name: string
+  quantity: number
+  unit_price?: number
+  line_total?: number
+}
 
 interface Order {
   id: string
-  user_uuid: string
-  contact: string
+  contact: string | null
+  customer_name: string | null
+  conversation_id: string | null
   quantity: number
-  total_price: number
-  description: string
-  status: 'pending' | 'completed'
+  description: string | null
+  total_price: number | string
+  currency: string | null
+  items: OrderItem[] | null
+  status: Status
   created_at: string
   updated_at: string
 }
 
-export default function OrdersPage() {
-  const [orders, setOrders] = useState<Order[]>([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-  const [updatingOrderId, setUpdatingOrderId] = useState<string | null>(null)
+const STATUS: Record<Status, { label: string; tone: Tone }> = {
+  pending: { label: 'New', tone: 'warn' },
+  confirmed: { label: 'Confirmed', tone: 'info' },
+  processing: { label: 'Preparing', tone: 'violet' },
+  completed: { label: 'Completed', tone: 'ok' },
+  cancelled: { label: 'Cancelled', tone: 'neutral' },
+}
+const ORDER: Status[] = ['pending', 'confirmed', 'processing', 'completed', 'cancelled']
+const FLOW: Status[] = ['pending', 'confirmed', 'processing', 'completed']
+// The usual next step for each status (one click)
+const NEXT: Partial<Record<Status, { to: Status; label: string }>> = {
+  pending: { to: 'confirmed', label: 'Confirm order' },
+  confirmed: { to: 'processing', label: 'Start preparing' },
+  processing: { to: 'completed', label: 'Mark completed' },
+}
 
-  // Get user email from localStorage or sessionStorage (used as user identifier)
-  const getUserEmail = () => {
-    if (typeof window !== 'undefined') {
-      // Try to get from user object in localStorage
-      const localUser = localStorage.getItem('user');
-      if (localUser) {
-        try {
-          const user = JSON.parse(localUser);
-          return user.email || '';
-        } catch (e) {
-          console.error('Error parsing user data from localStorage:', e);
-        }
-      }
+type Filter = 'open' | Status | 'all'
+const isOpen = (s: Status) => s === 'pending' || s === 'confirmed' || s === 'processing'
 
-      // Try to get from user object in sessionStorage
-      const sessionUser = sessionStorage.getItem('user');
-      if (sessionUser) {
-        try {
-          const user = JSON.parse(sessionUser);
-          return user.email || '';
-        } catch (e) {
-          console.error('Error parsing user data from sessionStorage:', e);
-        }
-      }
-    }
-    return '';
-  }
+const money = (amount: number | string, currency?: string | null) =>
+  `${currency ? `${currency} ` : ''}${Number(amount || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}`
 
-  // Fetch orders
-  const fetchOrders = async () => {
-    try {
-      setLoading(true)
-      setError(null)
-      const userEmail = getUserEmail()
-
-      console.log('User email from storage:', userEmail)
-
-      if (!userEmail) {
-        console.error('No user email found in storage')
-        setError('User not authenticated. Please login again.')
-        setLoading(false)
-        return
-      }
-
-      console.log('Fetching orders for user:', userEmail)
-      const response = await fetch(`http://localhost:3001/api/orders/${userEmail}`)
-      
-      if (!response.ok) {
-        let errorMessage = `HTTP error! status: ${response.status}`
-        try {
-          const errorData = await response.json()
-          errorMessage = errorData.message || errorMessage
-        } catch (e) {
-          // If response is not JSON, use status code message
-        }
-        console.error('Error response:', errorMessage)
-        throw new Error(errorMessage)
-      }
-      
-      const data = await response.json()
-      console.log('Orders response:', data)
-
-      if (data.success) {
-        setOrders(data.data || [])
-      } else {
-        setError(data.message || 'Failed to fetch orders')
-      }
-    } catch (err: any) {
-      console.error('Error fetching orders:', err)
-      if (err.message?.includes('Failed to fetch')) {
-        setError('Cannot connect to server. Make sure backend is running on port 3001.')
-      } else {
-        setError(err.message || 'Failed to connect to server')
-      }
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  // Update order status
-  const updateOrderStatus = async (orderId: string, newStatus: 'completed') => {
-    try {
-      setUpdatingOrderId(orderId)
-      
-      const response = await fetch(`http://localhost:3001/api/orders/${orderId}/status`, {
-        method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ status: newStatus }),
-      })
-
-      const data = await response.json()
-
-      if (data.success) {
-        // Update local state
-        setOrders(orders.map(order => 
-          order.id === orderId ? { ...order, status: newStatus } : order
-        ))
-      } else {
-        alert('Failed to update order status: ' + data.message)
-      }
-    } catch (err) {
-      console.error('Error updating order:', err)
-      alert('Failed to update order status')
-    } finally {
-      setUpdatingOrderId(null)
-    }
-  }
-
-  useEffect(() => {
-    fetchOrders()
-  }, [])
-
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case 'pending':
-        return 'bg-yellow-500/20 text-yellow-400 border-yellow-500/30'
-      case 'completed':
-        return 'bg-green-500/20 text-green-400 border-green-500/30'
-      default:
-        return 'bg-gray-500/20 text-gray-400 border-gray-500/30'
-    }
-  }
-
-  const formatDate = (dateString: string) => {
-    return new Date(dateString).toLocaleString('en-US', {
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit'
-    })
-  }
-
-  const pendingOrders = orders.filter(o => o.status === 'pending')
-  const completedOrders = orders.filter(o => o.status === 'completed')
-  const totalRevenue = orders.reduce((sum, o) => sum + o.total_price, 0)
-
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center h-96">
-        <div className="text-white text-xl">Loading orders...</div>
-      </div>
-    )
-  }
-
-  if (error) {
-    return (
-      <div className="space-y-6">
-        <div>
-          <h1 className="text-3xl font-bold text-white mb-2">Orders Dashboard</h1>
-          <p className="text-gray-400">Manage customer orders placed through chatbot</p>
-        </div>
-        <div className="bg-red-500/20 border border-red-500/30 rounded-xl p-6">
-          <p className="text-red-400">{error}</p>
-          <button 
-            onClick={fetchOrders}
-            className="mt-4 px-4 py-2 bg-red-500 text-white rounded-lg hover:bg-red-600 transition-colors"
-          >
-            Retry
-          </button>
-        </div>
-      </div>
-    )
-  }
-
+/** Little progress line: New → Confirmed → Preparing → Completed */
+function Progress({ status }: { status: Status }) {
+  if (status === 'cancelled') return <p className="text-xs text-muted">This order was cancelled.</p>
+  const at = FLOW.indexOf(status)
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-3xl font-bold text-white mb-2">Orders Dashboard</h1>
-        <p className="text-gray-400">Manage customer orders placed through chatbot</p>
-      </div>
-
-      {/* Stats */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        {[
-          { label: 'Pending Orders', value: pendingOrders.length.toString(), color: 'from-yellow-500 to-yellow-600' },
-          { label: 'Completed Orders', value: completedOrders.length.toString(), color: 'from-green-500 to-green-600' },
-          { label: 'Total Revenue', value: `Rs. ${totalRevenue.toFixed(2)}`, color: 'from-whatsapp-teal to-whatsapp-light-green' },
-        ].map((stat, index) => (
-          <motion.div
-            key={stat.label}
-            className="bg-gray-800 rounded-xl p-6 border border-gray-700"
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.3, delay: index * 0.1 }}
-          >
-            <p className="text-sm text-gray-400 mb-2">{stat.label}</p>
-            <p className={`text-3xl font-bold bg-gradient-to-r ${stat.color} bg-clip-text text-transparent`}>
-              {stat.value}
-            </p>
-          </motion.div>
-        ))}
-      </div>
-
-      {/* Orders List */}
-      <div className="bg-gray-800 rounded-xl border border-gray-700 overflow-hidden">
-        <div className="p-6 border-b border-gray-700 flex justify-between items-center">
-          <h2 className="text-xl font-bold text-white">Recent Orders</h2>
-          <button 
-            onClick={fetchOrders}
-            className="px-4 py-2 bg-whatsapp-teal text-white rounded-lg hover:bg-whatsapp-deep-teal transition-colors text-sm"
-          >
-            Refresh
-          </button>
-        </div>
-        
-        {orders.length === 0 ? (
-          <div className="p-12 text-center">
-            <Package className="w-16 h-16 text-gray-600 mx-auto mb-4" />
-            <p className="text-gray-400 text-lg">No orders yet</p>
-            <p className="text-gray-500 text-sm mt-2">Orders from your chatbot will appear here</p>
-          </div>
-        ) : (
-          <div className="divide-y divide-gray-700">
-            {orders.map((order, index) => (
-              <motion.div
-                key={order.id}
-                className="p-6 hover:bg-gray-900/50 transition-colors"
-                initial={{ opacity: 0, x: -20 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ duration: 0.3, delay: index * 0.1 }}
-              >
-                <div className="flex items-start justify-between mb-4">
-                  <div className="flex-1">
-                    <div className="flex items-center gap-4 mb-2">
-                      <div className="p-2 bg-gradient-to-br from-whatsapp-teal to-whatsapp-light-green rounded-lg">
-                        <Package className="w-5 h-5 text-white" />
-                      </div>
-                      <div>
-                        <h3 className="text-lg font-bold text-white">Order #{order.id.slice(0, 8)}</h3>
-                        <p className="text-sm text-gray-400">Contact: {order.contact}</p>
-                      </div>
-                    </div>
-                    <div className="ml-12 space-y-1">
-                      <p className="text-gray-300">{order.description}</p>
-                      <p className="text-sm text-gray-400">Quantity: {order.quantity}</p>
-                      <div className="flex items-center gap-2 text-sm text-gray-400">
-                        <Clock className="w-4 h-4" />
-                        <span>{formatDate(order.created_at)}</span>
-                      </div>
-                    </div>
-                  </div>
-                  <div className="text-right">
-                    <p className="text-2xl font-bold text-white mb-2">Rs. {order.total_price.toFixed(2)}</p>
-                    <span className={`inline-block px-3 py-1 rounded-full text-xs font-medium border ${getStatusColor(order.status)}`}>
-                      {order.status.charAt(0).toUpperCase() + order.status.slice(1)}
-                    </span>
-                  </div>
-                </div>
-                <div className="ml-12 flex gap-3">
-                  {order.status === 'pending' && (
-                    <button 
-                      onClick={() => updateOrderStatus(order.id, 'completed')}
-                      disabled={updatingOrderId === order.id}
-                      className="px-4 py-2 bg-green-500/20 text-green-400 rounded-lg hover:bg-green-500/30 transition-colors flex items-center gap-2 text-sm disabled:opacity-50 disabled:cursor-not-allowed"
-                    >
-                      <Check className="w-4 h-4" />
-                      {updatingOrderId === order.id ? 'Updating...' : 'Mark as Completed'}
-                    </button>
-                  )}
-                </div>
-              </motion.div>
-            ))}
-          </div>
-        )}
-      </div>
-    </div>
+    <ol className="flex items-center gap-1.5" aria-label={`Progress: ${STATUS[status].label}`}>
+      {FLOW.map((s, i) => (
+        <li key={s} className="flex items-center gap-1.5 flex-1 last:flex-none">
+          <span className={cn('flex items-center gap-1.5 text-[11px] font-medium whitespace-nowrap', i <= at ? 'text-brand-ink' : 'text-faint')}>
+            <span className={cn('w-2 h-2 rounded-full', i <= at ? 'bg-brand' : 'bg-line-strong', i === at && 'ring-4 ring-brand/20')} />
+            <span className={cn(i !== at && 'hidden sm:inline')}>{STATUS[s].label}</span>
+          </span>
+          {i < FLOW.length - 1 && <span className={cn('h-px flex-1 min-w-3', i < at ? 'bg-brand' : 'bg-line')} />}
+        </li>
+      ))}
+    </ol>
   )
 }
 
+export default function OrdersPage() {
+  const toast = useToast()
+  const confirm = useConfirm()
+  const [userEmail] = useState(() => getUserEmail())
+  const [orders, setOrders] = useState<Order[]>([])
+  const [loading, setLoading] = useState(true)
+  const [refreshing, setRefreshing] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [filter, setFilter] = useState<Filter>('open')
+  const [search, setSearch] = useState('')
+  const [updating, setUpdating] = useState<string | null>(null)
+
+  const load = useCallback(async () => {
+    if (!userEmail) {
+      setError('You are signed out. Please log in again.')
+      setLoading(false)
+      return
+    }
+    setRefreshing(true)
+    try {
+      const response = await authFetch(`${API_BASE_URL}/orders/${encodeURIComponent(userEmail)}`)
+      const data = await response.json().catch(() => null)
+      if (!response.ok || !data?.success) throw new Error(data?.message || `Could not load orders (${response.status})`)
+      setOrders(data.data || [])
+      setError(null)
+    } catch (err: any) {
+      setError(err.message?.includes('Failed to fetch') ? 'Cannot reach the server. Is the backend running?' : err.message)
+    } finally {
+      setLoading(false)
+      setRefreshing(false)
+    }
+  }, [userEmail])
+
+  useEffect(() => {
+    load()
+    const timer = setInterval(load, 60_000)
+    return () => clearInterval(timer)
+  }, [load])
+
+  const setStatus = async (order: Order, status: Status) => {
+    if (status === order.status) return
+    if (status === 'cancelled') {
+      const ok = await confirm({
+        title: 'Cancel this order?',
+        description: `The order from ${order.customer_name || order.contact || 'this customer'} (${money(order.total_price, order.currency)}) will be marked cancelled. The customer isn't messaged automatically.`,
+        confirmLabel: 'Cancel order',
+        cancelLabel: 'Keep it',
+        danger: true,
+      })
+      if (!ok) return
+    }
+    setUpdating(order.id)
+    try {
+      const response = await authFetch(`${API_BASE_URL}/orders/${order.id}/status`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status }),
+      })
+      const data = await response.json().catch(() => null)
+      if (!response.ok || !data?.success) throw new Error(data?.message || 'Could not update the order')
+      setOrders((list) => list.map((o) => (o.id === order.id ? { ...o, ...data.data } : o)))
+      toast.success(`Order marked ${STATUS[status].label.toLowerCase()}`)
+    } catch (err: any) {
+      toast.error('Couldn’t update the order', err.message)
+    } finally {
+      setUpdating(null)
+    }
+  }
+
+  const counts = useMemo(() => {
+    const c: Record<string, number> = { all: orders.length, open: 0 }
+    for (const s of ORDER) c[s] = 0
+    for (const o of orders) {
+      c[o.status] = (c[o.status] || 0) + 1
+      if (isOpen(o.status)) c.open++
+    }
+    return c
+  }, [orders])
+
+  const shown = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    return orders.filter((o) => {
+      if (filter === 'open' ? !isOpen(o.status) : filter !== 'all' && o.status !== filter) return false
+      if (!q) return true
+      return [o.customer_name, o.contact, o.description, o.id].some((v) => (v || '').toLowerCase().includes(q))
+    })
+  }, [orders, filter, search])
+
+  const openValue = useMemo(() => {
+    const open = orders.filter((o) => isOpen(o.status))
+    const currency = open.find((o) => o.currency)?.currency || null
+    return { total: open.reduce((sum, o) => sum + Number(o.total_price || 0), 0), currency }
+  }, [orders])
+
+  return (
+    <div>
+      <PageHeader
+        title="Orders"
+        description="Orders customers placed on WhatsApp. Move each one along as you prepare it."
+        actions={<Button size="sm" variant="ghost" icon={RefreshCw} loading={refreshing} onClick={load}>Refresh</Button>}
+      />
+
+      {error && <Alert tone="danger" className="mb-4" onDismiss={() => setError(null)}>{error}</Alert>}
+
+      {orders.length > 0 && (
+        <div className="flex flex-wrap items-center gap-3 mb-4">
+          <Segmented
+            label="Filter orders"
+            value={filter}
+            onChange={setFilter}
+            items={[
+              { value: 'open', label: 'To do', count: counts.open },
+              { value: 'pending', label: 'New', count: counts.pending },
+              { value: 'completed', label: 'Completed', count: counts.completed },
+              { value: 'cancelled', label: 'Cancelled', count: counts.cancelled },
+              { value: 'all', label: 'All', count: counts.all },
+            ]}
+          />
+          <SearchInput value={search} onChange={setSearch} placeholder="Search customer or item" className="w-full sm:w-64 sm:ml-auto" />
+        </div>
+      )}
+
+      {loading ? (
+        <div className="card"><LoadingRows rows={4} /></div>
+      ) : orders.length === 0 ? (
+        <div className="card">
+          <EmptyState
+            icon={ShoppingBag}
+            title="No orders yet"
+            action={<ButtonLink href="/dashboard/chatbot" variant="primary">Try an order in the test chat</ButtonLink>}
+          >
+            When a customer orders on WhatsApp and replies YES to the summary, the order appears here.
+          </EmptyState>
+        </div>
+      ) : shown.length === 0 ? (
+        <div className="card">
+          <EmptyState icon={ShoppingBag} title={search ? 'No matches' : 'Nothing here right now'} compact>
+            {search ? `No orders match “${search}”.` : filter === 'open' ? 'Every order is handled. Nice work.' : 'No orders with this status.'}
+          </EmptyState>
+        </div>
+      ) : (
+        <>
+          {filter === 'open' && counts.open > 0 && (
+            <p className="text-sm text-muted mb-3">
+              {counts.open} open order{counts.open === 1 ? '' : 's'} worth <span className="font-semibold text-ink">{money(openValue.total, openValue.currency)}</span>
+            </p>
+          )}
+          <ul className="grid gap-3 lg:grid-cols-2">
+            {shown.map((order) => {
+              const items = Array.isArray(order.items) && order.items.length ? order.items : null
+              const next = NEXT[order.status]
+              const busy = updating === order.id
+              const name = order.customer_name || (order.contact ? `+${order.contact.replace(/^\+/, '')}` : 'Customer')
+              return (
+                <li key={order.id} className={cn('card flex flex-col', order.status === 'cancelled' && 'opacity-70')}>
+                  <div className="flex items-start gap-3 p-4 pb-3">
+                    <Avatar name={name} />
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <h2 className="text-sm font-semibold text-ink truncate">{name}</h2>
+                        <Badge tone={STATUS[order.status]?.tone} dot>{STATUS[order.status]?.label || order.status}</Badge>
+                      </div>
+                      <p className="text-xs text-muted mt-0.5">
+                        {order.customer_name && order.contact ? `+${order.contact.replace(/^\+/, '')} · ` : ''}
+                        <span title={new Date(order.created_at).toLocaleString()}>{timeAgo(order.created_at)}</span> · #{order.id.slice(0, 8)}
+                      </p>
+                    </div>
+                    <p className="text-lg font-semibold text-ink tabular-nums whitespace-nowrap">{money(order.total_price, order.currency)}</p>
+                  </div>
+
+                  <div className="px-4">
+                    {items ? (
+                      <ul className="rounded-lg bg-subtle/70 ring-1 ring-inset ring-line divide-y divide-line text-sm">
+                        {items.map((item, i) => (
+                          <li key={i} className="flex justify-between gap-4 px-3 py-2">
+                            <span className="text-ink"><span className="text-muted tabular-nums">{item.quantity} ×</span> {item.name}</span>
+                            {item.line_total != null && <span className="text-muted tabular-nums">{money(item.line_total, order.currency)}</span>}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      order.description && <p className="text-sm text-ink rounded-lg bg-subtle/70 px-3 py-2">{order.description}</p>
+                    )}
+                  </div>
+
+                  <div className="px-4 pt-3.5 pb-1">
+                    <Progress status={order.status} />
+                  </div>
+
+                  <div className="mt-auto flex flex-wrap items-center gap-2 p-4 pt-3">
+                    {next && (
+                      <Button size="sm" variant="primary" loading={busy} onClick={() => setStatus(order, next.to)}>
+                        {next.label} {!busy && <ArrowRight className="w-3.5 h-3.5" />}
+                      </Button>
+                    )}
+                    <label className="sr-only" htmlFor={`status-${order.id}`}>Change status</label>
+                    <Select
+                      id={`status-${order.id}`}
+                      value={order.status}
+                      disabled={busy}
+                      onChange={(e) => setStatus(order, e.target.value as Status)}
+                      className="w-auto h-8 py-0 text-[13px]"
+                    >
+                      {ORDER.map((s) => <option key={s} value={s}>{STATUS[s].label}</option>)}
+                    </Select>
+                    {order.conversation_id && (
+                      <Link
+                        href={`/dashboard/inbox?conversation=${order.conversation_id}`}
+                        className="ml-auto inline-flex items-center gap-1.5 text-[13px] font-medium text-muted hover:text-ink"
+                      >
+                        <MessageCircle className="w-4 h-4" /> Open chat
+                      </Link>
+                    )}
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+        </>
+      )}
+    </div>
+  )
+}

@@ -9,11 +9,5 @@ const { validateRegister } = require('../middleware/validation');
  */
 router.post('/register', validateRegister, registerController.registerUser);
 
-/**
- * GET /api/register
- * Get all registrations (for testing/admin)
- */
-router.get('/register', registerController.getAllRegistrations);
-
 module.exports = router;
 

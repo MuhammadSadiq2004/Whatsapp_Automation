@@ -1,4 +1,4 @@
-require('dotenv').config();
+require('dotenv').config({ quiet: true });
 const express = require('express');
 const cors = require('cors');
 const bodyParser = require('body-parser');
@@ -8,6 +8,12 @@ const registerRoutes = require('./routes/registerRoutes');
 const loginRoutes = require('./routes/loginRoutes');
 const chatbotRoutes = require('./routes/chatbotRoutes');
 const whatsappWebhookRoutes = require('./routes/whatsappWebhookRoutes');
+const inboxRoutes = require('./routes/inboxRoutes');
+const campaignRoutes = require('./routes/campaignRoutes');
+const webhookSettingsRoutes = require('./routes/webhookSettingsRoutes');
+const ticketService = require('./services/ticketService');
+const campaignService = require('./services/campaignService');
+const webhookService = require('./services/webhookService');
 const whatsappService = require('./services/whatsappService');
 
 const app = express();
@@ -38,13 +44,22 @@ app.use(cors({
   origin: process.env.FRONTEND_URL || 'http://localhost:3000', // Next.js frontend
   credentials: true
 }));
-app.use(bodyParser.json());
+app.use(bodyParser.json({
+  limit: '1mb',
+  // Keep the exact bytes: the WhatsApp webhook signature is computed over them
+  verify: (req, res, buf) => {
+    req.rawBody = buf;
+  }
+}));
 app.use(bodyParser.urlencoded({ extended: true }));
 
 // Routes
 app.use('/api', registerRoutes);
 app.use('/api', loginRoutes);
 app.use('/api', chatbotRoutes);
+app.use('/api', inboxRoutes);
+app.use('/api', campaignRoutes);
+app.use('/api', webhookSettingsRoutes);
 app.use('/api', whatsappWebhookRoutes);
 
 // Health check endpoint
@@ -129,6 +144,17 @@ app.listen(PORT, async () => {
   console.log(`🔐 Login endpoint: http://localhost:${PORT}/api/login`);
   console.log(`🤖 Chatbot endpoints: http://localhost:${PORT}/api/chatbots`);
   console.log(`📱 WhatsApp webhook: http://localhost:${PORT}/api/webhook/whatsapp`);
+
+  // Send queued campaign messages
+  await campaignService.startWorker();
+
+  // Deliver outgoing webhooks to brands' systems
+  await webhookService.startWorker();
+
+  // Close bot-handled complaints with no customer reply for 24 hours (every 15 minutes)
+  setInterval(() => {
+    ticketService.autoResolveStale().catch((error) => console.error('❌ Auto-resolve failed:', error.message));
+  }, 15 * 60 * 1000).unref();
 
   // Auto-initialize WhatsApp connections after server starts
   await autoInitializeWhatsApp();

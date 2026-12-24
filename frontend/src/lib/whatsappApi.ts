@@ -7,12 +7,37 @@
  */
 
 import axios from 'axios';
+import { getToken, redirectToLogin } from './auth';
 
 // API Base URL - can be configured via NEXT_PUBLIC_API_URL environment variable
 const API_BASE_URL = 
   typeof window !== 'undefined' 
     ? (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api')
     : (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api');
+
+/**
+ * Axios instance for the backend: attaches the login token to every request,
+ * and ends the session on a 401 (missing, invalid or expired token).
+ */
+const api = axios.create();
+
+api.interceptors.request.use((config) => {
+  const token = getToken();
+  if (token) {
+    config.headers.set('Authorization', `Bearer ${token}`);
+  }
+  return config;
+});
+
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (error.response?.status === 401) {
+      redirectToLogin();
+    }
+    return Promise.reject(error);
+  }
+);
 
 export interface QRCodeResponse {
   success: boolean;
@@ -47,7 +72,7 @@ export interface SessionResponse {
  */
 export async function getQRCode(userUuid: string): Promise<QRCodeResponse> {
   try {
-    const response = await axios.get<QRCodeResponse>(
+    const response = await api.get<QRCodeResponse>(
       `${API_BASE_URL}/whatsapp/${userUuid}/qr-code`
     );
     return response.data;
@@ -64,7 +89,7 @@ export async function getQRCode(userUuid: string): Promise<QRCodeResponse> {
  */
 export async function initializeWhatsApp(userUuid: string): Promise<InitializeResponse> {
   try {
-    const response = await axios.post<InitializeResponse>(
+    const response = await api.post<InitializeResponse>(
       `${API_BASE_URL}/whatsapp/${userUuid}/initialize`,
       {}
     );
@@ -82,7 +107,7 @@ export async function initializeWhatsApp(userUuid: string): Promise<InitializeRe
  */
 export async function getSessionStatus(userUuid: string): Promise<SessionResponse> {
   try {
-    const response = await axios.get<SessionResponse>(
+    const response = await api.get<SessionResponse>(
       `${API_BASE_URL}/whatsapp/${userUuid}/status`
     );
     return response.data;
@@ -169,7 +194,8 @@ export interface ChatMessageResponse {
   success: boolean;
   data: {
     message: string;
-    intent: 'question' | 'order' | 'general';
+    intent: 'question' | 'order' | 'confirm_order' | 'cancel_order' | 'complaint' | 'human_request' | 'greeting' | 'other';
+    sentiment?: 'positive' | 'neutral' | 'negative';
   };
   message?: string;
 }
@@ -197,6 +223,8 @@ export interface UploadResponse {
     document_id: string;
     chunks_count: number;
     embeddings_count: number;
+    products_imported?: number;
+    products_updated?: number;
   };
 }
 
@@ -205,9 +233,23 @@ export interface Product {
   user_uuid: string;
   name: string;
   price: number;
-  description?: string;
+  description?: string | null;
+  stock_quantity?: number;
+  /** @deprecated the API returns stock_quantity */
   stock?: number;
+  image_url?: string | null;
+  metadata?: { currency?: string; [key: string]: unknown } | null;
   created_at: string;
+  updated_at?: string;
+}
+
+export interface ProductInput {
+  name: string;
+  price: number;
+  description?: string;
+  stock_quantity?: number;
+  image_url?: string;
+  currency?: string;
 }
 
 export interface ProductListResponse {
@@ -248,7 +290,7 @@ export async function sendChatMessage(
   recipientPhone: string
 ): Promise<ChatMessageResponse> {
   try {
-    const response = await axios.post<ChatMessageResponse>(
+    const response = await api.post<ChatMessageResponse>(
       `${API_BASE_URL}/chat/${userUuid}`,
       { message, to: recipientPhone }
     );
@@ -274,7 +316,7 @@ export async function uploadFile(
     formData.append('file', file);
     formData.append('user_uuid', userUuid);
 
-    const response = await axios.post<UploadResponse>(
+    const response = await api.post<UploadResponse>(
       `${API_BASE_URL}/upload`,
       formData,
       {
@@ -303,7 +345,7 @@ export async function uploadFile(
  */
 export async function getDocuments(userUuid: string): Promise<DocumentListResponse> {
   try {
-    const response = await axios.get<DocumentListResponse>(
+    const response = await api.get<DocumentListResponse>(
       `${API_BASE_URL}/documents/${userUuid}`
     );
     return response.data;
@@ -316,11 +358,22 @@ export async function getDocuments(userUuid: string): Promise<DocumentListRespon
 }
 
 /**
+ * Delete a knowledge-base document (the bot stops using it)
+ */
+export async function deleteDocument(userUuid: string, documentId: string): Promise<void> {
+  try {
+    await api.delete(`${API_BASE_URL}/documents/${encodeURIComponent(userUuid)}/${documentId}`);
+  } catch (error: any) {
+    throw new Error(error.response?.data?.message || 'Failed to delete document');
+  }
+}
+
+/**
  * Get products for user
  */
 export async function getProducts(userUuid: string): Promise<ProductListResponse> {
   try {
-    const response = await axios.get<ProductListResponse>(
+    const response = await api.get<ProductListResponse>(
       `${API_BASE_URL}/products/${userUuid}`
     );
     return response.data;
@@ -333,19 +386,40 @@ export async function getProducts(userUuid: string): Promise<ProductListResponse
 }
 
 /**
+ * Update one of the user's products
+ */
+export async function updateProduct(userUuid: string, productId: string, productData: Partial<ProductInput>): Promise<Product> {
+  try {
+    const response = await api.put<{ success: boolean; data: Product }>(
+      `${API_BASE_URL}/products/${encodeURIComponent(userUuid)}/${productId}`,
+      productData
+    );
+    return response.data.data;
+  } catch (error: any) {
+    throw new Error(error.response?.data?.message || 'Failed to update product');
+  }
+}
+
+/**
+ * Delete one of the user's products
+ */
+export async function deleteProduct(userUuid: string, productId: string): Promise<void> {
+  try {
+    await api.delete(`${API_BASE_URL}/products/${encodeURIComponent(userUuid)}/${productId}`);
+  } catch (error: any) {
+    throw new Error(error.response?.data?.message || 'Failed to delete product');
+  }
+}
+
+/**
  * Create a product for user
  */
 export async function createProduct(
   userUuid: string,
-  productData: {
-    name: string;
-    price: number;
-    description?: string;
-    stock?: number;
-  }
+  productData: ProductInput
 ): Promise<{ success: boolean; data: Product }> {
   try {
-    const response = await axios.post<{ success: boolean; data: Product }>(
+    const response = await api.post<{ success: boolean; data: Product }>(
       `${API_BASE_URL}/products/${userUuid}`,
       productData
     );
@@ -363,7 +437,7 @@ export async function createProduct(
  */
 export async function getOrders(userUuid: string): Promise<OrderListResponse> {
   try {
-    const response = await axios.get<OrderListResponse>(
+    const response = await api.get<OrderListResponse>(
       `${API_BASE_URL}/orders/${userUuid}`
     );
     return response.data;
@@ -375,3 +449,81 @@ export async function getOrders(userUuid: string): Promise<OrderListResponse> {
   }
 }
 
+
+// ---------------------------------------------------------------------------
+// WhatsApp Cloud API number (Meta's official API)
+// ---------------------------------------------------------------------------
+
+export interface CloudAccount {
+  id: string;
+  provider: 'cloud_api';
+  phone_number_id: string;
+  waba_id: string | null;
+  display_phone_number: string | null;
+  verified_name: string | null;
+  status: 'active' | 'disabled';
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CloudSetupStatus {
+  webhook_path: string;
+  graph_version: string;
+  verify_token_configured: boolean;
+  app_secret_configured: boolean;
+  encryption_configured: boolean;
+}
+
+export interface CloudAccountResponse {
+  success: boolean;
+  data: {
+    connected: boolean;
+    account: CloudAccount | null;
+    setup: CloudSetupStatus;
+  };
+  message?: string;
+}
+
+/** Turn an API error into a readable message (uses `errors[]` when present). */
+function apiErrorMessage(error: any, fallback: string): string {
+  const data = error?.response?.data;
+  if (Array.isArray(data?.errors) && data.errors.length) return data.errors.join('. ');
+  return data?.message || fallback;
+}
+
+export async function getCloudAccount(userUuid: string): Promise<CloudAccountResponse> {
+  try {
+    const response = await api.get<CloudAccountResponse>(
+      `${API_BASE_URL}/whatsapp/${encodeURIComponent(userUuid)}/cloud`
+    );
+    return response.data;
+  } catch (error: any) {
+    throw new Error(apiErrorMessage(error, 'Failed to load WhatsApp Cloud API settings'));
+  }
+}
+
+export async function saveCloudAccount(
+  userUuid: string,
+  details: { phone_number_id: string; waba_id?: string; access_token: string }
+): Promise<CloudAccountResponse> {
+  try {
+    const response = await api.put<CloudAccountResponse>(
+      `${API_BASE_URL}/whatsapp/${encodeURIComponent(userUuid)}/cloud`,
+      details
+    );
+    return response.data;
+  } catch (error: any) {
+    throw new Error(apiErrorMessage(error, 'Failed to connect WhatsApp number'));
+  }
+}
+
+export async function deleteCloudAccount(userUuid: string): Promise<{ success: boolean; message: string }> {
+  try {
+    const response = await api.delete<{ success: boolean; message: string }>(
+      `${API_BASE_URL}/whatsapp/${encodeURIComponent(userUuid)}/cloud`
+    );
+    return response.data;
+  } catch (error: any) {
+    throw new Error(apiErrorMessage(error, 'Failed to disconnect WhatsApp number'));
+  }
+}

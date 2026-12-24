@@ -206,6 +206,14 @@ export const Package = ({ className = "w-6 h-6" }: IconProps) => (
   </svg>
 );
 
+export const ShoppingBag = ({ className = "w-6 h-6" }: IconProps) => (
+  <svg className={className} fill="none" stroke="currentColor" strokeWidth="1.75" viewBox="0 0 24 24">
+    <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z" />
+    <line x1="3" y1="6" x2="21" y2="6" />
+    <path d="M16 10a4 4 0 0 1-8 0" />
+  </svg>
+);
+
 export const HelpCircle = ({ className = "w-6 h-6" }: IconProps) => (
   <svg className={className} fill="none" stroke="currentColor" strokeWidth="1.75" viewBox="0 0 24 24">
     <circle cx="12" cy="12" r="10" />
@@ -348,3 +356,51 @@ export const RefreshCw = ({ className = "w-6 h-6" }: IconProps) => (
     <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
   </svg>
 );
+const svg = (className: string, children: React.ReactNode) => (
+  <svg className={className} fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24" aria-hidden="true">
+    {children}
+  </svg>
+);
+
+export const Sun = ({ className = "w-6 h-6" }: IconProps) =>
+  svg(className, <><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" /></>);
+
+export const Moon = ({ className = "w-6 h-6" }: IconProps) =>
+  svg(className, <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />);
+
+export const Monitor = ({ className = "w-6 h-6" }: IconProps) =>
+  svg(className, <><rect x="2" y="3" width="20" height="14" rx="2" /><path d="M8 21h8M12 17v4" /></>);
+
+export const ChevronDown = ({ className = "w-6 h-6" }: IconProps) => svg(className, <path d="m6 9 6 6 6-6" />);
+export const ChevronRight = ({ className = "w-6 h-6" }: IconProps) => svg(className, <path d="m9 18 6-6-6-6" />);
+export const ChevronLeft = ({ className = "w-6 h-6" }: IconProps) => svg(className, <path d="m15 18-6-6 6-6" />);
+
+export const Search = ({ className = "w-6 h-6" }: IconProps) =>
+  svg(className, <><circle cx="11" cy="11" r="7" /><path d="m21 21-4.3-4.3" /></>);
+
+export const AlertTriangle = ({ className = "w-6 h-6" }: IconProps) =>
+  svg(className, <><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" /><path d="M12 9v4M12 17h.01" /></>);
+
+export const Send = ({ className = "w-6 h-6" }: IconProps) =>
+  svg(className, <><path d="M22 2 11 13" /><path d="M22 2 15 22l-4-9-9-4 20-7z" /></>);
+
+export const Wifi = ({ className = "w-6 h-6" }: IconProps) =>
+  svg(className, <><path d="M5 12.55a11 11 0 0 1 14.08 0M1.42 9a16 16 0 0 1 21.16 0M8.53 16.11a6 6 0 0 1 6.95 0M12 20h.01" /></>);
+
+export const MoreHorizontal = ({ className = "w-6 h-6" }: IconProps) =>
+  svg(className, <><circle cx="12" cy="12" r="1" /><circle cx="19" cy="12" r="1" /><circle cx="5" cy="12" r="1" /></>);
+
+export const Inbox = ({ className = "w-6 h-6" }: IconProps) =>
+  svg(className, <><path d="M22 12h-6l-2 3h-4l-2-3H2" /><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z" /></>);
+
+export const Megaphone = ({ className = "w-6 h-6" }: IconProps) =>
+  svg(className, <><path d="m3 11 18-5v12L3 14v-3z" /><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6" /></>);
+
+export const FileText = ({ className = "w-6 h-6" }: IconProps) =>
+  svg(className, <><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8" /></>);
+
+export const Webhook = ({ className = "w-6 h-6" }: IconProps) =>
+  svg(className, <><path d="M18 16.98h-5.99c-1.1 0-1.95.94-2.48 1.9A4 4 0 0 1 2 17c.01-.7.2-1.4.57-2" /><path d="m6 17 3.13-5.78c.53-.97.1-2.18-.5-3.1a4 4 0 1 1 6.89-4.06" /><path d="m12 6 3.13 5.73C15.66 12.7 16.9 13 18 13a4 4 0 0 1 0 8" /></>);
+
+export const Hand = ({ className = "w-6 h-6" }: IconProps) =>
+  svg(className, <><path d="M18 11V6a2 2 0 0 0-4 0v5" /><path d="M14 10V4a2 2 0 0 0-4 0v6" /><path d="M10 10.5V6a2 2 0 0 0-4 0v8" /><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15" /></>);

@@ -2,6 +2,8 @@ const express = require('express');
 const router = express.Router();
 const fileUpload = require('express-fileupload');
 const chatbotController = require('../controllers/chatbotController');
+const whatsappCloudController = require('../controllers/whatsappCloudController');
+const { requireAuth, requireOwnTenant } = require('../middleware/auth');
 
 // Configure file upload middleware
 router.use(fileUpload({
@@ -9,25 +11,37 @@ router.use(fileUpload({
   createParentPath: true
 }));
 
-// WhatsApp connection routes (UUID-based)
-router.post('/whatsapp/:user_uuid/initialize', chatbotController.initializeWhatsApp);
-router.get('/whatsapp/:user_uuid/qr-code', chatbotController.getQRCode);
-router.get('/whatsapp/:user_uuid/status', chatbotController.getSessionStatus);
+// Auth is attached per route, not with router.use(): this router is mounted at
+// /api ahead of the public WhatsApp webhook routes, so a router-wide guard
+// would also block Meta's webhook calls.
+const ownAccount = [requireAuth, requireOwnTenant('user_uuid')];
 
-// File upload route
-router.post('/upload', chatbotController.uploadFile);
+// WhatsApp connection routes
+router.post('/whatsapp/:user_uuid/initialize', ownAccount, chatbotController.initializeWhatsApp);
+router.get('/whatsapp/:user_uuid/qr-code', ownAccount, chatbotController.getQRCode);
+router.get('/whatsapp/:user_uuid/status', ownAccount, chatbotController.getSessionStatus);
+
+// WhatsApp Cloud API number (Meta's official API)
+router.get('/whatsapp/:user_uuid/cloud', ownAccount, whatsappCloudController.getCloudAccount);
+router.put('/whatsapp/:user_uuid/cloud', ownAccount, whatsappCloudController.saveCloudAccount);
+router.delete('/whatsapp/:user_uuid/cloud', ownAccount, whatsappCloudController.deleteCloudAccount);
+
+// File upload route (the account comes from the token, not the form)
+router.post('/upload', requireAuth, chatbotController.uploadFile);
 
 // Product routes
-router.get('/products/:user_uuid', chatbotController.getProducts);
-router.post('/products/:user_uuid', chatbotController.createProduct);
+router.get('/products/:user_uuid', ownAccount, chatbotController.getProducts);
+router.post('/products/:user_uuid', ownAccount, chatbotController.createProduct);
+router.put('/products/:user_uuid/:product_id', ownAccount, chatbotController.updateProduct);
+router.delete('/products/:user_uuid/:product_id', ownAccount, chatbotController.deleteProduct);
 
 // Order routes
-router.get('/orders/:user_uuid', chatbotController.getOrders);
-router.patch('/orders/:order_id/status', chatbotController.updateOrderStatus);
+router.get('/orders/:user_uuid', ownAccount, chatbotController.getOrders);
+router.patch('/orders/:order_id/status', requireAuth, chatbotController.updateOrderStatus);
 
 // RAG and chat routes
-router.post('/chat/:user_uuid', chatbotController.sendMessage);
-router.get('/documents/:user_uuid', chatbotController.getDocuments);
+router.post('/chat/:user_uuid', ownAccount, chatbotController.sendMessage);
+router.get('/documents/:user_uuid', ownAccount, chatbotController.getDocuments);
+router.delete('/documents/:user_uuid/:document_id', ownAccount, chatbotController.deleteDocument);
 
 module.exports = router;
-

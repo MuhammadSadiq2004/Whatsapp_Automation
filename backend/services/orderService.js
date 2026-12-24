@@ -1,36 +1,70 @@
 const supabase = require('../config/supabase');
+const webhookService = require('./webhookService');
 
 /**
  * Create a product
  */
-const createProduct = async (userUuid, productData) => {
-  try {
-    const { data, error } = await supabase
-      .from('products')
-      .insert([
-        {
-          user_uuid: userUuid,
-          name: productData.name,
-          description: productData.description,
-          price: productData.price,
-          stock_quantity: productData.stock_quantity || 0,
-          image_url: productData.image_url,
-          metadata: productData.metadata || {}
-        }
-      ])
-      .select()
-      .single();
+const badRequest = (message) => Object.assign(new Error(message), { status: 400 });
 
-    if (error) {
-      console.error('Error creating product:', error);
-      throw new Error(error.message || 'Failed to create product');
-    }
+/**
+ * Check and clean product fields from the dashboard. With partial=true only
+ * the fields present are checked (for edits). Accepts `stock` or `stock_quantity`.
+ */
+const cleanProductInput = (input = {}, { partial = false } = {}) => {
+  const out = {};
+  const has = (k) => Object.prototype.hasOwnProperty.call(input, k);
 
-    return data;
-  } catch (error) {
-    console.error('Error in createProduct:', error);
-    throw error;
+  if (!partial || has('name')) {
+    const name = typeof input.name === 'string' ? input.name.trim() : '';
+    if (!name) throw badRequest('Product name is required');
+    if (name.length > 200) throw badRequest('Product name is too long (200 characters at most)');
+    out.name = name;
   }
+  if (!partial || has('price')) {
+    const price = Number(input.price);
+    if (input.price === '' || input.price === null || !Number.isFinite(price) || price < 0) throw badRequest('Price must be a number, 0 or more');
+    if (price > 99999999) throw badRequest('Price is too large');
+    out.price = Math.round(price * 100) / 100;
+  }
+  if (has('description')) {
+    const d = input.description == null ? '' : String(input.description).trim();
+    if (d.length > 2000) throw badRequest('Description is too long (2000 characters at most)');
+    out.description = d || null;
+  }
+  const stockValue = has('stock_quantity') ? input.stock_quantity : has('stock') ? input.stock : undefined;
+  if (stockValue !== undefined) {
+    const stock = Number(stockValue === '' || stockValue === null ? 0 : stockValue);
+    if (!Number.isInteger(stock) || stock < 0) throw badRequest('Stock must be a whole number, 0 or more');
+    out.stock_quantity = stock;
+  } else if (!partial) {
+    out.stock_quantity = 0;
+  }
+  if (has('image_url')) {
+    const url = input.image_url == null ? '' : String(input.image_url).trim();
+    if (url && !/^https?:\/\/\S+$/i.test(url)) throw badRequest('Image link must start with http:// or https://');
+    out.image_url = url || null;
+  }
+  if (has('currency')) {
+    const c = input.currency == null ? '' : String(input.currency).trim();
+    if (c.length > 8) throw badRequest('Currency is too long');
+    out.currency = c || null;
+  }
+  return out;
+};
+
+const createProduct = async (userUuid, productData) => {
+  const { currency, ...fields } = cleanProductInput(productData);
+  const metadata = productData.metadata && typeof productData.metadata === 'object' ? { ...productData.metadata } : {};
+  if (currency) metadata.currency = currency;
+
+  const { data, error } = await supabase
+    .from('products')
+    .insert([{ user_uuid: userUuid, ...fields, metadata }])
+    .select()
+    .single();
+
+  if (error) throw new Error(error.message || 'Failed to create product');
+  return data;
 };
 
 /**
@@ -96,50 +130,53 @@ const getProductById = async (productId) => {
 /**
  * Update product
  */
-const updateProduct = async (productId, updates) => {
-  try {
-    const { data, error } = await supabase
+/**
+ * Update one of this account's products. Returns null if it isn't theirs.
+ */
+const updateProduct = async (userUuid, productId, updates) => {
+  const { currency, ...fields } = cleanProductInput(updates, { partial: true });
+
+  if (currency !== undefined) {
+    const { data: current, error: readError } = await supabase
       .from('products')
-      .update({
-        ...updates,
-        updated_at: new Date().toISOString()
-      })
+      .select('metadata')
       .eq('id', productId)
-      .select()
-      .single();
-
-    if (error) {
-      console.error('Error updating product:', error);
-      throw new Error(error.message || 'Failed to update product');
-    }
-
-    return data;
-  } catch (error) {
-    console.error('Error in updateProduct:', error);
-    throw error;
+      .eq('user_uuid', userUuid)
+      .maybeSingle();
+    if (readError && readError.code !== '22P02') throw new Error(readError.message || 'Failed to load product');
+    if (!current) return null;
+    const metadata = { ...(current.metadata || {}) };
+    if (currency) metadata.currency = currency;
+    else delete metadata.currency;
+    fields.metadata = metadata;
   }
+  if (!Object.keys(fields).length) throw badRequest('Nothing to change');
+
+  const { data, error } = await supabase
+    .from('products')
+    .update(fields)
+    .eq('id', productId)
+    .eq('user_uuid', userUuid)
+    .select();
+
+  if (error && error.code !== '22P02') throw new Error(error.message || 'Failed to update product');
+  return data?.[0] || null;
 };
 
 /**
- * Delete product
+ * Delete one of this account's products. Past orders keep their own copy of
+ * the items, so they are unaffected. Returns false if it isn't theirs.
  */
-const deleteProduct = async (productId) => {
-  try {
-    const { error } = await supabase
-      .from('products')
-      .delete()
-      .eq('id', productId);
+const deleteProduct = async (userUuid, productId) => {
+  const { data, error } = await supabase
+    .from('products')
+    .delete()
+    .eq('id', productId)
+    .eq('user_uuid', userUuid)
+    .select('id');
 
-    if (error) {
-      console.error('Error deleting product:', error);
-      throw new Error(error.message || 'Failed to delete product');
-    }
-
-    return true;
-  } catch (error) {
-    console.error('Error in deleteProduct:', error);
-    throw error;
-  }
+  if (error && error.code !== '22P02') throw new Error(error.message || 'Failed to delete product');
+  return !!data?.length;
 };
 
 /**
@@ -242,10 +279,21 @@ const getOrderById = async (orderId) => {
 };
 
 /**
- * Update order status
+ * Allowed order statuses (kept in step with the CHECK constraint in
+ * migrations/001_initial_schema.sql and the dashboard's Order type)
  */
-const updateOrderStatus = async (orderId, status) => {
+const ORDER_STATUSES = ['pending', 'confirmed', 'processing', 'completed', 'cancelled'];
+
+/**
+ * Update order status. Only touches the order if it belongs to `userUuid`;
+ * returns null when no such order exists for that account.
+ */
+const updateOrderStatus = async (orderId, status, userUuid) => {
   try {
+    if (!userUuid) {
+      throw new Error('user UUID is required');
+    }
+
     const { data, error } = await supabase
       .from('orders')
       .update({
@@ -253,14 +301,20 @@ const updateOrderStatus = async (orderId, status) => {
         updated_at: new Date().toISOString()
       })
       .eq('id', orderId)
+      .eq('user_uuid', userUuid)
       .select()
-      .single();
+      .maybeSingle();
 
     if (error) {
+      // An id that is not a valid UUID can't match any order
+      if (error.code === '22P02') {
+        return null;
+      }
       console.error('Error updating order status:', error);
       throw new Error(error.message || 'Failed to update order status');
     }
 
+    if (data) webhookService.emit(userUuid, 'order.status_changed', data);
     return data;
   } catch (error) {
     console.error('Error in updateOrderStatus:', error);
@@ -273,7 +327,7 @@ const updateOrderStatus = async (orderId, status) => {
  */
 const formatOrderSummary = async (orderData) => {
   try {
-    return `📦 Order Details:\n${orderData.description}\n\n📊 Quantity: ${orderData.quantity}\n💰 Total: Rs. ${orderData.total_price.toFixed(2)}`;
+    return `📦 Order Details:\n${orderData.description}\n\n📊 Quantity: ${orderData.quantity}\n💰 Total: Rs. ${Number(orderData.total_price || 0).toFixed(2)}`;
   } catch (error) {
     console.error('Error formatting order summary:', error);
     return 'Order summary unavailable';
@@ -318,6 +372,7 @@ const isOrderIntent = (message) => {
 };
 
 module.exports = {
+  ORDER_STATUSES,
   createProduct,
   getProductsByUserUuid,
   getProductById,

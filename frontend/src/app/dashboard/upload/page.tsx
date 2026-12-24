@@ -1,208 +1,154 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import FileUploader from '@/components/FileUploader';
-import { getDocuments, type Document } from '@/lib/whatsappApi';
+import { getUserEmail } from '@/lib/auth';
+import { deleteDocument, getDocuments, type Document } from '@/lib/whatsappApi';
+import { Book, FileSpreadsheet, Loader, Trash2 as Trash } from '@/components/Icons';
+import { useConfirm } from '@/components/ui/feedback'
 
-export default function UploadPage() {
-  const [userUuid, setUserUuid] = useState<string>('');
+const formatFileSize = (bytes: number): string => {
+  if (!bytes) return '—';
+  if (bytes < 1024) return bytes + ' B';
+  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+  return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+};
+
+const STATUS: Record<string, { label: string; cls: string }> = {
+  completed: { label: 'In use', cls: 'bg-ok-soft text-ok-ink' },
+  processing: { label: 'Processing', cls: 'bg-warn-soft text-warn-ink' },
+  failed: { label: 'Failed', cls: 'bg-danger-soft text-danger-ink' },
+};
+
+export default function KnowledgeBasePage() {
+  const confirm = useConfirm();
+  const [userUuid] = useState(() => getUserEmail());
   const [documents, setDocuments] = useState<Document[]>([]);
   const [loading, setLoading] = useState(true);
-  const [uploadedFiles, setUploadedFiles] = useState(0);
+  const [error, setError] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<string | null>(null);
 
-  useEffect(() => {
-    // Get user email from localStorage or sessionStorage (used as user identifier)
-    let userEmail = '';
-    const localUser = localStorage.getItem('user');
-    const sessionUser = sessionStorage.getItem('user');
-
-    if (localUser) {
-      try {
-        userEmail = JSON.parse(localUser).email;
-      } catch (e) {
-        console.error('Error parsing user data:', e);
-      }
-    } else if (sessionUser) {
-      try {
-        userEmail = JSON.parse(sessionUser).email;
-      } catch (e) {
-        console.error('Error parsing user data:', e);
-      }
-    }
-
-    setUserUuid(userEmail);
-    if (userEmail) {
-      loadDocuments(userEmail);
-    }
-  }, []);
-
-  const loadDocuments = async (uuid: string) => {
+  const load = useCallback(async () => {
+    if (!userUuid) return;
     try {
-      setLoading(true);
-      const response = await getDocuments(uuid);
-      if (response.success) {
-        setDocuments(response.data);
-      }
-    } catch (error) {
-      console.error('Error loading documents:', error);
+      const response = await getDocuments(userUuid);
+      if (response.success) setDocuments(response.data);
+      setError(null);
+    } catch (err: any) {
+      setError(err.message);
     } finally {
       setLoading(false);
     }
-  };
+  }, [userUuid]);
 
-  const handleUploadSuccess = (data: any) => {
-    console.log('Upload successful:', data);
-    setUploadedFiles(prev => prev + 1);
-    loadDocuments(userUuid); // Refresh document list
-  };
+  useEffect(() => {
+    load();
+  }, [load]);
 
-  const handleUploadError = (error: string) => {
-    console.error('Upload error:', error);
+  const remove = async (doc: Document) => {
+    if (!(await confirm({ title: `Delete “${doc.file_name}”?`, description: 'The bot will stop using what it learned from this file.', confirmLabel: 'Delete file', danger: true }))) return;
+    setDeleting(doc.id);
+    try {
+      await deleteDocument(userUuid, doc.id);
+      setDocuments((list) => list.filter((d) => d.id !== doc.id));
+    } catch (err: any) {
+      setError(err.message);
+    } finally {
+      setDeleting(null);
+    }
   };
-
-  const formatFileSize = (bytes: number): string => {
-    if (bytes < 1024) return bytes + ' B';
-    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
-    return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
-  };
-
-  const formatDate = (dateString: string): string => {
-    return new Date(dateString).toLocaleString();
-  };
-
-  if (loading) {
-    return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-green-500 mx-auto mb-4"></div>
-          <p className="text-gray-600">Loading...</p>
-        </div>
-      </div>
-    );
-  }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-green-50 via-white to-blue-50 py-8 px-4">
-      <div className="max-w-6xl mx-auto">
-        {/* Header */}
-        <div className="mb-8">
-          <h1 className="text-3xl font-bold text-gray-900 mb-2">
-            📚 Knowledge Base Upload
-          </h1>
-          <p className="text-gray-600">
-            Upload CSV, JSON, PDF, TXT, or DOCX files to train your chatbot with product information
-          </p>
+    <div className="space-y-6 max-w-6xl">
+      <div>
+        <h1 className="text-2xl font-semibold tracking-tight text-ink mb-1">Knowledge Base</h1>
+        <p className="text-muted max-w-2xl">
+          The bot answers customers from these files. Upload your FAQs, delivery and refund policies, and product details.
+          When something changes, delete the old file and upload the new one.
+        </p>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
+        <section className="lg:col-span-3 min-w-0 card p-5" aria-label="Upload a file">
+          {userUuid && <FileUploader userUuid={userUuid} onUploadSuccess={load} />}
+        </section>
+
+        <section className="lg:col-span-2 min-w-0 card p-5 space-y-4 text-sm">
+          <div className="flex gap-3">
+            <Book className="w-5 h-5 text-brand-ink shrink-0 mt-0.5" />
+            <div>
+              <p className="text-ink font-medium">PDF, Word or text files</p>
+              <p className="text-muted">FAQs, policies, opening hours. The bot quotes from them when customers ask.</p>
+            </div>
+          </div>
+          <div className="flex gap-3">
+            <FileSpreadsheet className="w-5 h-5 text-brand-ink shrink-0 mt-0.5" />
+            <div className="min-w-0">
+              <p className="text-ink font-medium">CSV or JSON product lists</p>
+              <p className="text-muted">Also added to Products, so customers can order them. Include a name and price for each.</p>
+              <pre className="mt-2 text-xs bg-subtle text-ink p-2.5 rounded-lg overflow-x-auto">{`name,price,stock,description
+Classic Tee,1500,40,Cotton tee in sizes S to XL
+Hoodie,3900,12,Fleece lined hoodie`}</pre>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <section className="card overflow-hidden" aria-labelledby="docs-title">
+        <div className="px-5 py-4 border-b border-line flex items-center justify-between">
+          <h2 id="docs-title" className="text-lg font-bold text-ink">Your files{documents.length ? ` (${documents.length})` : ''}</h2>
         </div>
 
-        {/* File Uploader */}
-        {userUuid && (
-          <div className="mb-8">
-            <FileUploader
-              userUuid={userUuid}
-              onUploadSuccess={handleUploadSuccess}
-              onUploadError={handleUploadError}
-            />
-          </div>
-        )}
+        {error && <p className="px-5 py-3 text-sm text-danger-ink bg-danger-soft">{error}</p>}
 
-        {/* Uploaded Documents List */}
-        {documents.length > 0 && (
-          <div className="mb-8">
-            <h2 className="text-2xl font-bold text-gray-900 mb-4">
-              📋 Uploaded Documents ({documents.length})
-            </h2>
-            <div className="bg-white rounded-lg shadow overflow-hidden">
-              <table className="min-w-full divide-y divide-gray-200">
-                <thead className="bg-gray-50">
-                  <tr>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-700 uppercase">
-                      File Name
-                    </th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-700 uppercase">
-                      Type
-                    </th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-700 uppercase">
-                      Size
-                    </th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-700 uppercase">
-                      Status
-                    </th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-700 uppercase">
-                      Uploaded
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-200">
-                  {documents.map((doc) => (
-                    <tr key={doc.id} className="hover:bg-gray-50">
-                      <td className="px-6 py-4">
-                        <div className="flex items-center gap-2">
-                          <span className="text-xl">
-                            {doc.file_type === 'csv' ? '📊' :
-                             doc.file_type === 'json' ? '📋' :
-                             doc.file_type === 'pdf' ? '📕' : '📄'}
-                          </span>
-                          <span className="font-medium text-gray-900">
-                            {doc.file_name}
-                          </span>
-                        </div>
+        {loading ? (
+          <p className="px-5 py-8 text-muted flex items-center gap-2"><Loader className="w-4 h-4 animate-spin" /> Loading…</p>
+        ) : documents.length === 0 ? (
+          <p className="px-5 py-10 text-center text-muted text-sm">
+            No files yet. Until you add some, the bot can only answer from your product list.
+          </p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="text-left text-muted bg-subtle">
+                <tr>
+                  <th className="px-5 py-2.5 font-medium">File</th>
+                  <th className="px-5 py-2.5 font-medium">Size</th>
+                  <th className="px-5 py-2.5 font-medium">Status</th>
+                  <th className="px-5 py-2.5 font-medium">Added</th>
+                  <th className="px-5 py-2.5"><span className="sr-only">Actions</span></th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {documents.map((doc) => {
+                  const status = STATUS[doc.status] || STATUS.failed;
+                  return (
+                    <tr key={doc.id} className="hover:bg-line">
+                      <td className="px-5 py-3">
+                        <span className="text-ink break-words">{doc.file_name}</span>
+                        <span className="ml-2 px-1.5 py-0.5 rounded bg-subtle text-ink text-[11px] uppercase">{doc.file_type}</span>
                       </td>
-                      <td className="px-6 py-4">
-                        <span className="px-2 py-1 text-xs font-medium bg-blue-100 text-blue-800 rounded">
-                          {doc.file_type.toUpperCase()}
-                        </span>
-                      </td>
-                      <td className="px-6 py-4 text-sm text-gray-600">
-                        {formatFileSize(doc.file_size)}
-                      </td>
-                      <td className="px-6 py-4">
-                        <span
-                          className={`px-2 py-1 text-xs font-medium rounded ${
-                            doc.status === 'completed'
-                              ? 'bg-green-100 text-green-800'
-                              : doc.status === 'processing'
-                              ? 'bg-yellow-100 text-yellow-800'
-                              : 'bg-red-100 text-red-800'
-                          }`}
+                      <td className="px-5 py-3 text-muted whitespace-nowrap">{formatFileSize(doc.file_size)}</td>
+                      <td className="px-5 py-3"><span className={`px-2 py-0.5 rounded text-xs ${status.cls}`}>{status.label}</span></td>
+                      <td className="px-5 py-3 text-muted whitespace-nowrap">{new Date(doc.created_at).toLocaleDateString()}</td>
+                      <td className="px-5 py-3 text-right">
+                        <button
+                          onClick={() => remove(doc)}
+                          disabled={deleting === doc.id}
+                          aria-label={`Delete ${doc.file_name}`}
+                          className="p-1.5 rounded text-muted hover:text-danger-ink hover:bg-danger-soft disabled:opacity-50"
                         >
-                          {doc.status === 'completed' ? '✓ Completed' :
-                           doc.status === 'processing' ? '⏳ Processing' :
-                           '✗ Failed'}
-                        </span>
-                      </td>
-                      <td className="px-6 py-4 text-sm text-gray-600">
-                        {formatDate(doc.created_at)}
+                          {deleting === doc.id ? <Loader className="w-4 h-4 animate-spin" /> : <Trash className="w-4 h-4" />}
+                        </button>
                       </td>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
         )}
-
-        {/* Sample Files Info */}
-        <div className="mt-8 bg-gradient-to-r from-green-50 to-blue-50 p-6 rounded-lg border border-green-200">
-          <h3 className="font-semibold text-gray-800 mb-3">📦 Supported File Formats</h3>
-          <p className="text-sm text-gray-600 mb-3">
-            Upload your knowledge base in any of these formats:
-          </p>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            <div className="bg-white p-3 rounded border border-gray-200">
-              <p className="font-medium text-gray-800">CSV</p>
-              <p className="text-xs text-gray-500">Comma-separated values</p>
-            </div>
-            <div className="bg-white p-3 rounded border border-gray-200">
-              <p className="font-medium text-gray-800">JSON</p>
-              <p className="text-xs text-gray-500">JavaScript Object Notation</p>
-            </div>
-            <div className="bg-white p-3 rounded border border-gray-200">
-              <p className="font-medium text-gray-800">PDF / TXT / DOCX</p>
-              <p className="text-xs text-gray-500">Documents & text files</p>
-            </div>
-          </div>
-        </div>
-      </div>
+      </section>
     </div>
   );
 }

@@ -8,6 +8,46 @@ module.exports = {
   theme: {
     extend: {
       colors: {
+        // Semantic colors: values live in src/index.css (light and dark)
+        'canvas': 'rgb(var(--canvas) / <alpha-value>)',
+        'surface': 'rgb(var(--surface) / <alpha-value>)',
+        'subtle': 'rgb(var(--subtle) / <alpha-value>)',
+        'line': 'rgb(var(--line) / <alpha-value>)',
+        'line-strong': 'rgb(var(--line-strong) / <alpha-value>)',
+        'ink': 'rgb(var(--ink) / <alpha-value>)',
+        'muted': 'rgb(var(--muted) / <alpha-value>)',
+        'faint': 'rgb(var(--faint) / <alpha-value>)',
+        'brand': {
+          DEFAULT: 'rgb(var(--brand) / <alpha-value>)',
+          strong: 'rgb(var(--brand-strong) / <alpha-value>)',
+          soft: 'rgb(var(--brand-soft) / <alpha-value>)',
+          ink: 'rgb(var(--brand-ink) / <alpha-value>)',
+        },
+        'ok': {
+          DEFAULT: 'rgb(var(--ok) / <alpha-value>)',
+          soft: 'rgb(var(--ok-soft) / <alpha-value>)',
+          ink: 'rgb(var(--ok-ink) / <alpha-value>)',
+        },
+        'warn': {
+          DEFAULT: 'rgb(var(--warn) / <alpha-value>)',
+          soft: 'rgb(var(--warn-soft) / <alpha-value>)',
+          ink: 'rgb(var(--warn-ink) / <alpha-value>)',
+        },
+        'danger': {
+          DEFAULT: 'rgb(var(--danger) / <alpha-value>)',
+          soft: 'rgb(var(--danger-soft) / <alpha-value>)',
+          ink: 'rgb(var(--danger-ink) / <alpha-value>)',
+        },
+        'info': {
+          DEFAULT: 'rgb(var(--info) / <alpha-value>)',
+          soft: 'rgb(var(--info-soft) / <alpha-value>)',
+          ink: 'rgb(var(--info-ink) / <alpha-value>)',
+        },
+        'violet': {
+          DEFAULT: 'rgb(var(--violet) / <alpha-value>)',
+          soft: 'rgb(var(--violet-soft) / <alpha-value>)',
+          ink: 'rgb(var(--violet-ink) / <alpha-value>)',
+        },
         'whatsapp': {
           'deep-teal': '#075E54',
           'teal': '#128C7E',
@@ -19,6 +59,7 @@ module.exports = {
       },
       fontFamily: {
         sans: [
+          'var(--font-sans)',
           '-apple-system',
           'BlinkMacSystemFont',
           '"Segoe UI"',
@@ -55,6 +96,10 @@ module.exports = {
           '0%': { opacity: '0', transform: 'scale(0.5)' },
           '100%': { opacity: '1', transform: 'scale(1)' },
         },
+      },
+      boxShadow: {
+        card: '0 1px 2px 0 rgb(16 24 40 / 0.04), 0 1px 3px 0 rgb(16 24 40 / 0.04)',
+        pop: '0 12px 32px -8px rgb(16 24 40 / 0.18), 0 4px 8px -4px rgb(16 24 40 / 0.08)',
       },
       backdropBlur: {
         xs: '2px',

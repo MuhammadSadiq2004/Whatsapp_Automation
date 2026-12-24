@@ -9,10 +9,10 @@ const Hero = () => {
   const [currentChipIndex, setCurrentChipIndex] = useState(0);
   
   const chips = [
-    "Bulk Scheduling",
+    "Campaigns",
     "Chatbot Orders",
-    "Campaign Analytics",
-    "Smart Templates"
+    "Complaint Tracking",
+    "Shared Inbox"
   ];
 
   useEffect(() => {
@@ -23,7 +23,7 @@ const Hero = () => {
   }, [chips.length]);
 
   return (
-    <section className="relative min-h-screen flex items-center justify-center overflow-hidden bg-[#1a252f] dark:from-gray-900 dark:via-whatsapp-deep-teal dark:to-gray-900">
+    <section className="relative min-h-screen flex items-center justify-center overflow-hidden bg-canvas">
       {/* Background Pattern/Noise */}
       <div className="absolute inset-0 opacity-5">
         <div className="absolute inset-0" style={{
@@ -41,14 +41,14 @@ const Hero = () => {
         >
           {/* Trust Badge */}
           <motion.div
-            className="inline-flex items-center gap-2 bg-whatsapp-light-green/20 backdrop-blur-sm px-5 py-2.5 rounded-full mb-8"
+            className="inline-flex items-center gap-2 bg-brand-soft backdrop-blur-sm px-5 py-2.5 rounded-full mb-8"
             initial={{ opacity: 0, scale: 0.8 }}
             animate={{ opacity: 1, scale: 1 }}
             transition={{ duration: 0.4, delay: 0.2 }}
           >
-            <Lock className="w-4 h-4 text-whatsapp-light-green" />
-            <span className="text-sm font-medium text-white">
-              Privacy-first automation
+            <Lock className="w-4 h-4 text-brand-ink" />
+            <span className="text-sm font-medium text-ink">
+              Uses WhatsApp's official Cloud API
             </span>
           </motion.div>
 
@@ -59,20 +59,20 @@ const Hero = () => {
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6, delay: 0.3 }}
           >
-            <span className="text-white">Automate</span>
+            <span className="text-ink">Automate</span>
             <br />
-            <span className="text-white">WhatsApp. </span>
-            <span className="text-whatsapp-light-green">At Scale.</span>
+            <span className="text-ink">WhatsApp. </span>
+            <span className="text-brand-ink">At Scale.</span>
           </motion.h1>
 
           {/* Subheadline */}
           <motion.p
-            className="text-lg md:text-xl text-gray-200 mb-10 max-w-3xl mx-auto leading-relaxed"
+            className="text-lg md:text-xl text-ink mb-10 max-w-3xl mx-auto leading-relaxed"
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6, delay: 0.4 }}
           >
-            Schedule campaigns, answer customers, and place orders—across 90+ groups and contacts—without lifting a finger.
+            Send campaigns, answer customers, and take orders on WhatsApp—without lifting a finger.
           </motion.p>
 
           {/* CTAs */}
@@ -84,14 +84,14 @@ const Hero = () => {
           >
             <Link
               href="/signup"
-              className="group px-10 py-4 bg-whatsapp-teal hover:bg-[#0d6d62] text-white rounded-xl font-semibold text-lg transition-all duration-200 shadow-lg hover:shadow-xl focus-ring flex items-center justify-center gap-2"
+              className="group px-10 py-4 bg-brand hover:bg-brand-strong text-white rounded-xl font-semibold text-lg transition-all duration-200 shadow-lg hover:shadow-xl focus-ring flex items-center justify-center gap-2"
             >
               Start Now
               <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform duration-200" />
             </Link>
             <Link
               href="/signup"
-              className="px-10 py-4 bg-transparent border-2 border-white/30 text-white hover:bg-white/10 hover:border-white/50 rounded-xl font-semibold text-lg transition-all duration-200 focus-ring backdrop-blur-sm"
+              className="px-10 py-4 bg-transparent border-2 border-line-strong text-ink hover:bg-subtle hover:border-faint rounded-xl font-semibold text-lg transition-all duration-200 focus-ring backdrop-blur-sm"
             >
               Sign Up
             </Link>
@@ -109,8 +109,8 @@ const Hero = () => {
                 key={chip}
                 className={`px-5 py-2.5 rounded-full text-sm font-medium transition-all duration-300 ${
                   index === currentChipIndex
-                    ? 'bg-whatsapp-light-green text-white shadow-lg scale-105'
-                    : 'bg-white/10 backdrop-blur-sm text-gray-300 border border-white/20'
+                    ? 'bg-brand text-white shadow-lg scale-105'
+                    : 'bg-surface text-muted border border-line'
                 }`}
                 animate={{
                   y: index === currentChipIndex ? [0, -5, 0] : 0,

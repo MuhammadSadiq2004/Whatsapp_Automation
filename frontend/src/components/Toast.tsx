@@ -18,9 +18,9 @@ export default function Toast({ message, type, isVisible, onClose }: ToastProps)
   }
 
   const colors = {
-    success: 'bg-green-500',
-    error: 'bg-red-500',
-    info: 'bg-blue-500',
+    success: 'bg-ok',
+    error: 'bg-danger',
+    info: 'bg-info',
   }
 
   const Icon = icons[type]
@@ -35,7 +35,7 @@ export default function Toast({ message, type, isVisible, onClose }: ToastProps)
           className="fixed top-4 left-1/2 z-50 transform -translate-x-1/2"
         >
           <div
-            className={`${colors[type]} text-white px-6 py-4 rounded-lg shadow-lg flex items-center gap-3 min-w-[300px] max-w-md`}
+            className={`${colors[type]} text-ink px-6 py-4 rounded-lg shadow-lg flex items-center gap-3 min-w-[300px] max-w-md`}
           >
             <Icon className="w-5 h-5 flex-shrink-0" />
             <p className="flex-1 text-sm font-medium">{message}</p>

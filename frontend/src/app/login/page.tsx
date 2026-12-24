@@ -1,258 +1,119 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import axios from 'axios'
-import { motion } from 'framer-motion'
-import Header from '../../components/Header'
-import Footer from '../../components/Footer'
-import Toast from '../../components/Toast'
-import { Lock, Eye, EyeOff } from '../../components/Icons'
+import { clearSession } from '@/lib/auth'
+import AuthShell from '@/components/AuthShell'
+import PasswordInput from '@/components/PasswordInput'
+import { Alert, Button, Field, Input } from '@/components/ui'
 
-interface FormData {
-  email: string
-  password: string
-  rememberMe: boolean
-}
-
-interface Errors {
-  email?: string
-  password?: string
-}
-
-interface ToastState {
-  isVisible: boolean
-  message: string
-  type: 'success' | 'error' | 'info'
-}
+const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api'
 
 export default function LoginPage() {
   const router = useRouter()
-  const [formData, setFormData] = useState<FormData>({
-    email: '',
-    password: '',
-    rememberMe: false,
-  })
-  const [errors, setErrors] = useState<Errors>({})
-  const [showPassword, setShowPassword] = useState(false)
-  const [isLoading, setIsLoading] = useState(false)
-  const [toast, setToast] = useState<ToastState>({
-    isVisible: false,
-    message: '',
-    type: 'info'
-  })
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [rememberMe, setRememberMe] = useState(true)
+  const [errors, setErrors] = useState<{ email?: string; password?: string }>({})
+  const [error, setError] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
+  const [loading, setLoading] = useState(false)
 
-  const showToast = (message: string, type: 'success' | 'error' | 'info') => {
-    setToast({ isVisible: true, message, type })
-    setTimeout(() => {
-      setToast({ ...toast, isVisible: false })
-    }, 5000)
-  }
+  // Arriving from sign-up: /login?registered=1&email=…
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    if (params.get('email')) setEmail(params.get('email') || '')
+    if (params.get('registered')) setNotice('Your account is ready. Log in to get started.')
+  }, [])
 
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const { name, value, type, checked } = e.target
-    setFormData((prev) => ({
-      ...prev,
-      [name]: type === 'checkbox' ? checked : value,
-    }))
-    if (errors[name as keyof Errors]) {
-      setErrors((prev) => ({ ...prev, [name]: '' }))
-    }
-  }
-
-  const validateForm = (): boolean => {
-    const newErrors: Errors = {}
-
-    if (!formData.email.trim()) {
-      newErrors.email = 'Email is required'
-    } else if (!/\S+@\S+\.\S+/.test(formData.email)) {
-      newErrors.email = 'Email is invalid'
-    }
-    if (!formData.password) {
-      newErrors.password = 'Password is required'
-    }
-
-    setErrors(newErrors)
-    return Object.keys(newErrors).length === 0
-  }
-
-  const handleSubmit = async (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault()
+    const next: typeof errors = {}
+    if (!email.trim()) next.email = 'Enter your email'
+    else if (!/\S+@\S+\.\S+/.test(email)) next.email = 'That doesn’t look like an email address'
+    if (!password) next.password = 'Enter your password'
+    setErrors(next)
+    if (Object.keys(next).length) return
 
-    if (!validateForm()) {
-      showToast('Please fix the errors in the form', 'error')
-      return
-    }
-
-    setIsLoading(true)
-
+    setLoading(true)
+    setError(null)
     try {
-      const response = await axios.post('http://localhost:3001/api/login', {
-        email: formData.email,
-        password: formData.password,
-      })
-
-      if (response.data.success) {
-        showToast('Login successful! Redirecting...', 'success')
-
-        // Store only essential user data (email will be used as user identifier throughout the app)
-        const userData = {
-          ...response.data.data
-        }
-
-        // Store user data in localStorage/sessionStorage based on remember me
-        if (formData.rememberMe) {
-          localStorage.setItem('user', JSON.stringify(userData))
-        } else {
-          sessionStorage.setItem('user', JSON.stringify(userData))
-        }
-
-        // Redirect to dashboard after a short delay
-        setTimeout(() => {
-          router.push('/dashboard')
-        }, 1000)
-      }
-    } catch (error: any) {
-      console.error('Login error:', error)
-      if (error.response?.data?.message) {
-        showToast(error.response.data.message, 'error')
-      } else if (error.response?.data?.errors) {
-        const errorMessages = error.response.data.errors.join(', ')
-        showToast(errorMessages, 'error')
-      } else {
-        showToast('Failed to login. Please try again.', 'error')
-      }
-    } finally {
-      setIsLoading(false)
+      const response = await axios.post(`${API}/login`, { email: email.trim(), password })
+      if (!response.data.success) throw new Error(response.data.message || 'Login failed')
+      // Drop any older session first so it can't take priority
+      clearSession()
+      const store = rememberMe ? localStorage : sessionStorage
+      store.setItem('user', JSON.stringify({ ...response.data.data }))
+      router.push('/dashboard')
+    } catch (err: any) {
+      const data = err.response?.data
+      setError(
+        data?.message ||
+          (Array.isArray(data?.errors) ? data.errors.join(', ') : null) ||
+          (err.code === 'ERR_NETWORK' ? 'Cannot reach the server. Is the backend running?' : 'Couldn’t log you in. Please try again.')
+      )
+      setLoading(false)
     }
   }
 
   return (
-    <div className="App flex flex-col min-h-screen">
-      <Header />
-      <Toast
-        message={toast.message}
-        type={toast.type}
-        isVisible={toast.isVisible}
-        onClose={() => setToast({ ...toast, isVisible: false })}
-      />
-      <main className="flex-1 pt-20 bg-gray-900">
-        <section className="min-h-[calc(100vh-5rem)] flex items-center py-0">
-          <div className="w-full h-full px-4 lg:px-8">
-            <div className="max-w-md mx-auto">
-              <motion.div
-                className="bg-gray-800 rounded-2xl p-8 md:p-12 shadow-xl"
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.5 }}
-              >
-                <h1 className="text-3xl font-bold text-white mb-2">Welcome Back</h1>
-                <p className="text-gray-400 mb-8">Log in to your account to continue</p>
+    <AuthShell
+      title="Welcome back"
+      subtitle="Log in to see your chats, orders and complaints."
+      footer={<>New here? <Link href="/signup" className="font-medium text-brand-ink hover:underline">Create an account</Link></>}
+    >
+      <form onSubmit={submit} noValidate className="space-y-5">
+        {notice && <Alert tone="ok">{notice}</Alert>}
+        {error && <Alert tone="danger">{error}</Alert>}
 
-                <form onSubmit={handleSubmit} className="space-y-6">
-                  <div>
-                    <label htmlFor="email" className="block text-sm font-medium text-gray-300 mb-2">
-                      Email Address
-                    </label>
-                    <input
-                      type="email"
-                      id="email"
-                      name="email"
-                      value={formData.email}
-                      onChange={handleChange}
-                      className={`w-full px-4 py-3 bg-gray-700 border rounded-lg focus:ring-2 focus:ring-whatsapp-teal focus:border-transparent outline-none transition-colors ${
-                        errors.email ? 'border-red-500' : 'border-gray-600'
-                      } text-white`}
-                      placeholder="your@email.com"
-                    />
-                    {errors.email && (
-                      <p className="mt-1 text-sm text-red-500">{errors.email}</p>
-                    )}
-                  </div>
+        <Field label="Email" htmlFor="email" error={errors.email}>
+          <Input
+            id="email"
+            type="email"
+            autoComplete="email"
+            autoFocus
+            value={email}
+            onChange={(e) => { setEmail(e.target.value); setErrors((x) => ({ ...x, email: undefined })) }}
+            placeholder="you@business.com"
+            aria-invalid={!!errors.email}
+            className="h-11"
+          />
+        </Field>
 
-                  <div>
-                    <label htmlFor="password" className="block text-sm font-medium text-gray-300 mb-2">
-                      Password
-                    </label>
-                    <div className="relative">
-                      <input
-                        type={showPassword ? 'text' : 'password'}
-                        id="password"
-                        name="password"
-                        value={formData.password}
-                        onChange={handleChange}
-                        className={`w-full px-4 py-3 pr-12 bg-gray-700 border rounded-lg focus:ring-2 focus:ring-whatsapp-teal focus:border-transparent outline-none transition-colors ${
-                          errors.password ? 'border-red-500' : 'border-gray-600'
-                        } text-white`}
-                        placeholder="••••••••"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowPassword(!showPassword)}
-                        className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-gray-300 transition-colors"
-                      >
-                        {showPassword ? (
-                          <EyeOff className="w-5 h-5" />
-                        ) : (
-                          <Eye className="w-5 h-5" />
-                        )}
-                      </button>
-                    </div>
-                    {errors.password && (
-                      <p className="mt-1 text-sm text-red-500">{errors.password}</p>
-                    )}
-                  </div>
+        <Field
+          label="Password"
+          htmlFor="password"
+          error={errors.password}
+        >
+          <PasswordInput
+            id="password"
+            autoComplete="current-password"
+            value={password}
+            onChange={(e) => { setPassword(e.target.value); setErrors((x) => ({ ...x, password: undefined })) }}
+            aria-invalid={!!errors.password}
+            className="h-11"
+          />
+        </Field>
 
-                  <div className="flex items-center justify-between">
-                    <label className="flex items-center gap-2 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        name="rememberMe"
-                        checked={formData.rememberMe}
-                        onChange={handleChange}
-                        className="w-4 h-4 text-whatsapp-teal border-gray-600 rounded focus:ring-whatsapp-teal bg-gray-700"
-                      />
-                      <span className="text-sm text-gray-400">Remember me</span>
-                    </label>
-                    <a href="#" className="text-sm text-whatsapp-teal hover:underline">
-                      Forgot password?
-                    </a>
-                  </div>
+        <div className="flex items-center justify-between gap-3 text-sm">
+          <label className="flex items-center gap-2 text-muted cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={rememberMe}
+              onChange={(e) => setRememberMe(e.target.checked)}
+              className="w-4 h-4 rounded border-line-strong text-brand focus:ring-brand accent-[rgb(var(--brand))]"
+            />
+            Keep me logged in
+          </label>
+          <Link href="/help#contact" className="font-medium text-brand-ink hover:underline">Forgot password?</Link>
+        </div>
 
-                  <motion.button
-                    type="submit"
-                    disabled={isLoading}
-                    className="w-full px-6 py-4 bg-gradient-to-r from-whatsapp-teal to-whatsapp-light-green text-white rounded-lg font-semibold text-lg hover:shadow-lg transition-all duration-200 focus-ring disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-                    whileHover={!isLoading ? { scale: 1.02 } : {}}
-                    whileTap={!isLoading ? { scale: 0.98 } : {}}
-                  >
-                    {isLoading ? (
-                      <>
-                        <svg className="animate-spin h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                          <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                          <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                        </svg>
-                        Logging in...
-                      </>
-                    ) : (
-                      'Log In'
-                    )}
-                  </motion.button>
-
-                  <p className="text-center text-gray-400">
-                    Don't have an account?{' '}
-                    <a href="/signup" className="text-whatsapp-teal hover:underline font-semibold">
-                      Sign up
-                    </a>
-                  </p>
-                </form>
-              </motion.div>
-            </div>
-          </div>
-        </section>
-      </main>
-      <Footer />
-    </div>
+        <Button type="submit" variant="primary" size="lg" loading={loading} className="w-full">
+          {loading ? 'Logging in…' : 'Log in'}
+        </Button>
+      </form>
+    </AuthShell>
   )
 }
-

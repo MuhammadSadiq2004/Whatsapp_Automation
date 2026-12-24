@@ -235,6 +235,21 @@ const getDocuments = async (userUuid) => {
   }
 };
 
+/**
+ * Delete a knowledge-base document and its search chunks (embeddings cascade).
+ * Returns false when the document isn't this account's.
+ */
+const deleteDocument = async (userUuid, documentId) => {
+  const { data, error } = await supabase
+    .from('documents')
+    .delete()
+    .eq('id', documentId)
+    .eq('user_uuid', userUuid)
+    .select('id');
+  if (error && error.code !== '22P02') throw new Error(error.message || 'Failed to delete document');
+  return !!data?.length;
+};
+
 module.exports = {
   createChatbot,
   getChatbotsByUserId,
@@ -243,5 +258,6 @@ module.exports = {
   linkWhatsAppNumber,
   getChatbotByWhatsAppNumber,
   deleteChatbot,
-  getDocuments
+  getDocuments,
+  deleteDocument
 };

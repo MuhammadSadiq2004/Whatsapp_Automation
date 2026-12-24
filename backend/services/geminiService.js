@@ -1,5 +1,35 @@
 const { GoogleGenerativeAI } = require('@google/generative-ai');
 
+const MODEL_NAME = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
+// Tried when the main model is retired (404) or overloaded (503). Set to
+// "none" to turn the backup off.
+const FALLBACK_MODEL = process.env.GEMINI_FALLBACK_MODEL === 'none'
+  ? null
+  : process.env.GEMINI_FALLBACK_MODEL || 'gemini-flash-lite-latest';
+
+const isModelUnavailable = (error) =>
+  error?.status === 404 || error?.status === 503 ||
+  /\[(404|503)[^\]]*\]|no longer available|not found for API version|high demand/i.test(error?.message || '');
+
+const warnedModels = new Set();
+
+/**
+ * Run `call(modelName)` on the main model, and once more on the backup model
+ * if the main one is retired or overloaded.
+ */
+const withFallback = async (call) => {
+  try {
+    return await call(MODEL_NAME);
+  } catch (error) {
+    if (!FALLBACK_MODEL || FALLBACK_MODEL === MODEL_NAME || !isModelUnavailable(error)) throw error;
+    if (!warnedModels.has(MODEL_NAME)) {
+      warnedModels.add(MODEL_NAME);
+      console.warn(`⚠️ Gemini model ${MODEL_NAME} is unavailable (${error.status || 'error'}); using ${FALLBACK_MODEL}. Set GEMINI_MODEL in backend/.env to a current model.`);
+    }
+    return call(FALLBACK_MODEL);
+  }
+};
+
 let genAI = null;
 let model = null;
 
@@ -17,7 +47,7 @@ const initializeGemini = () => {
   }
 
   genAI = new GoogleGenerativeAI(apiKey);
-  model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash' }); // Using latest available model
+  model = genAI.getGenerativeModel({ model: MODEL_NAME });
 
   return model;
 };
@@ -27,7 +57,7 @@ const initializeGemini = () => {
  */
 const generateResponse = async (prompt, options = {}) => {
   try {
-    const geminiModel = initializeGemini();
+    initializeGemini();
 
     const generationConfig = {
       temperature: options.temperature || 0.7,
@@ -36,10 +66,12 @@ const generateResponse = async (prompt, options = {}) => {
       maxOutputTokens: options.maxTokens || 2048,
     };
 
-    const result = await geminiModel.generateContent({
-      contents: [{ role: 'user', parts: [{ text: prompt }] }],
-      generationConfig,
-    });
+    const result = await withFallback((name) =>
+      genAI.getGenerativeModel({ model: name }).generateContent({
+        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+        generationConfig,
+      })
+    );
 
     const response = result.response;
     const text = response.text();
@@ -70,6 +102,64 @@ const generateResponse = async (prompt, options = {}) => {
     }
     
     throw new Error(`Failed to generate response: ${error.message}`);
+  }
+};
+
+/**
+ * Turn an SDK error into our error types (quota / unavailable / other).
+ */
+const classifyError = (error) => {
+  if (error.status === 429 || error.message?.includes('quota') || error.message?.includes('Too Many Requests')) {
+    const quotaError = new Error('API quota exceeded - please try again in a few moments');
+    quotaError.isQuotaError = true;
+    quotaError.status = 429;
+    return quotaError;
+  }
+  if (error.status === 503 || error.message?.includes('unavailable')) {
+    const serviceError = new Error('Service temporarily unavailable - please try again');
+    serviceError.isServiceError = true;
+    serviceError.status = 503;
+    return serviceError;
+  }
+  return new Error(`Failed to generate response: ${error.message}`);
+};
+
+/**
+ * Ask Gemini for JSON matching `responseSchema`, with instructions kept
+ * separate from the (untrusted) conversation text. Returns the parsed object.
+ */
+const generateStructured = async ({ systemInstruction, prompt, responseSchema, temperature = 0.4, maxTokens = 4096 }) => {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) {
+    throw new Error('GEMINI_API_KEY is not set in environment variables');
+  }
+  if (!genAI) genAI = new GoogleGenerativeAI(apiKey);
+
+  let text;
+  try {
+    const result = await withFallback((name) =>
+      genAI.getGenerativeModel({ model: name, systemInstruction }).generateContent({
+        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+        generationConfig: {
+          temperature,
+          maxOutputTokens: maxTokens,
+          responseMimeType: 'application/json',
+          responseSchema
+        }
+      })
+    );
+    text = result.response.text();
+  } catch (error) {
+    console.error('Error generating structured Gemini response:', error.message);
+    throw classifyError(error);
+  }
+
+  try {
+    return JSON.parse(text);
+  } catch {
+    const parseError = new Error('Gemini returned malformed JSON');
+    parseError.rawText = text;
+    throw parseError;
   }
 };
 
@@ -134,6 +224,7 @@ Intent:`;
 module.exports = {
   initializeGemini,
   generateResponse,
+  generateStructured,
   generateRAGResponse,
   detectIntent
 };

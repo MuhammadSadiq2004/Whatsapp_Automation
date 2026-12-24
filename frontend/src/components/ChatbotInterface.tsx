@@ -1,13 +1,23 @@
 'use client';
 
 import { useState, useRef, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { authFetch } from '@/lib/auth';
+import { Bot, RefreshCw, Send, X } from '@/components/Icons';
+import { Badge, Button, Input, cn } from '@/components/ui';
+
+interface Understood {
+  intent?: string;
+  sentiment?: string;
+  complaint?: { category?: string; severity?: string; needs_human?: boolean } | null;
+}
 
 interface Message {
   id: string;
   text: string;
   sender: 'user' | 'bot';
   timestamp: Date;
+  understood?: Understood;
+  failed?: boolean;
 }
 
 interface ChatbotInterfaceProps {
@@ -16,311 +26,210 @@ interface ChatbotInterfaceProps {
   onClose?: () => void;
 }
 
-export default function ChatbotInterface({ userUuid, recipientPhone = '', onClose }: ChatbotInterfaceProps) {
-  const [messages, setMessages] = useState<Message[]>([
-    {
-      id: '1',
-      text: 'Hello! I can help you with product information. Ask me anything about our products!',
-      sender: 'bot',
-      timestamp: new Date()
-    }
-  ]);
+const GREETING_ID = 'greeting';
+const greeting = (): Message => ({
+  id: GREETING_ID,
+  text: 'Write as if you were a customer. Nothing here is sent on WhatsApp, and no orders are saved.',
+  sender: 'bot',
+  timestamp: new Date(),
+});
+
+const SUGGESTIONS = ['What do you sell?', 'How long does delivery take?', 'I want to order 2 of your best seller', 'My parcel arrived damaged'];
+
+// Matches botService INTENTS
+const INTENT_LABEL: Record<string, string> = {
+  question: 'Question',
+  order: 'Wants to order',
+  confirm_order: 'Confirmed order',
+  cancel_order: 'Cancelled order',
+  complaint: 'Complaint',
+  human_request: 'Asked for a person',
+  greeting: 'Greeting',
+  other: 'Other',
+};
+
+export default function ChatbotInterface({ userUuid, onClose }: ChatbotInterfaceProps) {
+  const [messages, setMessages] = useState<Message[]>(() => [greeting()]);
   const [inputMessage, setInputMessage] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [isUploading, setIsUploading] = useState(false);
-  const [uploadProgress, setUploadProgress] = useState(0);
-
-  const messagesEndRef = useRef<HTMLDivElement>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
-
-  const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  };
+  const listRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    scrollToBottom();
-  }, [messages]);
+    listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: 'smooth' });
+  }, [messages, isLoading]);
 
-  const handleSendMessage = async () => {
-    if (!inputMessage.trim() || isLoading) return;
+  const send = async (text: string) => {
+    const message = text.trim();
+    if (!message || isLoading) return;
 
-    const userMessage: Message = {
-      id: Date.now().toString(),
-      text: inputMessage,
-      sender: 'user',
-      timestamp: new Date()
-    };
-
-    setMessages(prev => [...prev, userMessage]);
+    const userMessage: Message = { id: `u${Date.now()}`, text: message, sender: 'user', timestamp: new Date() };
+    setMessages((prev) => [...prev, userMessage]);
     setInputMessage('');
     setIsLoading(true);
 
     try {
       const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api';
-      const response = await fetch(`${apiUrl}/chat/${userUuid}`, {
+      const response = await authFetch(`${apiUrl}/chat/${encodeURIComponent(userUuid)}`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({ message: inputMessage, to: recipientPhone })
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          message,
+          // Recent chat so the bot can follow the conversation (e.g. a YES to confirm an order)
+          history: messages
+            .filter((m) => m.id !== GREETING_ID && !m.failed)
+            .slice(-10)
+            .map((m) => ({ role: m.sender === 'user' ? 'customer' : 'assistant', text: m.text })),
+        }),
       });
+      const data = await response.json().catch(() => null);
+      if (!response.ok || !data?.success) throw new Error(data?.message || `Request failed (${response.status})`);
 
-      const data = await response.json();
-
-      if (data.success) {
-        const botMessage: Message = {
-          id: (Date.now() + 1).toString(),
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `b${Date.now()}`,
           text: data.data.message,
           sender: 'bot',
-          timestamp: new Date()
-        };
-        setMessages(prev => [...prev, botMessage]);
-      } else {
-        throw new Error(data.message || 'Failed to get response');
-      }
+          timestamp: new Date(),
+          understood: { intent: data.data.intent, sentiment: data.data.sentiment, complaint: data.data.complaint },
+        },
+      ]);
     } catch (error) {
-      console.error('Error sending message:', error);
-      const errorMessage: Message = {
-        id: (Date.now() + 1).toString(),
-        text: 'Sorry, I encountered an error. Please try again.',
-        sender: 'bot',
-        timestamp: new Date()
-      };
-      setMessages(prev => [...prev, errorMessage]);
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `e${Date.now()}`,
+          text: error instanceof Error ? error.message : 'Something went wrong. Please try again.',
+          sender: 'bot',
+          timestamp: new Date(),
+          failed: true,
+        },
+      ]);
     } finally {
       setIsLoading(false);
     }
   };
 
-  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      // Validate file type
-      const validTypes = ['text/csv', 'application/json', 'application/pdf', 'text/plain',
-        'application/vnd.openxmlformats-officedocument.wordprocessingml.document'];
-      const validExtensions = ['.csv', '.json', '.pdf', '.txt', '.docx'];
-
-      const fileExtension = '.' + file.name.split('.').pop()?.toLowerCase();
-
-      if (validTypes.includes(file.type) || validExtensions.includes(fileExtension)) {
-        setSelectedFile(file);
-      } else {
-        alert('Please select a valid file (CSV, JSON, PDF, TXT, or DOCX)');
-      }
-    }
-  };
-
-  const handleFileUpload = async () => {
-    if (!selectedFile) return;
-
-    setIsUploading(true);
-    setUploadProgress(0);
-
-    try {
-      const formData = new FormData();
-      formData.append('file', selectedFile);
-      formData.append('user_uuid', userUuid);
-
-      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api';
-
-      // Simulate progress
-      const progressInterval = setInterval(() => {
-        setUploadProgress(prev => Math.min(prev + 10, 90));
-      }, 200);
-
-      const response = await fetch(`${apiUrl}/upload`, {
-        method: 'POST',
-        body: formData
-      });
-
-      clearInterval(progressInterval);
-      setUploadProgress(100);
-
-      const data = await response.json();
-
-      if (data.success) {
-        const successMessage: Message = {
-          id: Date.now().toString(),
-          text: `✅ File "${selectedFile.name}" uploaded successfully! Generated ${data.data.chunks_count} knowledge chunks. You can now ask questions about this content.`,
-          sender: 'bot',
-          timestamp: new Date()
-        };
-        setMessages(prev => [...prev, successMessage]);
-        setSelectedFile(null);
-        if (fileInputRef.current) {
-          fileInputRef.current.value = '';
-        }
-      } else {
-        throw new Error(data.message || 'Upload failed');
-      }
-    } catch (error) {
-      console.error('Error uploading file:', error);
-      const errorMessage: Message = {
-        id: Date.now().toString(),
-        text: `❌ Failed to upload file: ${error instanceof Error ? error.message : 'Unknown error'}`,
-        sender: 'bot',
-        timestamp: new Date()
-      };
-      setMessages(prev => [...prev, errorMessage]);
-    } finally {
-      setIsUploading(false);
-      setUploadProgress(0);
-    }
-  };
-
-  const handleKeyPress = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault();
-      handleSendMessage();
-    }
-  };
+  const started = messages.length > 1;
 
   return (
-    <div className="flex flex-col h-[600px] bg-white rounded-lg shadow-xl border border-gray-200">
-      {/* Header */}
-      <div className="bg-gradient-to-r from-green-500 to-green-600 text-white p-4 rounded-t-lg flex justify-between items-center">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 bg-white rounded-full flex items-center justify-center">
-            <span className="text-2xl">🤖</span>
-          </div>
-          <div>
-            <h3 className="font-semibold text-lg">AI Assistant</h3>
-            <p className="text-xs opacity-90">Powered by RAG</p>
+    <div className="card flex flex-col h-[600px] max-h-[75vh] overflow-hidden">
+      <div className="px-4 h-14 border-b border-line flex justify-between items-center gap-3 shrink-0">
+        <div className="flex items-center gap-3 min-w-0">
+          <span className="relative w-9 h-9 bg-brand rounded-full flex items-center justify-center shrink-0">
+            <Bot className="w-[18px] h-[18px] text-white" />
+            <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-ok ring-2 ring-surface" />
+          </span>
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-ink leading-tight">Test chat</p>
+            <p className="text-xs text-muted truncate">{isLoading ? 'typing…' : 'Practice mode: nothing is sent or saved'}</p>
           </div>
         </div>
-        {onClose && (
-          <button
-            onClick={onClose}
-            className="text-white hover:bg-white/20 rounded-full w-8 h-8 flex items-center justify-center transition"
-          >
-            ✕
-          </button>
-        )}
-      </div>
-
-      {/* File Upload Section */}
-      <div className="p-3 bg-gray-50 border-b border-gray-200">
-        <div className="flex gap-2 items-center">
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".csv,.json,.pdf,.txt,.docx"
-            onChange={handleFileSelect}
-            className="hidden"
-            id="file-upload"
-          />
-          <label
-            htmlFor="file-upload"
-            className="px-3 py-1.5 bg-blue-500 text-white rounded-lg text-sm cursor-pointer hover:bg-blue-600 transition flex items-center gap-2"
-          >
-            📎 Choose File
-          </label>
-
-          {selectedFile && (
-            <div className="flex-1 flex items-center gap-2">
-              <span className="text-sm text-gray-600 truncate flex-1">
-                {selectedFile.name} ({(selectedFile.size / 1024).toFixed(1)} KB)
-              </span>
-              <button
-                onClick={handleFileUpload}
-                disabled={isUploading}
-                className="px-3 py-1.5 bg-green-500 text-white rounded-lg text-sm hover:bg-green-600 transition disabled:bg-gray-400"
-              >
-                {isUploading ? '⏳ Uploading...' : '📤 Upload'}
-              </button>
-              <button
-                onClick={() => setSelectedFile(null)}
-                className="text-red-500 hover:text-red-700"
-              >
-                ✕
-              </button>
-            </div>
+        <div className="flex items-center gap-1">
+          {started && (
+            <Button size="sm" variant="ghost" icon={RefreshCw} onClick={() => setMessages([greeting()])}>Start over</Button>
+          )}
+          {onClose && (
+            <Button size="icon-sm" variant="ghost" onClick={onClose} aria-label="Close"><X className="w-4 h-4" /></Button>
           )}
         </div>
+      </div>
 
-        {isUploading && (
-          <div className="mt-2">
-            <div className="w-full bg-gray-200 rounded-full h-2">
-              <div
-                className="bg-green-500 h-2 rounded-full transition-all duration-300"
-                style={{ width: `${uploadProgress}%` }}
-              />
+      <div ref={listRef} className="flex-1 overflow-y-auto px-4 py-4 space-y-2.5 bg-canvas/60" aria-live="polite">
+        {messages.map((m) =>
+          m.id === GREETING_ID ? (
+            <p key={m.id} className="mx-auto max-w-sm text-center text-xs text-muted bg-surface ring-1 ring-line rounded-lg px-3 py-2">
+              {m.text}
+            </p>
+          ) : (
+            <div key={m.id} className={cn('flex', m.sender === 'user' ? 'justify-end' : 'justify-start')}>
+              <div className="max-w-[85%]">
+                <div
+                  className={cn(
+                    'rounded-2xl px-3.5 py-2 text-sm whitespace-pre-wrap leading-relaxed shadow-sm',
+                    m.sender === 'user'
+                      ? 'bg-brand-soft text-ink rounded-br-md ring-1 ring-brand/15'
+                      : m.failed
+                      ? 'bg-danger-soft text-danger-ink rounded-bl-md ring-1 ring-danger/20'
+                      : 'bg-surface text-ink rounded-bl-md ring-1 ring-line'
+                  )}
+                >
+                  {m.text}
+                  <span className="block text-right text-[10.5px] text-faint mt-0.5">
+                    {m.timestamp.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                  </span>
+                </div>
+                {m.understood?.intent && (
+                  <div className="flex flex-wrap gap-1 mt-1.5" aria-label="What the bot understood">
+                    {!m.understood.complaint && <Badge>{INTENT_LABEL[m.understood.intent] || m.understood.intent}</Badge>}
+                    {m.understood.sentiment && m.understood.sentiment !== 'neutral' && (
+                      <Badge tone={m.understood.sentiment === 'negative' ? 'danger' : 'ok'}>
+                        {m.understood.sentiment === 'negative' ? 'Unhappy' : 'Happy'}
+                      </Badge>
+                    )}
+                    {m.understood.complaint && (
+                      <Badge tone="warn">
+                        Complaint: {(m.understood.complaint.category || 'other').replace(/_/g, ' ')}
+                        {m.understood.complaint.needs_human ? ' · goes to a person' : ''}
+                      </Badge>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          )
+        )}
+
+        {isLoading && (
+          <div className="flex justify-start" role="status" aria-label="The bot is typing">
+            <div className="bg-surface ring-1 ring-line rounded-2xl rounded-bl-md px-3.5 py-3 flex gap-1">
+              {[0, 150, 300].map((d) => (
+                <span key={d} className="w-1.5 h-1.5 bg-faint rounded-full animate-bounce" style={{ animationDelay: `${d}ms` }} />
+              ))}
             </div>
           </div>
         )}
       </div>
 
-      {/* Messages */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-4">
-        <AnimatePresence>
-          {messages.map((message) => (
-            <motion.div
-              key={message.id}
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0 }}
-              className={`flex ${message.sender === 'user' ? 'justify-end' : 'justify-start'}`}
-            >
-              <div
-                className={`max-w-[80%] rounded-lg p-3 ${
-                  message.sender === 'user'
-                    ? 'bg-green-500 text-white'
-                    : 'bg-gray-100 text-gray-800'
-                }`}
+      {!started && (
+        <div className="px-4 py-3 border-t border-line">
+          <p className="text-[11px] font-medium text-faint mb-2">Try one of these</p>
+          <div className="flex flex-wrap gap-1.5">
+            {SUGGESTIONS.map((s) => (
+              <button
+                key={s}
+                onClick={() => send(s)}
+                className="px-3 h-7 rounded-full ring-1 ring-inset ring-line text-xs text-ink hover:ring-brand hover:bg-brand-soft/50 transition-colors"
               >
-                <p className="text-sm whitespace-pre-wrap">{message.text}</p>
-                <p className="text-xs mt-1 opacity-70">
-                  {message.timestamp.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                </p>
-              </div>
-            </motion.div>
-          ))}
-        </AnimatePresence>
-
-        {isLoading && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            className="flex justify-start"
-          >
-            <div className="bg-gray-100 rounded-lg p-3">
-              <div className="flex gap-1">
-                <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
-                <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
-                <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
-              </div>
-            </div>
-          </motion.div>
-        )}
-
-        <div ref={messagesEndRef} />
-      </div>
-
-      {/* Input */}
-      <div className="p-4 border-t border-gray-200 bg-gray-50">
-        <div className="flex gap-2">
-          <input
-            type="text"
-            value={inputMessage}
-            onChange={(e) => setInputMessage(e.target.value)}
-            onKeyPress={handleKeyPress}
-            placeholder="Ask about products, pricing, features..."
-            className="flex-1 px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-transparent"
-            disabled={isLoading}
-          />
-          <button
-            onClick={handleSendMessage}
-            disabled={isLoading || !inputMessage.trim()}
-            className="px-6 py-2 bg-green-500 text-white rounded-lg hover:bg-green-600 transition disabled:bg-gray-400 disabled:cursor-not-allowed font-medium"
-          >
-            Send
-          </button>
+                {s}
+              </button>
+            ))}
+          </div>
         </div>
-        <p className="text-xs text-gray-500 mt-2">
-          💡 Tip: Upload CSV or JSON files with product data to enhance responses
-        </p>
-      </div>
+      )}
+
+      <form
+        className="p-3 border-t border-line flex gap-2 shrink-0"
+        onSubmit={(e) => {
+          e.preventDefault();
+          send(inputMessage);
+        }}
+      >
+        <label htmlFor="test-chat-input" className="sr-only">Message</label>
+        <Input
+          id="test-chat-input"
+          type="text"
+          value={inputMessage}
+          onChange={(e) => setInputMessage(e.target.value)}
+          placeholder="Write as a customer…"
+          disabled={isLoading}
+          autoComplete="off"
+          className="h-10"
+        />
+        <Button type="submit" variant="primary" size="icon" className="h-10 w-10 shrink-0" disabled={isLoading || !inputMessage.trim()} aria-label="Send">
+          <Send className="w-[18px] h-[18px]" />
+        </Button>
+      </form>
     </div>
   );
 }

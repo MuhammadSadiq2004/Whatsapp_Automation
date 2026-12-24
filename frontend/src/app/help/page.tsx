@@ -1,107 +1,131 @@
-'use client'
-
-import { motion } from 'framer-motion'
 import Link from 'next/link'
 import Header from '../../components/Header'
 import Footer from '../../components/Footer'
-import { HelpCircle, Book, Video, MessageCircle } from '../../components/Icons'
+
+const STEPS = [
+  {
+    title: 'Connect your WhatsApp number',
+    text: 'On Chatbot & WhatsApp, enter the Phone number ID and access token from Meta. The bot then answers customers on that number.',
+    href: '/dashboard/chatbot',
+    link: 'Open Chatbot & WhatsApp',
+  },
+  {
+    title: 'Add your products',
+    text: 'Add them one by one, or upload a CSV with name, price and stock columns. Customers order by product name and prices always come from this list.',
+    href: '/dashboard/products',
+    link: 'Open Products',
+  },
+  {
+    title: 'Teach the bot about your shop',
+    text: 'Upload your FAQs, delivery and refund policies as PDF, Word or text files. The bot quotes them when customers ask.',
+    href: '/dashboard/upload',
+    link: 'Open Knowledge Base',
+  },
+  {
+    title: 'Try it in the test chat',
+    text: 'Write as a customer on the Chatbot page: ask questions, place an order, make a complaint. Nothing is sent or saved.',
+    href: '/dashboard/chatbot',
+    link: 'Open the test chat',
+  },
+  {
+    title: 'Handle what the bot can’t',
+    text: 'Complaints become tickets. Anyone who asks for a person, or is very unhappy, waits for you in the Inbox with a red badge in the menu.',
+    href: '/dashboard/inbox',
+    link: 'Open Inbox',
+  },
+  {
+    title: 'Send a campaign',
+    text: 'Import customers who agreed to hear from you, sync an approved Marketing template from Meta, then send. Anyone who replies STOP is skipped.',
+    href: '/dashboard/campaigns',
+    link: 'Open Campaigns',
+  },
+]
+
+const FAQ = [
+  {
+    q: 'Why does the bot say it doesn’t know?',
+    a: 'It only answers from your products and Knowledge Base files, so it never makes things up. Upload a file that covers the question.',
+  },
+  {
+    q: 'How does a customer confirm an order?',
+    a: 'The bot sends a priced summary and the customer replies YES. The order then appears in Orders, marked New.',
+  },
+  {
+    q: 'Why can’t I write my own campaign text?',
+    a: 'WhatsApp only allows promotional messages through templates Meta has approved. Create one in WhatsApp Manager, then click Sync from Meta on the Templates page.',
+  },
+  {
+    q: 'What is the QR code connection?',
+    a: 'A demo that links a personal WhatsApp. It is unofficial and can get a number banned, so use the Business number connection for real customers.',
+  },
+  {
+    q: 'Can other tools get my orders and complaints?',
+    a: 'Yes. On Webhooks, add your CRM, helpdesk, Zapier or Make URL and pick the events to send.',
+  },
+]
 
 export default function HelpPage() {
-  const helpSections = [
-    {
-      title: 'Getting Started',
-      items: [
-        { name: 'How to create your first campaign', icon: Book },
-        { name: 'Setting up your chatbot', icon: MessageCircle },
-        { name: 'Importing contacts', icon: Book },
-      ],
-    },
-    {
-      title: 'Tutorials',
-      items: [
-        { name: 'Video: Campaign Management', icon: Video },
-        { name: 'Video: Chatbot Configuration', icon: Video },
-        { name: 'Video: Bulk Upload Guide', icon: Video },
-      ],
-    },
-    {
-      title: 'Support',
-      items: [
-        { name: 'Contact Support Team', icon: MessageCircle },
-        { name: 'FAQ Section', icon: HelpCircle },
-        { name: 'API Documentation', icon: Book },
-      ],
-    },
-  ]
-
   return (
     <div className="App">
       <Header />
-      <main className="pt-20 min-h-screen bg-gray-900">
-        <section className="py-20">
-          <div className="container mx-auto px-4">
-            <motion.div
-              className="max-w-4xl mx-auto"
-              initial={{ opacity: 0, y: 30 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.6 }}
-            >
-              <div className="text-center mb-12">
-                <h1 className="text-4xl md:text-5xl font-bold text-white mb-4">Help & Support</h1>
-                <p className="text-lg text-gray-400">Find answers and learn how to use our platform</p>
-              </div>
+      <main className="pt-20 min-h-screen bg-subtle">
+        <section className="py-16">
+          <div className="container mx-auto px-4 max-w-4xl">
+            <div className="mb-10">
+              <h1 className="text-4xl md:text-5xl font-bold text-ink mb-3">Help &amp; Support</h1>
+              <p className="text-lg text-muted">Get your WhatsApp bot running in six steps.</p>
+            </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-12">
-                {helpSections.map((section, index) => (
-                  <motion.div
-                    key={section.title}
-                    className="bg-gray-800 rounded-xl p-6 border border-gray-700"
-                    initial={{ opacity: 0, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.3, delay: index * 0.1 }}
-                  >
-                    <h2 className="text-xl font-bold text-white mb-4">{section.title}</h2>
-                    <ul className="space-y-3">
-                      {section.items.map((item, itemIndex) => {
-                        const Icon = item.icon
-                        return (
-                          <li key={itemIndex}>
-                            <a
-                              href="#"
-                              className="flex items-center gap-3 text-gray-300 hover:text-whatsapp-light-green transition-colors"
-                            >
-                              <Icon className="w-5 h-5" />
-                              <span>{item.name}</span>
-                            </a>
-                          </li>
-                        )
-                      })}
-                    </ul>
-                  </motion.div>
-                ))}
-              </div>
+            <ol className="space-y-3 mb-12">
+              {STEPS.map((step, i) => (
+                <li key={step.title} className="bg-surface rounded-xl p-5 border border-line flex gap-4">
+                  <span className="w-8 h-8 shrink-0 bg-brand-soft text-brand-ink rounded-full flex items-center justify-center font-bold">
+                    {i + 1}
+                  </span>
+                  <div>
+                    <h2 className="text-ink font-semibold mb-1">{step.title}</h2>
+                    <p className="text-muted text-sm mb-2">{step.text}</p>
+                    <Link href={step.href} className="text-sm text-brand-ink hover:underline">
+                      {step.link} →
+                    </Link>
+                  </div>
+                </li>
+              ))}
+            </ol>
 
-              <div className="bg-gray-800 rounded-xl p-8 border border-gray-700">
-                <h2 className="text-2xl font-bold text-white mb-4">Still need help?</h2>
-                <p className="text-gray-400 mb-6">
-                  Our support team is available 24/7 to assist you. Contact us via email or WhatsApp.
-                </p>
-                <div className="flex flex-col sm:flex-row gap-4">
-                  <a
-                    href="mailto:mstariq.bese23seecs@seecs.edu.pk"
-                    className="px-6 py-3 bg-whatsapp-teal text-white rounded-lg hover:bg-whatsapp-deep-teal transition-colors text-center"
-                  >
-                    Email Support
-                  </a>
-                  <a
-                    href="https://wa.me/923082952571"
-                    className="px-6 py-3 bg-whatsapp-light-green text-whatsapp-deep-teal rounded-lg hover:bg-green-500 transition-colors text-center"
-                  >
-                    WhatsApp Support
-                  </a>
-                </div>
+            <h2 className="text-2xl font-bold text-ink mb-4">Common questions</h2>
+            <div className="space-y-2 mb-12">
+              {FAQ.map((item) => (
+                <details key={item.q} className="group bg-surface rounded-xl border border-line px-5 py-4">
+                  <summary className="cursor-pointer text-ink font-medium list-none flex justify-between gap-4">
+                    {item.q}
+                    <span className="text-faint group-open:rotate-45 transition-transform" aria-hidden>+</span>
+                  </summary>
+                  <p className="text-muted text-sm mt-2">{item.a}</p>
+                </details>
+              ))}
+            </div>
+
+            <div id="contact" className="bg-surface rounded-xl p-8 border border-line scroll-mt-24">
+              <h2 className="text-2xl font-bold text-ink mb-2">Still need help?</h2>
+              <p className="text-muted mb-6">Contact us by email or WhatsApp, including if you forgot your password.</p>
+              <div className="flex flex-col sm:flex-row gap-4">
+                <a
+                  href="mailto:mstariq.bese23seecs@seecs.edu.pk"
+                  className="px-6 py-3 bg-brand text-white rounded-lg hover:bg-brand-strong transition-colors text-center"
+                >
+                  Email Support
+                </a>
+                <a
+                  href="https://wa.me/923082952571"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-6 py-3 bg-brand text-brand-ink rounded-lg hover:bg-ok transition-colors text-center"
+                >
+                  WhatsApp Support
+                </a>
               </div>
-            </motion.div>
+            </div>
           </div>
         </section>
       </main>
@@ -109,4 +133,3 @@ export default function HelpPage() {
     </div>
   )
 }
-

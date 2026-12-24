@@ -1,0 +1,493 @@
+'use client'
+
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { getUserEmail } from '@/lib/auth'
+import {
+  listConversations,
+  getConversation,
+  sendReply,
+  setBotPaused,
+  resolveTicket,
+  type ConversationSummary,
+  type Conversation,
+  type InboxFilter,
+  type InboxMessage,
+  type Ticket,
+} from '@/lib/inboxApi'
+import { AlertTriangle, Bot, Check, CheckCircle, ChevronLeft, Clock, Inbox as InboxIcon, MessageCircle, Phone, Send, User, XCircle } from '@/components/Icons'
+import {
+  Alert, Avatar, Badge, Button, EmptyState, Field, LoadingRows, Modal, SearchInput, Segmented, Textarea, cn, timeAgo, type Tone,
+} from '@/components/ui'
+import { useToast } from '@/components/ui/feedback'
+
+const CATEGORY_LABELS: Record<string, string> = {
+  delivery: 'Delivery',
+  product_quality: 'Product quality',
+  wrong_item: 'Wrong item',
+  payment_refund: 'Payment / refund',
+  pricing: 'Pricing',
+  service: 'Service',
+  human_request: 'Asked for a person',
+  other: 'Other',
+}
+
+const SEVERITY: Record<string, { label: string; tone: Tone }> = {
+  high: { label: 'High', tone: 'danger' },
+  medium: { label: 'Medium', tone: 'warn' },
+  low: { label: 'Low', tone: 'neutral' },
+}
+
+const INTENT_LABEL: Record<string, string> = {
+  question: 'Question', order: 'Order', confirm_order: 'Confirmed order', cancel_order: 'Cancelled order',
+  complaint: 'Complaint', human_request: 'Asked for a person', greeting: 'Greeting',
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000
+
+const displayName = (c: { contact_name: string | null; contact_phone: string }) => c.contact_name || `+${c.contact_phone}`
+
+const dayLabel = (iso: string) => {
+  const d = new Date(iso)
+  const today = new Date()
+  const yesterday = new Date(Date.now() - DAY_MS)
+  if (d.toDateString() === today.toDateString()) return 'Today'
+  if (d.toDateString() === yesterday.toDateString()) return 'Yesterday'
+  return d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })
+}
+
+const clock = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
+
+function Ticks({ status }: { status: InboxMessage['status'] }) {
+  if (!status || status === 'failed') return null
+  if (status === 'pending') return <Clock className="w-3 h-3" />
+  const double = status === 'delivered' || status === 'read'
+  return (
+    <span className={cn('inline-flex', status === 'read' && 'text-info-ink')} title={status}>
+      <Check className="w-3.5 h-3.5" />
+      {double && <Check className="w-3.5 h-3.5 -ml-2" />}
+    </span>
+  )
+}
+
+export default function InboxPage() {
+  const toast = useToast()
+  const [userUuid] = useState(() => getUserEmail())
+  const [filter, setFilter] = useState<InboxFilter>('needs_human')
+  const [counts, setCounts] = useState<Record<InboxFilter, number>>({ needs_human: 0, complaints: 0, all: 0 })
+  const [conversations, setConversations] = useState<ConversationSummary[]>([])
+  const [listLoading, setListLoading] = useState(true)
+  const [search, setSearch] = useState('')
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [thread, setThread] = useState<{ conversation: Conversation; messages: InboxMessage[]; tickets: Ticket[] } | null>(null)
+  const [replyText, setReplyText] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [resolving, setResolving] = useState<Ticket | null>(null)
+  const [resolveNote, setResolveNote] = useState('')
+  const scroller = useRef<HTMLDivElement>(null)
+  const lastMessageCount = useRef(0)
+  const composer = useRef<HTMLTextAreaElement>(null)
+
+  const loadList = useCallback(async () => {
+    if (!userUuid) return
+    try {
+      const response = await listConversations(userUuid, filter)
+      setConversations(response.data)
+      setCounts(response.counts)
+      setError(null)
+    } catch (err: any) {
+      setError(err.message)
+    } finally {
+      setListLoading(false)
+    }
+  }, [userUuid, filter])
+
+  const loadThread = useCallback(async () => {
+    if (!userUuid || !selectedId) return
+    try {
+      const response = await getConversation(userUuid, selectedId)
+      setThread(response.data)
+    } catch (err: any) {
+      setError(err.message)
+    }
+  }, [userUuid, selectedId])
+
+  // Opened from a link such as /dashboard/inbox?conversation=<id>
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get('conversation')
+    if (id) {
+      setSelectedId(id)
+      setFilter('all')
+    }
+  }, [])
+
+  useEffect(() => {
+    setListLoading(true)
+    loadList()
+    const timer = setInterval(loadList, 10000)
+    return () => clearInterval(timer)
+  }, [loadList])
+
+  useEffect(() => {
+    setThread(null)
+    lastMessageCount.current = 0
+    loadThread()
+    const timer = setInterval(loadThread, 5000)
+    return () => clearInterval(timer)
+  }, [loadThread])
+
+  // Jump to the newest message when new ones arrive
+  useEffect(() => {
+    const count = thread?.messages.length || 0
+    if (count !== lastMessageCount.current) {
+      const first = lastMessageCount.current === 0
+      lastMessageCount.current = count
+      requestAnimationFrame(() => scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: first ? 'auto' : 'smooth' }))
+    }
+  }, [thread])
+
+  const run = async (action: () => Promise<unknown>, done?: string) => {
+    setBusy(true)
+    try {
+      await action()
+      await Promise.all([loadThread(), loadList()])
+      if (done) toast.success(done)
+      return true
+    } catch (err: any) {
+      toast.error('That didn’t work', err.message)
+      return false
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleSend = async () => {
+    const text = replyText.trim()
+    if (!text || !selectedId || busy) return
+    const ok = await run(() => sendReply(userUuid, selectedId, text))
+    if (ok) {
+      setReplyText('')
+      composer.current?.focus()
+    }
+  }
+
+  const confirmResolve = async () => {
+    if (!resolving) return
+    const ok = await run(() => resolveTicket(userUuid, resolving.id, resolveNote.trim()), 'Complaint resolved')
+    if (ok) {
+      setResolving(null)
+      setResolveNote('')
+    }
+  }
+
+  const shown = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    if (!q) return conversations
+    return conversations.filter((c) =>
+      [c.contact_name, c.contact_phone, c.last_message?.body].some((v) => (v || '').toLowerCase().includes(q))
+    )
+  }, [conversations, search])
+
+  const openTicket = thread?.tickets.find((t) => t.status !== 'resolved') || null
+  const pastTickets = thread?.tickets.filter((t) => t.status === 'resolved') || []
+  const conversation = thread?.conversation
+  const windowClosed =
+    conversation?.provider === 'cloud_api' &&
+    !!conversation.last_inbound_at &&
+    Date.now() - new Date(conversation.last_inbound_at).getTime() > DAY_MS
+
+  const emptyText =
+    filter === 'needs_human' ? 'Nobody is waiting for you. The bot is handling everything.' : filter === 'complaints' ? 'No open complaints.' : 'No conversations yet.'
+
+  return (
+    <div className="flex flex-col h-[calc(100dvh-3.5rem-3rem)] lg:h-[calc(100dvh-3.5rem-4rem)] min-h-[520px]">
+      <div className="flex flex-wrap items-end justify-between gap-3 mb-4">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight text-ink">Inbox</h1>
+          <p className="text-sm text-muted mt-1">Chats the bot handed to you, complaints, and every customer conversation.</p>
+        </div>
+        <Segmented
+          label="Show"
+          value={filter}
+          onChange={(v) => { setFilter(v); setSelectedId(null) }}
+          items={[
+            { value: 'needs_human', label: 'Needs you', count: counts.needs_human, tone: 'danger' },
+            { value: 'complaints', label: 'Complaints', count: counts.complaints },
+            { value: 'all', label: 'All chats', count: counts.all },
+          ]}
+        />
+      </div>
+
+      {error && <Alert tone="danger" className="mb-4" onDismiss={() => setError(null)}>{error}</Alert>}
+
+      <div className="flex-1 min-h-0 card overflow-hidden flex">
+        {/* Conversation list */}
+        <aside className={cn('w-full md:w-80 lg:w-[340px] shrink-0 border-r border-line flex flex-col min-h-0', selectedId && 'hidden md:flex')}>
+          <div className="p-3 border-b border-line">
+            <SearchInput value={search} onChange={setSearch} placeholder="Search name, number or message" />
+          </div>
+          <div className="flex-1 overflow-y-auto">
+            {listLoading ? (
+              <LoadingRows rows={5} />
+            ) : shown.length === 0 ? (
+              <EmptyState icon={InboxIcon} title={search ? 'No matches' : 'All clear'} compact>
+                {search ? `Nothing matches “${search}”.` : emptyText}
+              </EmptyState>
+            ) : (
+              <ul>
+                {shown.map((c) => {
+                  const active = selectedId === c.id
+                  return (
+                    <li key={c.id}>
+                      <button
+                        onClick={() => setSelectedId(c.id)}
+                        aria-current={active ? 'true' : undefined}
+                        className={cn(
+                          'w-full text-left flex gap-3 px-3.5 py-3 border-b border-line/70 transition-colors',
+                          active ? 'bg-brand-soft/60' : 'hover:bg-subtle'
+                        )}
+                      >
+                        <span className="relative">
+                          <Avatar name={displayName(c)} />
+                          {c.needs_human && <span className="absolute -top-0.5 -right-0.5 w-3 h-3 rounded-full bg-danger ring-2 ring-surface" title="Needs a person" />}
+                        </span>
+                        <span className="flex-1 min-w-0">
+                          <span className="flex items-baseline justify-between gap-2">
+                            <span className="text-sm font-semibold text-ink truncate">{displayName(c)}</span>
+                            <span className="text-[11px] text-faint whitespace-nowrap">{c.last_message_at ? timeAgo(c.last_message_at) : ''}</span>
+                          </span>
+                          <span className="block text-[13px] text-muted truncate mt-0.5">
+                            {c.last_message?.direction === 'outgoing' ? (c.last_message.sender?.startsWith('agent:') ? 'You: ' : 'Bot: ') : ''}
+                            {c.last_message?.body || 'No messages'}
+                          </span>
+                          {(c.ticket || c.bot_paused) && (
+                            <span className="flex gap-1.5 mt-1.5 flex-wrap">
+                              {c.ticket && (
+                                <Badge tone={SEVERITY[c.ticket.severity]?.tone || 'neutral'}>{CATEGORY_LABELS[c.ticket.category] || c.ticket.category}</Badge>
+                              )}
+                              {c.bot_paused && <Badge>Bot paused</Badge>}
+                            </span>
+                          )}
+                        </span>
+                      </button>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+          </div>
+        </aside>
+
+        {/* Thread */}
+        <section className={cn('flex-1 min-w-0 flex flex-col min-h-0', !selectedId && 'hidden md:flex')} aria-label="Conversation">
+          {!selectedId ? (
+            <div className="flex-1 flex items-center justify-center">
+              <EmptyState icon={MessageCircle} title="Pick a conversation">
+                Choose a chat on the left to read it, reply, or hand it back to the bot.
+              </EmptyState>
+            </div>
+          ) : !thread || !conversation ? (
+            <LoadingRows rows={4} />
+          ) : (
+            <>
+              {/* Header */}
+              <div className="flex items-center gap-3 px-4 h-16 border-b border-line shrink-0">
+                <Button variant="ghost" size="icon-sm" className="md:hidden -ml-1" onClick={() => setSelectedId(null)} aria-label="Back to conversations">
+                  <ChevronLeft className="w-5 h-5" />
+                </Button>
+                <Avatar name={displayName(conversation)} />
+                <div className="flex-1 min-w-0">
+                  <h2 className="text-sm font-semibold text-ink truncate">{displayName(conversation)}</h2>
+                  <p className="text-xs text-muted truncate">
+                    {conversation.bot_paused ? 'You are replying · bot paused' : 'Bot is replying'}
+                  </p>
+                </div>
+                <Button
+                  size="sm"
+                  variant={conversation.bot_paused ? 'secondary' : 'primary'}
+                  icon={conversation.bot_paused ? Bot : User}
+                  loading={busy}
+                  onClick={() =>
+                    run(
+                      () => setBotPaused(userUuid, conversation.id, !conversation.bot_paused),
+                      conversation.bot_paused ? 'The bot is answering again' : 'You took over this chat'
+                    )
+                  }
+                >
+                  {conversation.bot_paused ? 'Hand back to bot' : 'Take over'}
+                </Button>
+              </div>
+
+              {conversation.bot_paused && (
+                <div className="px-4 py-2 text-xs bg-warn-soft text-warn-ink border-b border-warn/20 flex items-center gap-2">
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                  <span>Bot paused: {conversation.paused_reason || 'a person is handling this chat'}. New messages wait for your reply.</span>
+                </div>
+              )}
+
+              {/* Messages */}
+              <div ref={scroller} className="flex-1 overflow-y-auto px-4 py-4 bg-canvas/60">
+                {thread.messages.length === 0 && <p className="text-center text-sm text-muted py-10">No messages yet.</p>}
+                {thread.messages.map((m, i) => {
+                  const outgoing = m.direction === 'outgoing'
+                  const agent = m.sender?.startsWith('agent:')
+                  const newDay = i === 0 || new Date(thread.messages[i - 1].created_at).toDateString() !== new Date(m.created_at).toDateString()
+                  const sameSide = i > 0 && thread.messages[i - 1].direction === m.direction && !newDay
+                  return (
+                    <Fragment key={m.id}>
+                      {newDay && (
+                        <div className="flex justify-center my-3">
+                          <span className="text-[11px] font-medium text-muted bg-surface ring-1 ring-line rounded-full px-2.5 py-0.5">{dayLabel(m.created_at)}</span>
+                        </div>
+                      )}
+                      <div className={cn('flex', outgoing ? 'justify-end' : 'justify-start', sameSide ? 'mt-1' : 'mt-3')}>
+                        <div
+                          className={cn(
+                            'max-w-[78%] sm:max-w-[70%] rounded-2xl px-3.5 py-2 shadow-sm',
+                            outgoing
+                              ? agent ? 'bg-info-soft text-ink rounded-br-md ring-1 ring-info/15' : 'bg-brand-soft text-ink rounded-br-md ring-1 ring-brand/15'
+                              : 'bg-surface text-ink rounded-bl-md ring-1 ring-line'
+                          )}
+                        >
+                          {outgoing && !sameSide && (
+                            <p className={cn('text-[11px] font-semibold mb-0.5', agent ? 'text-info-ink' : 'text-brand-ink')}>
+                              {agent ? `You${m.sender && m.sender.length > 6 ? ` (${m.sender.slice(6)})` : ''}` : 'Bot'}
+                            </p>
+                          )}
+                          <p className="text-sm whitespace-pre-wrap break-words leading-relaxed">{m.body}</p>
+                          <div className="flex gap-1.5 justify-end items-center mt-0.5 text-[10.5px] text-faint">
+                            {!outgoing && m.sentiment === 'negative' && <span className="text-danger-ink font-medium">Unhappy</span>}
+                            {!outgoing && m.intent && INTENT_LABEL[m.intent] && <span>{INTENT_LABEL[m.intent]}</span>}
+                            <span title={new Date(m.created_at).toLocaleString()}>{clock(m.created_at)}</span>
+                            {outgoing && <Ticks status={m.status} />}
+                          </div>
+                          {m.status === 'failed' && (
+                            <p className="text-xs text-danger-ink mt-1 flex items-center gap-1"><XCircle className="w-3.5 h-3.5" /> Not delivered{m.error ? `: ${m.error}` : ''}</p>
+                          )}
+                        </div>
+                      </div>
+                    </Fragment>
+                  )
+                })}
+              </div>
+
+              {/* Composer */}
+              <div className="border-t border-line p-3 shrink-0 bg-surface">
+                {windowClosed && (
+                  <p className="text-xs text-warn-ink bg-warn-soft rounded-lg px-3 py-2 mb-2">
+                    Their last message was over 24 hours ago, so WhatsApp will refuse a normal reply until they write again.
+                  </p>
+                )}
+                <div className="flex items-end gap-2">
+                  <label htmlFor="reply" className="sr-only">Reply</label>
+                  <Textarea
+                    id="reply"
+                    ref={composer}
+                    value={replyText}
+                    onChange={(e) => setReplyText(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !e.shiftKey) {
+                        e.preventDefault()
+                        handleSend()
+                      }
+                    }}
+                    rows={1}
+                    placeholder={conversation.bot_paused ? 'Write a reply…' : 'Write a reply (the bot pauses while you chat)…'}
+                    className="resize-none max-h-40 min-h-[40px] py-2.5"
+                  />
+                  <Button variant="primary" size="icon" className="h-10 w-10 shrink-0" onClick={handleSend} disabled={!replyText.trim()} loading={busy} aria-label="Send reply">
+                    {!busy && <Send className="w-[18px] h-[18px]" />}
+                  </Button>
+                </div>
+                <p className="text-[11px] text-faint mt-1.5 hidden sm:block">
+                  <span className="kbd">Enter</span> to send · <span className="kbd">Shift</span> + <span className="kbd">Enter</span> for a new line
+                </p>
+              </div>
+            </>
+          )}
+        </section>
+
+        {/* Details */}
+        {conversation && (
+          <aside className="hidden xl:flex w-72 shrink-0 border-l border-line flex-col overflow-y-auto">
+            <div className="p-5 text-center border-b border-line">
+              <Avatar name={displayName(conversation)} size="lg" className="mx-auto" />
+              <p className="text-sm font-semibold text-ink mt-2">{displayName(conversation)}</p>
+              <p className="text-xs text-muted mt-0.5 flex items-center justify-center gap-1">
+                <Phone className="w-3 h-3" /> +{conversation.contact_phone}
+              </p>
+              <p className="text-[11px] text-faint mt-1">
+                {conversation.provider === 'cloud_api' ? 'WhatsApp Business number' : 'QR demo connection'}
+              </p>
+            </div>
+
+            <div className="p-4 space-y-4">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-faint mb-2">Open complaint</p>
+                {openTicket ? (
+                  <div className="rounded-xl ring-1 ring-line p-3 space-y-2">
+                    <div className="flex flex-wrap gap-1.5">
+                      <Badge tone={SEVERITY[openTicket.severity]?.tone}>{SEVERITY[openTicket.severity]?.label} priority</Badge>
+                      <Badge>{CATEGORY_LABELS[openTicket.category] || openTicket.category}</Badge>
+                    </div>
+                    <p className="text-sm text-ink">{openTicket.summary}</p>
+                    {openTicket.escalation_reason && (
+                      <p className="text-xs text-danger-ink">Needs a person: {openTicket.escalation_reason}</p>
+                    )}
+                    <p className="text-[11px] text-faint flex items-center gap-1"><Clock className="w-3 h-3" /> Opened {timeAgo(openTicket.created_at)}</p>
+                    <Button size="sm" variant="soft" icon={CheckCircle} className="w-full" onClick={() => { setResolving(openTicket); setResolveNote('') }}>
+                      Mark resolved
+                    </Button>
+                  </div>
+                ) : (
+                  <p className="text-sm text-muted">None open.</p>
+                )}
+              </div>
+
+              {pastTickets.length > 0 && (
+                <div>
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-faint mb-2">Resolved before</p>
+                  <ul className="space-y-2">
+                    {pastTickets.slice(0, 5).map((t) => (
+                      <li key={t.id} className="text-xs text-muted">
+                        <span className="text-ink">{CATEGORY_LABELS[t.category] || t.category}</span> · {timeAgo(t.resolved_at || t.created_at)}
+                        {t.resolution_note && <span className="block text-faint truncate">“{t.resolution_note}”</span>}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          </aside>
+        )}
+      </div>
+
+      {/* Complaint banner for smaller screens, where the details panel is hidden */}
+      {openTicket && (
+        <div className="xl:hidden mt-3 card p-3 flex items-center gap-3">
+          <Badge tone={SEVERITY[openTicket.severity]?.tone}>{CATEGORY_LABELS[openTicket.category] || openTicket.category}</Badge>
+          <p className="flex-1 min-w-0 text-sm text-ink truncate">{openTicket.summary}</p>
+          <Button size="sm" variant="soft" icon={CheckCircle} onClick={() => { setResolving(openTicket); setResolveNote('') }}>Resolve</Button>
+        </div>
+      )}
+
+      <Modal
+        open={!!resolving}
+        onClose={() => setResolving(null)}
+        busy={busy}
+        title="Resolve this complaint?"
+        description={resolving?.summary}
+        footer={
+          <>
+            <Button onClick={() => setResolving(null)} disabled={busy}>Cancel</Button>
+            <Button variant="primary" icon={CheckCircle} loading={busy} onClick={confirmResolve}>Mark resolved</Button>
+          </>
+        }
+      >
+        <Field label="Note for your team" optional htmlFor="resolve-note" hint="For example how it was fixed. The customer doesn't see this.">
+          <Textarea id="resolve-note" rows={3} value={resolveNote} onChange={(e) => setResolveNote(e.target.value)} placeholder="Sent a replacement…" />
+        </Field>
+      </Modal>
+    </div>
+  )
+}

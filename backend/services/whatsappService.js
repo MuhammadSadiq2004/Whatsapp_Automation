@@ -3,39 +3,14 @@ const pino = require('pino');
 const qrcode = require('qrcode');
 const path = require('path');
 const fs = require('fs');
-const supabase = require('../config/supabase');
-const ragService = require('./ragService');
-const geminiService = require('./geminiService');
-const orderService = require('./orderService');
-
-// Retry handler for quota errors with exponential backoff
-const retryWithBackoff = async (fn, maxRetries = 3, initialDelayMs = 1000) => {
-  let lastError;
-  for (let attempt = 0; attempt < maxRetries; attempt++) {
-    try {
-      return await fn();
-    } catch (error) {
-      lastError = error;
-      
-      // Only retry quota errors, not other errors
-      if (!error.isQuotaError) {
-        throw error;
-      }
-      
-      if (attempt < maxRetries - 1) {
-        const delayMs = initialDelayMs * Math.pow(2, attempt); // Exponential backoff
-        console.log(`⏳ Quota limit hit. Retry ${attempt + 1}/${maxRetries - 1} in ${delayMs}ms...`);
-        await new Promise(resolve => setTimeout(resolve, delayMs));
-      }
-    }
-  }
-  throw lastError;
-};
 
 // Store active WhatsApp sockets by user_uuid
 const activeSockets = new Map();
-// Store QR code promises and resolvers for each user
-const qrCodeData = new Map();
+// Requests waiting for the next QR code, per user (several dashboard polls can wait at once)
+const qrWaiters = new Map(); // Map<userUuid, Set<{ resolve, reject, timeoutId }>>
+// Most recent QR code per user, so polls that arrive after it was generated still get it
+const latestQr = new Map(); // Map<userUuid, { dataUrl, at }>
+const QR_TTL_MS = 20000; // WhatsApp rotates the QR code about every 20 seconds
 // Store connection status for each user
 const connectionStatus = new Map();
 // Store connection timeout timers
@@ -57,6 +32,29 @@ const processedMessages = new Map(); // Map<messageId, timestamp>
 const MESSAGE_EXPIRY_MS = 300000; // 5 minutes
 const RECONNECTION_DELAY_MS = 3000; // Initial delay before reconnection
 const MAX_AUTH_STATE_RETRIES = 3; // Retry count before deleting auth state
+
+/**
+ * Phone number from a WhatsApp JID. A linked device's id looks like
+ * "923001234567:12@s.whatsapp.net"; the number is the part before ':' and '@'.
+ */
+const numberFromJid = (jid) => (jid ? String(jid).split('@')[0].split(':')[0] : null);
+
+/** True for a one-to-one chat (a phone-number or LID contact), not a group, status or channel. */
+const isPersonalChat = (jid) => /@(s\.whatsapp\.net|lid)$/.test(String(jid));
+
+/**
+ * Settle every request waiting for this user's QR code
+ */
+const settleQrWaiters = (userUuid, { value, error }) => {
+  const waiters = qrWaiters.get(userUuid);
+  if (!waiters) return;
+  qrWaiters.delete(userUuid);
+  for (const { resolve, reject, timeoutId } of waiters) {
+    clearTimeout(timeoutId);
+    if (error) reject(error);
+    else resolve(value);
+  }
+};
 
 /**
  * Get auth state directory for a user UUID
@@ -293,18 +291,31 @@ const handleConnectionTimeout = async (userUuid) => {
 /**
  * Initialize WhatsApp client for a user UUID
  */
-const initializeWhatsAppClient = async (userUuid, startTimeout = true) => {
+// Set-ups in progress, so two requests arriving together share one socket
+// instead of opening two competing connections (and two QR codes)
+const initializing = new Map();
+
+const initializeWhatsAppClient = (userUuid, startTimeout = true) => {
+  const existingSocket = activeSockets.get(userUuid);
+  const existingStatus = connectionStatus.get(userUuid);
+
+  if (existingSocket && existingSocket.user && existingStatus === 'active') {
+    return Promise.resolve(existingSocket);
+  }
+  // Already connecting or showing a QR code: keep using that socket
+  if (existingSocket && (existingStatus === 'initializing' || existingStatus === 'connecting')) {
+    return Promise.resolve(existingSocket);
+  }
+  if (initializing.has(userUuid)) return initializing.get(userUuid);
+
+  const setup = createWhatsAppClient(userUuid, startTimeout).finally(() => initializing.delete(userUuid));
+  initializing.set(userUuid, setup);
+  return setup;
+};
+
+const createWhatsAppClient = async (userUuid, startTimeout) => {
   try {
     console.log(`\n🚀 Initializing WhatsApp client for user ${userUuid}`);
-    
-    // Check if already connected
-    const existingSocket = activeSockets.get(userUuid);
-    const existingStatus = connectionStatus.get(userUuid);
-    
-    if (existingSocket && existingSocket.user && existingStatus === 'active') {
-      console.log(`✅ Client already connected for user ${userUuid}`);
-      return existingSocket;
-    }
 
     // Check if auth state exists
     const hasAuthState = authStateExists(userUuid);
@@ -372,22 +383,11 @@ const initializeWhatsAppClient = async (userUuid, startTimeout = true) => {
         console.log(`📱 QR Code generated for user ${userUuid}`);
         try {
           const qrCodeDataURL = await qrcode.toDataURL(qr);
-
-          // Resolve any pending QR code requests
-          if (qrCodeData.has(userUuid)) {
-            const { resolve, timeoutId } = qrCodeData.get(userUuid);
-            if (timeoutId) clearTimeout(timeoutId);
-            resolve(qrCodeDataURL);
-            qrCodeData.delete(userUuid);
-          }
+          latestQr.set(userUuid, { dataUrl: qrCodeDataURL, at: Date.now() });
+          settleQrWaiters(userUuid, { value: qrCodeDataURL });
         } catch (error) {
           console.error('Error generating QR code:', error);
-          if (qrCodeData.has(userUuid)) {
-            const { reject, timeoutId } = qrCodeData.get(userUuid);
-            if (timeoutId) clearTimeout(timeoutId);
-            reject(error);
-            qrCodeData.delete(userUuid);
-          }
+          settleQrWaiters(userUuid, { error });
         }
       }
 
@@ -406,6 +406,7 @@ const initializeWhatsAppClient = async (userUuid, startTimeout = true) => {
         clearConnectionTimeout(userUuid);
         updateConnectionStatus(userUuid, 'disconnected');
         activeSockets.delete(userUuid);
+        latestQr.delete(userUuid);
 
         if (statusCode === DisconnectReason.loggedOut) {
           console.log(`🚪 User ${userUuid} logged out - deleting auth state`);
@@ -454,7 +455,7 @@ const initializeWhatsAppClient = async (userUuid, startTimeout = true) => {
         }
 
         const jid = socket.user.id;
-        const whatsappNumber = jid.split('@')[0];
+        const whatsappNumber = numberFromJid(jid);
 
         console.log(`📱 WhatsApp details:`, {
           userUuid,
@@ -478,6 +479,10 @@ const initializeWhatsAppClient = async (userUuid, startTimeout = true) => {
 
         // Setup keepalive
         setupKeepalive(userUuid, socket);
+
+        // Anyone still waiting for a QR code is told the account is connected
+        latestQr.delete(userUuid);
+        settleQrWaiters(userUuid, { value: { success: true, alreadyConnected: true, whatsappNumber } });
 
         console.log(`✅ Connection setup complete for user ${userUuid}. Ready to send/receive messages.`);
       }
@@ -513,13 +518,26 @@ const initializeWhatsAppClient = async (userUuid, startTimeout = true) => {
         }
 
         const from = message.key.remoteJid;
-        const body = message.message.conversation || 
+        const body = message.message.conversation ||
                      message.message.extendedTextMessage?.text ||
                      '';
 
-        if (from && body) {
-          await handleIncomingMessage(userUuid, { from, body });
+        // Only one-to-one chats: skip groups, status updates and channels
+        if (!from || !isPersonalChat(from) || !body) {
+          continue;
         }
+
+        // Loaded here, not at the top: messagingService also requires this file
+        const messagingService = require('./messagingService');
+        await messagingService.handleInbound({
+          tenant: userUuid,
+          provider: 'baileys',
+          contactPhone: numberFromJid(from),
+          contactName: message.pushName || null,
+          replyTo: from,
+          body,
+          externalId: message.key.id
+        });
       }
     });
 
@@ -535,23 +553,26 @@ const initializeWhatsAppClient = async (userUuid, startTimeout = true) => {
 };
 
 /**
- * Get QR code for a user UUID
+ * Get QR code for a user UUID.
+ * Resolves to a QR data URL, or to { alreadyConnected: true, whatsappNumber } once linked.
  */
 const getQRCode = async (userUuid, timeout = 30000) => {
   try {
-    console.log(`📱 Getting QR code for user ${userUuid}`);
-
-    // Check if already connected
     const socket = activeSockets.get(userUuid);
     const status = connectionStatus.get(userUuid);
 
-    // If already connected, return status instead of error
-    if (socket && socket.sock && socket.sock.user) {
+    if (socket && socket.user && status === 'active') {
       return {
         success: true,
         alreadyConnected: true,
-        whatsappNumber: socket.sock.user.id.split(':')[0]
+        whatsappNumber: numberFromJid(socket.user.id)
       };
+    }
+
+    // A QR code generated before this request arrived is still valid for a while
+    const cached = latestQr.get(userUuid);
+    if (cached && Date.now() - cached.at < QR_TTL_MS) {
+      return cached.dataUrl;
     }
 
     // Initialize client if not already initializing
@@ -559,16 +580,22 @@ const getQRCode = async (userUuid, timeout = 30000) => {
       await initializeWhatsAppClient(userUuid);
     }
 
-    // Wait for QR code (increased timeout for network delays)
-    return new Promise((resolve, reject) => {
-      const timeoutId = setTimeout(() => {
-        qrCodeData.delete(userUuid);
+    // Wait for the next QR code
+    return await new Promise((resolve, reject) => {
+      const waiter = { resolve, reject, timeoutId: null };
+      waiter.timeoutId = setTimeout(() => {
+        const waiters = qrWaiters.get(userUuid);
+        if (waiters) {
+          waiters.delete(waiter);
+          if (waiters.size === 0) qrWaiters.delete(userUuid);
+        }
         const timeoutError = new Error('QR code generation timeout - client initialization may have failed');
         timeoutError.isTimeoutError = true;
         reject(timeoutError);
       }, Math.max(timeout, 15000));
 
-      qrCodeData.set(userUuid, { resolve, reject, timeoutId });
+      if (!qrWaiters.has(userUuid)) qrWaiters.set(userUuid, new Set());
+      qrWaiters.get(userUuid).add(waiter);
     });
   } catch (error) {
     console.error(`❌ Error getting QR code for user ${userUuid}:`, error);
@@ -626,325 +653,14 @@ const getConnectionStatus = (userUuid) => {
   const socket = activeSockets.get(userUuid);
   const hasAuth = authStateExists(userUuid);
 
+  const isConnected = !!(socket && socket.user && status === 'active');
+
   return {
     status: status || 'disconnected',
-    isConnected: !!(socket && socket.user && status === 'active'),
-    hasAuthState: hasAuth
+    isConnected,
+    hasAuthState: hasAuth,
+    whatsappNumber: isConnected ? numberFromJid(socket.user.id) : null
   };
-};
-
-/**
- * Handle incoming WhatsApp message - SIMPLIFIED FLOW
- * All messages go through RAG + Gemini
- * Gemini decides if it's an order (returns JSON) or answer (returns text)
- */
-const handleIncomingMessage = async (userUuid, { from, body }) => {
-  try {
-    console.log(`📨 Received message for user ${userUuid} from ${from}: "${body}"`);
-
-    const contactPhone = from.split('@')[0];
-
-    // Get or create conversation
-    const conversation = await getOrCreateConversation(userUuid, contactPhone);
-
-    // Log the incoming message
-    await logMessage(userUuid, conversation.id, from, body, 'incoming', null);
-
-    // Step 1: Get RAG context
-    const ragResult = await ragService.retrieveContext(body, userUuid);
-    
-    // Step 2: Build prompt that tells Gemini to detect orders
-    const prompt = buildOrderDetectionPrompt(body, ragResult.context);
-    
-    // Step 3: Get response from Gemini (with quota retry)
-    let geminiResult;
-    try {
-      geminiResult = await retryWithBackoff(
-        () => geminiService.generateResponse(prompt, { maxTokens: 2048 }),
-        3,  // max retries
-        2000 // initial delay 2s
-      );
-    } catch (error) {
-      if (error.isQuotaError) {
-        console.warn(`❌ Gemini quota still exceeded after retries for user ${userUuid}`);
-        throw new Error('API temporarily overloaded - your message will be processed soon');
-      }
-      throw error;
-    }
-    let responseText = geminiResult.text;
-    
-    console.log(`🤖 Gemini response length: ${responseText.length} characters`);
-    console.log(`🤖 Full Gemini response: ${responseText}`);
-
-    // Step 4: Check if response is an order JSON
-    const orderData = tryParseOrderJSON(responseText);
-    
-    if (orderData) {
-      // It's an order - save to database
-      console.log(`🛒 Order detected! Processing order...`);
-      await saveOrderFromJSON(userUuid, contactPhone, orderData);
-      responseText = `✅ Order placed successfully!\n\n${formatOrderMessage(orderData)}\n\nWe'll process your order shortly!`;
-    } else {
-      // It's a regular response
-      console.log(`💬 Regular answer from Gemini`);
-    }
-
-    // Ensure response is a string
-    if (typeof responseText !== 'string') {
-      responseText = String(responseText);
-    }
-
-    // Log and send response
-    await logMessage(userUuid, conversation.id, from, responseText, 'outgoing', 'general');
-    console.log(`📤 Sending response (${responseText.length} chars): "${responseText.substring(0, 100)}${responseText.length > 100 ? '...' : ''}"`);
-    
-    await sendMessage(userUuid, contactPhone, responseText);
-  } catch (error) {
-    console.error(`❌ Error handling incoming message for user ${userUuid}:`, error);
-    
-    // Handle quota errors gracefully
-    if (error.isQuotaError) {
-      console.warn(`⏱️ Quota error for user ${userUuid} - will retry on next message`);
-      try {
-        await sendMessage(userUuid, from.split('@')[0], "I'm processing many requests right now. Your message will be answered when available!");
-      } catch (sendError) {
-        console.error(`❌ Failed to send quota message for user ${userUuid}:`, sendError);
-      }
-    } else {
-      // Other errors
-      try {
-        await sendMessage(userUuid, from.split('@')[0], "I'm having trouble processing your message right now. Please try again later.");
-      } catch (sendError) {
-        console.error(`❌ Failed to send error message for user ${userUuid}:`, sendError);
-      }
-    }
-  }
-};
-
-/**
- * Build prompt that instructs Gemini to detect orders
- */
-const buildOrderDetectionPrompt = (userMessage, ragContext) => {
-  return `You are a helpful product support assistant. Here's what we offer:
-
-${ragContext}
-
-User message: "${userMessage}"
-
-**IMPORTANT INSTRUCTIONS:**
-1. If the user wants to ORDER/BUY/PURCHASE products, respond with ONLY a raw JSON object (no markdown, no code blocks):
-   {"order": {"quantity": 2, "total_price": 11.98, "description": "2x Product Name - detailed specifications"}}
-
-2. If the user is asking a QUESTION or wants INFO about products, respond with helpful text (no JSON).
-
-3. For orders: 
-   - Calculate total_price as quantity * unit price
-   - Include product name and specific details in description
-   - Return ONLY the JSON object, nothing else
-   - Do not wrap in markdown code blocks or backticks
-
-4. For questions: Return ONLY helpful text, no JSON.
-
-Answer based only on the products shown above.`;
-};
-
-/**
- * Try to parse order JSON from Gemini response
- */
-const tryParseOrderJSON = (responseText) => {
-  try {
-    console.log(`🔍 Attempting to parse order JSON from response...`);
-    console.log(`📄 Response length: ${responseText.length} chars`);
-    
-    let cleanText = responseText.trim();
-    
-    // Remove markdown code blocks if present (```json ... ``` or ``` ... ```)
-    const markdownJsonMatch = cleanText.match(/```(?:json)?\s*([\s\S]*?)```/);
-    if (markdownJsonMatch) {
-      console.log(`📋 Found markdown code block, extracting JSON...`);
-      cleanText = markdownJsonMatch[1].trim();
-    }
-    
-    // Find the first { and properly match its closing }
-    const jsonStartIndex = cleanText.indexOf('{');
-    if (jsonStartIndex === -1) {
-      console.log(`📝 No JSON object found in response`);
-      return null;
-    }
-    
-    // Find matching closing brace
-    let braceCount = 0;
-    let jsonEndIndex = -1;
-    
-    for (let i = jsonStartIndex; i < cleanText.length; i++) {
-      if (cleanText[i] === '{') braceCount++;
-      if (cleanText[i] === '}') braceCount--;
-      
-      if (braceCount === 0) {
-        jsonEndIndex = i;
-        break;
-      }
-    }
-    
-    if (jsonEndIndex === -1) {
-      console.log(`❌ No valid JSON structure found - unmatched braces (braceCount: ${braceCount})`);
-      console.log(`📄 Partial text: ${cleanText}`);
-      console.warn(`⚠️ Response may be truncated - try increasing maxOutputTokens`);
-      return null;
-    }
-    
-    // Extract the JSON string
-    const jsonString = cleanText.substring(jsonStartIndex, jsonEndIndex + 1);
-    console.log(`🔎 Extracted JSON (${jsonString.length} chars)`);
-    
-    // Try to parse it
-    const parsed = JSON.parse(jsonString);
-    
-    // Check if it has 'order' key
-    if (parsed.order) {
-      console.log(`✅ Valid order JSON detected with ${parsed.order.items?.length || 0} items!`);
-      return parsed.order;
-    }
-    
-    console.log(`📝 JSON parsed but no 'order' key found. Keys: ${Object.keys(parsed).join(', ')}`);
-    return null;
-  } catch (error) {
-    // Not JSON, regular response
-    console.log(`❌ Failed to parse JSON: ${error.message}`);
-    return null;
-  }
-};
-
-/**
- * Save order from JSON data
- */
-const saveOrderFromJSON = async (userEmail, contactPhone, orderData) => {
-  try {
-    if (!userEmail) {
-      throw new Error('user email is required');
-    }
-
-    console.log(`💾 Saving order for user email: ${userEmail}`);
-
-    // Store order with user_uuid (email) in the main column for easy querying
-    const { data: order, error } = await supabase
-      .from('orders')
-      .insert([
-        {
-          user_uuid: userEmail,  // Store email in user_uuid column
-          contact: contactPhone,
-          quantity: orderData.quantity || 1,
-          description: orderData.description || 'No description',
-          total_price: orderData.total_price || 0,
-          status: 'pending'
-        }
-      ])
-      .select()
-      .single();
-
-    if (error) throw error;
-
-    console.log(`✅ Order saved: ${order.id} for user: ${userEmail}`);
-    return order;
-  } catch (error) {
-    console.error('Error saving order:', error);
-    throw error;
-  }
-};
-
-/**
- * Format order message for WhatsApp
- */
-const formatOrderMessage = (orderData) => {
-  return `📦 Order Summary:
-${orderData.description}
-
-📊 Quantity: ${orderData.quantity}
-💰 Total: Rs. ${orderData.total_price.toFixed(2)}`;
-};
-
-
-
-/**
- * Get or create conversation (using user_uuid)
- */
-const getOrCreateConversation = async (userUuid, contactPhone) => {
-  try {
-    const { data: existing } = await supabase
-      .from('chatbot_conversations')
-      .select('*')
-      .eq('user_uuid', userUuid)
-      .eq('contact_phone', contactPhone)
-      .single();
-
-    if (existing) {
-      await supabase
-        .from('chatbot_conversations')
-        .update({ last_message_at: new Date().toISOString() })
-        .eq('id', existing.id);
-
-      return existing;
-    }
-
-    const { data: newConversation, error } = await supabase
-      .from('chatbot_conversations')
-      .insert([
-        {
-          user_uuid: userUuid,
-          contact_phone: contactPhone,
-          state: 'idle',
-          order_data: {},
-          last_message_at: new Date().toISOString()
-        }
-      ])
-      .select()
-      .single();
-
-    if (error) throw error;
-    return newConversation;
-  } catch (error) {
-    console.error(`❌ Error getting/creating conversation for user ${userUuid}:`, error);
-    throw error;
-  }
-};
-
-/**
- * Update conversation state
- */
-const updateConversationState = async (conversationId, state, orderData) => {
-  try {
-    await supabase
-      .from('chatbot_conversations')
-      .update({
-        state,
-        order_data: orderData,
-        last_message_at: new Date().toISOString()
-      })
-      .eq('id', conversationId);
-  } catch (error) {
-    console.error('❌ Error updating conversation state:', error);
-  }
-};
-
-/**
- * Log message to database (using user_uuid)
- */
-const logMessage = async (userUuid, conversationId, from, body, direction, intent) => {
-  try {
-    await supabase.from('chatbot_messages').insert([
-      {
-        conversation_id: conversationId,
-        user_uuid: userUuid,
-        sender: from,
-        direction,
-        body,
-        intent,
-        message_type: 'text'
-      }
-    ]);
-  } catch (error) {
-    console.error(`❌ Error logging message for user ${userUuid}:`, error);
-  }
 };
 
 /**
@@ -955,36 +671,11 @@ const sendMessage = async (userUuid, to, message, retryCount = 0) => {
   const RETRY_DELAY = 2000;
 
   try {
-    // First try exact match
-    let socket = activeSockets.get(userUuid);
-    let status = connectionStatus.get(userUuid);
+    const socket = activeSockets.get(userUuid);
+    const status = connectionStatus.get(userUuid);
 
-    // If not found, try to find socket by checking all keys
-    if (!socket) {
-      console.log(`🔍 Socket not found for ${userUuid}, checking all active sockets...`);
-      console.log(`🔑 Available socket keys:`, Array.from(activeSockets.keys()));
-
-      // Try to find socket by WhatsApp number mapping
-      for (const [key, sock] of activeSockets.entries()) {
-        if (sock && sock.user) {
-          const whatsappNumber = sock.user.id?.split('@')[0];
-          if (whatsappToUuidMap.get(whatsappNumber) === userUuid) {
-            console.log(`✅ Found socket by WhatsApp mapping: ${key} -> ${userUuid}`);
-            socket = sock;
-            status = connectionStatus.get(key);
-            break;
-          }
-        }
-      }
-
-      // Last resort: if only one socket exists, use it
-      if (!socket && activeSockets.size === 1) {
-        const [firstKey, firstSocket] = Array.from(activeSockets.entries())[0];
-        console.log(`⚠️ Using single available socket (key: ${firstKey}) for user: ${userUuid}`);
-        socket = firstSocket;
-        status = connectionStatus.get(firstKey);
-      }
-    }
+    // Only this account's own socket may send. (An earlier fallback borrowed any
+    // open socket, which could reply from another business's WhatsApp number.)
 
     console.log(`🔍 Socket check for user ${userUuid}:`, {
       hasSocket: !!socket,
@@ -1014,14 +705,15 @@ const sendMessage = async (userUuid, to, message, retryCount = 0) => {
     console.log(`📤 Sending message from user ${userUuid} to ${jid}`);
     
     const sendPromise = socket.sendMessage(jid, { text: message });
+    let sent;
     const timeoutPromise = new Promise((_, reject) => 
       setTimeout(() => reject(new Error('Message send timeout')), 30000)
     );
     
     try {
-      await Promise.race([sendPromise, timeoutPromise]);
+      sent = await Promise.race([sendPromise, timeoutPromise]);
       console.log(`✅ Message sent successfully from user ${userUuid} to ${jid}`);
-      return;
+      return { externalId: sent?.key?.id || null };
     } catch (sendError) {
       if (sendError.message === 'Timed Out' || sendError.message === 'Message send timeout' || sendError.output?.statusCode === 408) {
         console.warn(`⚠️ Message send timeout for user ${userUuid}`);
@@ -1031,7 +723,7 @@ const sendMessage = async (userUuid, to, message, retryCount = 0) => {
           return sendMessage(userUuid, to, message, retryCount + 1);
         } else {
           console.warn(`⚠️ Message may still be delivered for user ${userUuid}`);
-          return;
+          return { externalId: null };
         }
       }
       
@@ -1062,5 +754,6 @@ module.exports = {
   resetAuthState,
   authStateExists,
   resetAuthStateRetries,
-  activeSockets  // Export the Map so controller can access it
+  numberFromJid,
+  isPersonalChat
 };

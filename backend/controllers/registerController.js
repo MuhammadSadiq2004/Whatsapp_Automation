@@ -7,19 +7,6 @@ const registerUser = async (req, res) => {
   try {
     const { name, email, password, confirmPassword, phone, company, userType, accountType, description, agreeToTerms } = req.body;
 
-    // Debug: Log received data
-    console.log('Received registration data:', {
-      name,
-      email,
-      userType: userType,
-      accountType: accountType,
-      userTypeType: typeof userType,
-      accountTypeType: typeof accountType,
-      hasPhone: !!phone,
-      hasCompany: !!company,
-      agreeToTerms,
-      fullBody: JSON.stringify(req.body, null, 2)
-    });
 
     // Check if user already exists
     const existingUser = await registerService.findUserByEmail(email);
@@ -78,28 +65,10 @@ const registerUser = async (req, res) => {
       agreeToTerms: agreeToTerms === true || agreeToTerms === 'true' || agreeToTerms === 1
     };
 
-    console.log('Controller - Prepared userData:', {
-      userType: userData.userType,
-      accountType: userData.accountType,
-      hasUserType: !!userData.userType,
-      hasAccountType: !!userData.accountType
-    });
 
     const savedUser = await registerService.saveUser(userData);
 
-    // Log to console
-    console.log('\n📝 New User Registration:');
-    console.log('================================');
-    console.log(`ID: ${savedUser.id}`);
-    console.log(`Name: ${savedUser.display_name}`);
-    console.log(`Email: ${savedUser.email}`);
-    console.log(`Role: ${savedUser.role}`);
-    console.log(`Phone: ${phone || 'Not provided'}`);
-    console.log(`Company: ${company || 'Not provided'}`);
-    console.log(`User Type: ${userType}`);
-    console.log(`Account Type: ${accountType}`);
-    console.log(`Created At: ${savedUser.created_at}`);
-    console.log('================================\n');
+    console.log(`📝 New account #${savedUser.id} registered`);
 
     res.status(201).json({
       success: true,
@@ -131,28 +100,6 @@ const registerUser = async (req, res) => {
   }
 };
 
-/**
- * Get all registrations (for admin/testing purposes)
- */
-const getAllRegistrations = async (req, res) => {
-  try {
-    const users = await registerService.getAllUsers();
-    res.status(200).json({
-      success: true,
-      count: users.length,
-      data: users
-    });
-  } catch (error) {
-    console.error('Error fetching registrations:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Internal server error',
-      error: error.message
-    });
-  }
-};
-
 module.exports = {
-  registerUser,
-  getAllRegistrations
+  registerUser
 };

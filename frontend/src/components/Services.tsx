@@ -26,7 +26,7 @@ const Services = () => {
   const { services } = mockData;
 
   return (
-    <section id="services" className="py-20 bg-[#1a252f] dark:bg-gray-900">
+    <section id="services" className="py-20 bg-canvas">
       <div className="container mx-auto px-4">
         {/* Section Header */}
         <motion.div
@@ -36,13 +36,13 @@ const Services = () => {
           viewport={{ once: true }}
           transition={{ duration: 0.5 }}
         >
-          <h2 className="text-3xl md:text-5xl font-bold text-white mb-4">
+          <h2 className="text-3xl md:text-5xl font-bold text-ink mb-4">
             Everything You Need to{' '}
-            <span className="text-whatsapp-light-green">
+            <span className="text-brand-ink">
               Scale WhatsApp
             </span>
           </h2>
-          <p className="text-lg text-gray-300 max-w-2xl mx-auto mb-6">
+          <p className="text-lg text-ink max-w-2xl mx-auto mb-6">
             Powerful features to automate, engage, and grow your business communications
           </p>
           <motion.div
@@ -53,7 +53,7 @@ const Services = () => {
           >
             <Link
               href="/features"
-              className="inline-block px-6 py-3 bg-whatsapp-light-green hover:bg-green-500 text-whatsapp-deep-teal rounded-lg font-semibold transition-all duration-200 focus-ring"
+              className="inline-block px-6 py-3 bg-brand hover:bg-brand-strong text-white rounded-lg font-semibold transition-all duration-200 focus-ring"
             >
               Explore All Features →
             </Link>
@@ -68,7 +68,7 @@ const Services = () => {
             return (
               <motion.div
                 key={service.id}
-                className="group relative bg-[#2c3e50] hover:bg-[#34495e] rounded-2xl p-8 shadow-lg hover:shadow-2xl transition-all duration-300 custom-ease border border-gray-700/30 hover:border-whatsapp-light-green/50"
+                className="group relative bg-surface rounded-2xl p-8 shadow-lg hover:shadow-2xl transition-all duration-300 custom-ease border border-line hover:border-brand"
                 initial={{ opacity: 0, y: 30 }}
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true }}
@@ -80,22 +80,22 @@ const Services = () => {
                 }}
               >
                 {/* Icon */}
-                <div className="mb-6 inline-flex p-4 bg-gradient-to-br from-whatsapp-teal to-whatsapp-light-green rounded-xl text-white group-hover:scale-110 transition-transform duration-300">
+                <div className="mb-6 inline-flex p-4 bg-brand hover:bg-brand-strong rounded-xl text-white group-hover:scale-110 transition-transform duration-300">
                   <IconComponent className="w-8 h-8" />
                 </div>
 
                 {/* Title */}
-                <h3 className="text-xl font-bold text-white mb-3">
+                <h3 className="text-xl font-bold text-ink mb-3">
                   {service.title}
                 </h3>
 
                 {/* Description */}
-                <p className="text-gray-300 leading-relaxed">
+                <p className="text-ink leading-relaxed">
                   {service.description}
                 </p>
 
                 {/* Hover Accent */}
-                <div className="absolute bottom-0 left-0 right-0 h-1 bg-gradient-to-r from-whatsapp-teal to-whatsapp-light-green rounded-b-2xl opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+                <div className="absolute bottom-0 left-0 right-0 h-1 bg-brand hover:bg-brand-strong rounded-b-2xl opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
               </motion.div>
             );
           })}
