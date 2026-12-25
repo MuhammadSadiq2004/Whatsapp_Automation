@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import Link from 'next/link'
 import {
   getCloudAccount,
   saveCloudAccount,
@@ -8,7 +9,7 @@ import {
   type CloudAccount,
   type CloudSetupStatus,
 } from '@/lib/whatsappApi'
-import { ChevronDown, Copy, ExternalLink } from './Icons'
+import { ChevronDown } from './Icons'
 import { Alert, Badge, Button, Card, Field, Input, Skeleton, cn } from './ui'
 import { useConfirm, useToast } from './ui/feedback'
 
@@ -16,26 +17,11 @@ interface CloudApiConnectionProps {
   userUuid: string
 }
 
-const BACKEND_ORIGIN = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api').replace(/\/api\/?$/, '')
-
-function CopyText({ value, label }: { value: string; label: string }) {
-  const toast = useToast()
-  return (
-    <button
-      type="button"
-      onClick={() => navigator.clipboard?.writeText(value).then(() => toast.success(`${label} copied`))}
-      className="group inline-flex items-center gap-1.5 font-mono text-[12.5px] text-ink bg-surface ring-1 ring-line rounded-md px-2 py-1 hover:ring-line-strong max-w-full"
-      title={`Copy ${label.toLowerCase()}`}
-    >
-      <span className="truncate">{value}</span>
-      <Copy className="w-3.5 h-3.5 text-faint group-hover:text-muted shrink-0" />
-    </button>
-  )
-}
-
 /**
  * Connect the brand's WhatsApp number through Meta's official Cloud API:
- * paste the phone number ID and access token from Meta's "API Setup" page.
+ * the phone number ID and access token from Meta. The number must be linked to
+ * Karoobaat's own Meta app: the webhook only accepts messages signed by that app,
+ * so a shop can't use a Meta app of its own.
  */
 export default function CloudApiConnection({ userUuid }: CloudApiConnectionProps) {
   const toast = useToast()
@@ -110,13 +96,7 @@ export default function CloudApiConnection({ userUuid }: CloudApiConnectionProps
     }
   }
 
-  const setupMissing = setup
-    ? ([
-        !setup.verify_token_configured && 'WHATSAPP_VERIFY_TOKEN',
-        !setup.app_secret_configured && 'WHATSAPP_APP_SECRET',
-        !setup.encryption_configured && 'TOKEN_ENCRYPTION_KEY',
-      ].filter(Boolean) as string[])
-    : []
+  const notReady = setup && !(setup.verify_token_configured && setup.app_secret_configured && setup.encryption_configured)
 
   const showForm = !account || editing
 
@@ -134,9 +114,9 @@ export default function CloudApiConnection({ userUuid }: CloudApiConnectionProps
 
       <div className="px-5 pb-5 space-y-4">
         {error && <Alert tone="danger" onDismiss={() => setError(null)}>{error}</Alert>}
-        {setupMissing.length > 0 && (
-          <Alert tone="warn" title="The server needs a bit more setup">
-            Add <span className="font-mono">{setupMissing.join(', ')}</span> to <span className="font-mono">backend/.env</span>, then restart the backend.
+        {notReady && (
+          <Alert tone="warn" title="This connection isn’t ready yet">
+            We still have to finish something on our side. <Link href="/help#contact" className="link">Contact us</Link> and we’ll tell you when you can connect.
           </Alert>
         )}
 
@@ -196,7 +176,7 @@ export default function CloudApiConnection({ userUuid }: CloudApiConnectionProps
                   autoComplete="off"
                   value={form.access_token}
                   onChange={(e) => setForm({ ...form, access_token: e.target.value })}
-                  placeholder="Permanent token from a Meta system user"
+                  placeholder="Paste the access token"
                 />
               </Field>
               <div className="flex flex-wrap gap-2">
@@ -217,34 +197,22 @@ export default function CloudApiConnection({ userUuid }: CloudApiConnectionProps
               aria-expanded={showHelp}
               className="w-full flex items-center justify-between gap-3 py-3 text-left text-sm font-medium text-ink"
             >
-              Where do I find these, and what goes in Meta&apos;s dashboard?
+              How do I connect my number?
               <ChevronDown className={cn('w-4 h-4 text-faint transition-transform', showHelp && 'rotate-180')} />
             </button>
             {showHelp && (
               <div className="pb-4 space-y-3 text-sm text-muted">
-                <ol className="list-decimal pl-5 space-y-1">
-                  <li>In Meta for Developers, open your app → WhatsApp → <em>API Setup</em>. Copy the <strong className="text-ink">Phone number ID</strong> and the <strong className="text-ink">Business account ID</strong>.</li>
-                  <li>Create a permanent token: Business settings → System users → Generate token, with <span className="font-mono text-xs">whatsapp_business_messaging</span> access.</li>
-                  <li>Under WhatsApp → <em>Configuration</em>, set the webhook below and subscribe to <span className="font-mono text-xs">messages</span>.</li>
+                <ol className="list-decimal pl-5 space-y-2 max-w-[640px]">
+                  <li><strong className="text-ink">Choose a number.</strong> A new one is easiest. A number you already use may stop working in the WhatsApp app on your phone.</li>
+                  <li><strong className="text-ink">Contact us.</strong> We link the number to Karoobaat together with you. That is where the two IDs and the access token come from.</li>
+                  <li><strong className="text-ink">Fill in the form above</strong> and click Connect number. We check the details with Meta before saving them.</li>
+                  <li><strong className="text-ink">Try it.</strong> Send your number a message from another phone. The bot should answer.</li>
                 </ol>
-                <div className="space-y-2">
-                  <div>
-                    <p className="text-xs mb-1">Callback URL</p>
-                    <CopyText label="Callback URL" value={`https://<your public backend address>${setup.webhook_path}`} />
-                  </div>
-                  <p className="text-xs">
-                    Verify token: the <span className="font-mono text-ink">WHATSAPP_VERIFY_TOKEN</span> value from <span className="font-mono">backend/.env</span>. For local testing, expose{' '}
-                    <span className="font-mono text-ink">{BACKEND_ORIGIN}</span> with a tunnel such as cloudflared or ngrok.
-                  </p>
-                </div>
-                <a
-                  href="https://developers.facebook.com/docs/whatsapp/cloud-api/get-started"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 link"
-                >
-                  Meta&apos;s getting-started guide <ExternalLink className="w-3.5 h-3.5" />
-                </a>
+                <p className="max-w-[640px]">
+                  You don&apos;t need to create your own Meta app: messages from another app can&apos;t reach Karoobaat.
+                  An access token works like a password, so enter it only in this form, never in an email or chat.
+                </p>
+                <Link href="/help#contact" className="link inline-block">Contact us to connect your number</Link>
               </div>
             )}
           </div>

@@ -13,9 +13,9 @@ const STEPS: { id: string; title: string; text: string; points: string[]; href: 
   {
     id: 'connect', title: 'Connect your WhatsApp number',
     text: 'The bot then answers customers on that number.',
-    points: ['Open WhatsApp & bot', 'Enter the Phone number ID and access token from Meta', 'Not sure where they are? The page shows where to find both'],
+    points: ['Contact us, and we link your number to Karoobaat with you', 'Open WhatsApp & bot', 'Enter the Phone number ID and access token from that setup'],
     href: '/dashboard/chatbot?view=number', link: 'Open WhatsApp & bot',
-    aside: <Note title="What you need" stamp="From Meta" items={['A WhatsApp Business account', 'The Phone number ID', 'An access token']} />,
+    aside: <Note title="What you need" stamp="From Meta" items={['A number for your shop', 'The Phone number ID', 'An access token']} />,
   },
   {
     id: 'products', title: 'Add your products',
