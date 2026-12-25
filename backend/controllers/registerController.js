@@ -15,6 +15,7 @@ const registerUser = async (req, res) => {
     });
   } catch (error) {
     if (error.code === 'EMAIL_TAKEN') return res.status(400).json({ success: false, message: error.message });
+    if (error.code === 'weak_password') return res.status(400).json({ success: false, message: error.message });
     console.error('Registration error:', error.message);
     res.status(500).json({ success: false, message: 'Couldn’t create your account. Try again in a minute.' });
   }

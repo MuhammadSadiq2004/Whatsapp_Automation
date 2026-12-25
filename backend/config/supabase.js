@@ -25,6 +25,16 @@ const supabase = createClient(supabaseUrl, supabaseKey, {
   auth: { persistSession: false, autoRefreshToken: false }
 });
 
+/**
+ * A throwaway client for one login. Signing in on the client above would make its
+ * database calls run as that person instead of the backend.
+ * `ip` is the visitor's, for Supabase's own rate limits (used when IP forwarding is on).
+ */
+supabase.authClient = (ip) => createClient(supabaseUrl, supabaseKey, {
+  auth: { persistSession: false, autoRefreshToken: false },
+  global: { headers: ip ? { 'Sb-Forwarded-For': ip } : {} }
+});
+
 console.log('✅ Supabase client initialized successfully');
 
 module.exports = supabase;

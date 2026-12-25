@@ -28,7 +28,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
   let broken = false; // the database is away
   const down = new Proxy({}, { get: (t, k) => (k === 'then' ? (ok) => ok({ data: null, error: { message: 'secret-db-detail' } }) : () => down) });
-  const client = { from: (t) => (broken ? down : start.client.from(t)), rpc: (...a) => client.rpcImpl(...a), rpcImpl: start.client.rpc, storage: start.client.storage };
+  const client = { from: (t) => (broken ? down : start.client.from(t)), rpc: (...a) => client.rpcImpl(...a), rpcImpl: start.client.rpc, storage: start.client.storage, auth: start.client.auth };
+  client.authClient = () => client;
   const stub = (rel, value) => {
     const file = require.resolve(path.join(backend, rel));
     const m = new Module(file); m.filename = file; m.loaded = true; m.exports = value;

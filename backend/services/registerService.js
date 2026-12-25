@@ -1,21 +1,20 @@
 const supabase = require('../config/supabase');
-const bcrypt = require('bcrypt');
+const auth = require('./supabaseAuth');
 
-const SALT_ROUNDS = 10;
-// Compared with when the email is unknown, so the answer takes as long as for a real account
-const NOBODY = bcrypt.hashSync('nobody has this password', SALT_ROUNDS);
+const findByEmail = async (email) => {
+  const { data, error } = await supabase.from('users').select('*').eq('email', email.trim().toLowerCase()).maybeSingle();
+  if (error) throw new Error(error.message || 'Failed to load the account');
+  return data;
+};
 
-/**
- * Save a new account. The fields were checked by validateRegister.
- * Throws with code 'EMAIL_TAKEN' when the email already has one.
- */
-const createUser = async ({ name, email, password, phone, company, userType, accountType, description }) => {
+/** Save the account row. Throws with code 'EMAIL_TAKEN' when the email already has one. */
+const insertUser = async ({ name, email, phone, company, userType, accountType, description }) => {
   const optional = (value) => (typeof value === 'string' && value.trim()) || null;
   const { data, error } = await supabase
     .from('users')
     .insert([{
       email: email.trim().toLowerCase(),
-      password_hash: await bcrypt.hash(password, SALT_ROUNDS),
+      password_hash: '', // Supabase Auth keeps passwords (services/supabaseAuth.js)
       display_name: name.trim(),
       phone: optional(phone),
       company: optional(company),
@@ -32,12 +31,21 @@ const createUser = async ({ name, email, password, phone, company, userType, acc
   return data;
 };
 
-/** The account with this email and password, or null. Throws when the database can't be asked. */
-const authenticateUser = async (email, password) => {
-  const { data: user, error } = await supabase.from('users').select('*').eq('email', email.trim().toLowerCase()).maybeSingle();
-  if (error) throw new Error(error.message || 'Failed to load the account');
-  const matches = await bcrypt.compare(password, user?.password_hash || NOBODY);
-  return user && matches ? user : null;
+/** A new account with a password. The fields were checked by validateRegister. */
+const createUser = async (fields) => {
+  // The row first: its unique email stops a second sign-up from touching the first one's password
+  const user = await insertUser(fields);
+  try {
+    await auth.savePassword(user.email, fields.password);
+  } catch (error) {
+    await supabase.from('users').delete().eq('id', user.id);
+    throw error;
+  }
+  return user;
 };
 
-module.exports = { createUser, authenticateUser };
+/** The account with this email and password, or null. Throws when it can't be checked. */
+const authenticateUser = async (email, password, ip) =>
+  (await auth.checkPassword(email.trim().toLowerCase(), password, ip)) ? findByEmail(email) : null;
+
+module.exports = { createUser, insertUser, findByEmail, authenticateUser };

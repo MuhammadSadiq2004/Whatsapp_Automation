@@ -80,6 +80,35 @@ against this database.
 - Meta, webhook address: `BACKEND/api/webhook/whatsapp`, with the same verify token as `WHATSAPP_VERIFY_TOKEN`.
 - Shopify, app address: `WEBSITE`. Allowed redirection address: `WEBSITE/dashboard/shopify`.
 
+## 7. Logins (Supabase Auth)
+
+Supabase keeps the passwords. The `users` table is still the account, matched by email.
+
+**Once, for a database that already has accounts, before deploying this code:** run this in `backend`, first without
+`--go` to see what it would do. It can be run again safely.
+
+```
+node scripts/move-logins-to-supabase.js --go
+```
+
+**Password reset emails.** Supabase's own mailer only reaches your team's addresses, so give it an email service:
+
+1. Supabase > Authentication > Emails > SMTP Settings: enter the service's host, port, user and password.
+2. Authentication > URL Configuration: Site URL `WEBSITE`. Add the redirect URLs `WEBSITE/reset-password` and
+   `WEBSITE/auth/google`.
+3. Name the email service in the privacy page's list.
+4. Railway: set `PASSWORD_RESET_EMAILS` to `on`.
+
+**Continue with Google.**
+
+1. Google Cloud console > Google Auth Platform > Clients: create a "Web application" client. Its authorised redirect
+   URI is the callback address shown in Supabase > Authentication > Sign In / Providers > Google.
+2. Paste the client ID and secret into that Supabase page and switch the provider on.
+3. Set the URL Configuration above.
+4. Railway: set `GOOGLE_SIGN_IN` to `on`.
+
+The website never talks to Supabase with a key, so it needs no new variable.
+
 ## Good to know
 
 - Each new backend version means a short break, because the disk can only belong to one running copy.

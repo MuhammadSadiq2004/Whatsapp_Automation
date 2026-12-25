@@ -163,7 +163,64 @@ const createFakeSupabase = (migrationFiles) => {
     }
   };
 
-  return { client: { from: (table) => new Query(table), storage, rpc }, db, ready, files };
+  // Supabase Auth, kept in memory. Tokens look like its JWTs but aren't signed.
+  const logins = new Map(); // email -> { id, email, password_hash, app_metadata, identities }
+  const sessions = new Map(); // token -> email
+  const emails = []; // reset emails "sent"
+  const err = (code, status = 400) => ({ data: { user: null }, error: { code, status, message: code } });
+  const byId = (id) => [...logins.values()].find((u) => u.id === id);
+  let nextId = 1;
+  const startSession = (email, method) => {
+    const token = ['x', Buffer.from(JSON.stringify({ n: nextId++, amr: [{ method }] })).toString('base64url'), 'y'].join('.');
+    sessions.set(token, email);
+    return token;
+  };
+  const hash = (password) => require('bcrypt').hashSync(password, 4);
+  const auth = {
+    admin: {
+      createUser: async ({ email, password, password_hash, app_metadata }) => {
+        if (logins.has(email)) return err('email_exists', 422);
+        const user = { id: `auth-${nextId++}`, email, password_hash: password_hash || hash(password), app_metadata: { ...app_metadata }, identities: [] };
+        logins.set(email, user);
+        return { data: { user }, error: null };
+      },
+      updateUserById: async (id, { password, app_metadata }) => {
+        const user = byId(id);
+        if (!user) return err('user_not_found', 404);
+        if (password) {
+          user.password_hash = hash(password);
+          for (const [t, e] of sessions) if (e === user.email) sessions.delete(t); // as the real one does
+        }
+        Object.assign(user.app_metadata, app_metadata);
+        return { data: { user }, error: null };
+      },
+      generateLink: async ({ email }) => (logins.has(email) ? { data: { user: logins.get(email) }, error: null } : err('user_not_found', 404)),
+      signOut: async (token) => {
+        const email = sessions.get(token);
+        for (const [t, e] of sessions) if (e === email) sessions.delete(t);
+        return { error: null };
+      }
+    },
+    signInWithPassword: async ({ email, password }) => {
+      const user = logins.get(email);
+      return user && require('bcrypt').compareSync(password, user.password_hash) ? { data: { user }, error: null } : err('invalid_credentials');
+    },
+    resetPasswordForEmail: async (email, { redirectTo }) => {
+      if (logins.has(email)) emails.push({ to: email, redirectTo, token: startSession(email, 'recovery') });
+      return { error: null };
+    },
+    getUser: async (token) => (sessions.has(token) ? { data: { user: logins.get(sessions.get(token)) }, error: null } : err('bad_jwt', 403))
+  };
+  /** What happens when someone comes back from Google: Supabase finds or makes their login */
+  const googleSignIn = async (email, name = 'Google Person') => {
+    if (!logins.has(email)) await auth.admin.createUser({ email, password: `unset-${nextId}` });
+    logins.get(email).identities.push({ provider: 'google', identity_data: { email, email_verified: true, full_name: name } });
+    return startSession(email, 'oauth');
+  };
+
+  const client = { from: (table) => new Query(table), storage, rpc, auth };
+  client.authClient = () => client;
+  return { client, db, ready, files, logins, emails, googleSignIn, startSession };
 };
 
 module.exports = { createFakeSupabase };

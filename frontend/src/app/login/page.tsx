@@ -7,6 +7,7 @@ import axios from 'axios'
 import { clearSession } from '@/lib/auth'
 import AuthShell, { focusFirst } from '@/components/AuthShell'
 import PasswordInput from '@/components/PasswordInput'
+import GoogleButton from '@/components/GoogleButton'
 import { Alert, Button, Field, Input } from '@/components/ui'
 
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api'
@@ -64,6 +65,7 @@ export default function LoginPage() {
       subtitle="Your chats, orders and complaints are inside."
       footer={<>New here? <Link href="/signup" className="link">Create an account</Link></>}
     >
+      <GoogleButton />
       <form onSubmit={submit} noValidate className="space-y-5">
         {notice && <Alert tone="ok">{notice}</Alert>}
         {error && <Alert tone="danger">{error}</Alert>}
@@ -105,7 +107,7 @@ export default function LoginPage() {
             />
             Keep me logged in
           </label>
-          <Link href="/help#contact" className="link">Forgot password?</Link>
+          <Link href="/forgot-password" className="link">Forgot password?</Link>
         </div>
 
         <Button type="submit" variant="primary" size="lg" loading={loading} className="w-full">

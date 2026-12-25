@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation'
 import axios from 'axios'
 import AuthShell, { focusFirst } from '@/components/AuthShell'
 import PasswordInput from '@/components/PasswordInput'
+import GoogleButton from '@/components/GoogleButton'
 import { Alert, Button, Field, Input, Select, cn } from '@/components/ui'
 import { trial } from '@/lib/plans.json'
 
@@ -107,6 +108,7 @@ export default function SignUpPage() {
       subtitle={`Free for ${trial.days} days or ${trial.messages} messages. You don’t need a card.`}
       footer={<>Already have an account? <Link href="/login" className="link">Log in</Link></>}
     >
+      <GoogleButton />
       <form onSubmit={submit} noValidate className="space-y-5">
         {error && <Alert tone="danger">{error}</Alert>}
 

@@ -21,6 +21,39 @@ const validateLogin = (req, res, next) => {
   answer(res, next, errors);
 };
 
+const newPasswordProblem = (password) => {
+  if (typeof password !== 'string' || !password) return 'Password is required';
+  if (password.length < 8) return 'Password must be at least 8 characters';
+  if (Buffer.byteLength(password) > MAX_PASSWORD_BYTES) return `Password can be ${MAX_PASSWORD_BYTES} characters at most`;
+  return null;
+};
+
+const isToken = (token) => typeof token === 'string' && token.length < 8000 && token.split('.').length === 3;
+
+const validateGoogle = (req, res, next) => answer(res, next, isToken(req.body?.token) ? [] : ['Sign in with Google again']);
+
+const validateGoogleRegister = (req, res, next) => {
+  const { token, name, company, userType, agreeToTerms } = req.body || {};
+  const errors = [];
+  if (!isToken(token)) errors.push('Sign in with Google again');
+  if (text(name).length < 2 || text(name).length > 120) errors.push('Enter your name');
+  if (text(company).length > 200) errors.push('Company name is too long');
+  if (!USER_TYPES.includes(text(userType))) errors.push(`User type must be one of: ${USER_TYPES.join(', ')}`);
+  if (agreeToTerms !== true) errors.push('You must agree to the terms and conditions');
+  answer(res, next, errors);
+};
+
+const validateForgot = (req, res, next) => {
+  const email = text(req.body?.email);
+  answer(res, next, !email || email.length > 254 || !EMAIL.test(email) ? ['Enter a valid email address'] : []);
+};
+
+const validateReset = (req, res, next) => {
+  const { token, password } = req.body || {};
+  const problem = !isToken(token) ? 'This link is not complete' : newPasswordProblem(password);
+  answer(res, next, problem ? [problem] : []);
+};
+
 const validateRegister = (req, res, next) => {
   const { name, email, password, confirmPassword, phone, company, description, userType, accountType, agreeToTerms } = req.body || {};
   const errors = [];
@@ -32,9 +65,8 @@ const validateRegister = (req, res, next) => {
   if (!text(email)) errors.push('Email is required');
   else if (text(email).length > 254 || !EMAIL.test(text(email))) errors.push('Email format is invalid');
 
-  if (typeof password !== 'string' || !password) errors.push('Password is required');
-  else if (password.length < 8) errors.push('Password must be at least 8 characters');
-  else if (Buffer.byteLength(password) > MAX_PASSWORD_BYTES) errors.push(`Password can be ${MAX_PASSWORD_BYTES} characters at most`);
+  const passwordProblem = newPasswordProblem(password);
+  if (passwordProblem) errors.push(passwordProblem);
   else if (password !== confirmPassword) errors.push('Passwords do not match');
 
   if (text(phone) && !PHONE.test(text(phone))) errors.push('Phone number format is invalid');
@@ -46,4 +78,4 @@ const validateRegister = (req, res, next) => {
   answer(res, next, errors);
 };
 
-module.exports = { validateLogin, validateRegister };
+module.exports = { validateLogin, validateRegister, validateForgot, validateReset, validateGoogle, validateGoogleRegister };

@@ -53,7 +53,7 @@ const SECTIONS: { id: string; title: string; body: ReactNode }[] = [
     title: 'What we store about businesses',
     body: (
       <Points items={[
-        'Your name, email address, phone number and business name. Your password is stored only as a hash, which can’t be read back.',
+        'Your name, email address, phone number and business name. Your password is stored only as a hash, which can’t be read back. If you sign in with Google, Google gives us your name and email address.',
         'Your products, uploaded documents, bot settings, message templates and campaigns.',
         'What is needed to connect your WhatsApp number. If you use the official WhatsApp API, your access token is stored encrypted.',
         'If you connect a Shopify shop: its name, address, currency, country and products, and an encrypted access token.',
@@ -113,7 +113,7 @@ const SECTIONS: { id: string; title: string; body: ReactNode }[] = [
         <Named items={[
           ['Meta (WhatsApp)', 'Carries every message between customers and businesses.'],
           ['Google (Gemini)', 'Writes the bot’s replies and turns voice messages into text. It receives customer messages, recent chat and order details, recordings, and the business’s products and policies. It receives customers’ pictures only if the business switched on finding products by picture.'],
-          ['Supabase', 'Stores our database and payment screenshots, in Ireland.'],
+          ['Supabase', 'Stores our database and payment screenshots, checks passwords and sends password reset emails, in Ireland.'],
           ['Railway', 'Runs our server, in the Netherlands, and stores the WhatsApp login of numbers connected with a QR code.'],
           ['Vercel', 'Delivers this website.'],
           ['Shopify', 'Only if the business connected its shop. Receives its orders, with the customer’s name, number and address.'],
