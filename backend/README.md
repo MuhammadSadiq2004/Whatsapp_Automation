@@ -42,12 +42,15 @@ Works after `migrations/016_photo_search.sql` has run, for shops that switch it 
 
 ## On a public server
 
+Step by step for Railway and Vercel: `docs/DEPLOY.md`.
+
 The server refuses to start when the first four are wrong.
 
 - `NODE_ENV=production`
 - `FRONTEND_URL` is the website's `https://` address. Only that site may call this server from a browser.
 - `TRUST_PROXY` is the number of proxies in front of this server (usually 1, or 0 for none). With a wrong number,
-  the limits on login attempts count the wrong visitor.
+  the limits on login attempts count the wrong visitor. On a host that gives the address in its own header, set
+  `CLIENT_IP_HEADER` instead (Railway: `x-real-ip`).
 - `WEBHOOK_ALLOW_PRIVATE_URLS` is not `true`.
 - Put it behind https (nginx, Caddy or your host does this).
 - Run **one** copy of it. WhatsApp logins, limits and the campaign sender live in this one process. A second copy

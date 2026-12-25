@@ -1,4 +1,8 @@
 const dev = process.env.NODE_ENV !== 'production'
+// The address is built into the pages. Without it, a public site would look for the backend on the visitor's own computer.
+if (process.env.VERCEL && !/^https:\/\/.+\/api$/.test(process.env.NEXT_PUBLIC_API_URL || '')) {
+  throw new Error('Set NEXT_PUBLIC_API_URL to the backend address, starting with https:// and ending in /api, then deploy again')
+}
 const apiOrigin = new URL(process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api').origin
 
 // What a page may load and talk to. Even if someone got a script into a page,

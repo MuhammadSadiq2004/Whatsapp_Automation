@@ -29,7 +29,7 @@ if (PRODUCTION) {
   const problems = [];
   if (!/^https:\/\//.test(FRONTEND_URL)) problems.push('FRONTEND_URL must be the public https:// address of the website');
   if (process.env.WEBHOOK_ALLOW_PRIVATE_URLS === 'true') problems.push('WEBHOOK_ALLOW_PRIVATE_URLS must not be true');
-  if (!/^\d+$/.test(process.env.TRUST_PROXY || '')) problems.push('TRUST_PROXY must be the number of proxies in front of this server (usually 1, or 0 for none)');
+  if (!process.env.CLIENT_IP_HEADER && !/^\d+$/.test(process.env.TRUST_PROXY || '')) problems.push('TRUST_PROXY must be the number of proxies in front of this server (usually 1, or 0 for none), or CLIENT_IP_HEADER the header your host puts the visitor address in');
   if (problems.length) {
     console.error(`❌ Not started. Fix these settings:\n- ${problems.join('\n- ')}`);
     process.exit(1);

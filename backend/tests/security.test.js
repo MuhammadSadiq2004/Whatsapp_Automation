@@ -170,6 +170,17 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   check('an endless answer is cut off', Date.now() - started < 3000, `${Date.now() - started} ms`);
   endless.closeAllConnections(); endless.close();
 
+  // ---------- behind a host that names the visitor in a header ----------
+  const guess = async (ip) => (await fetch(`${BASE}/api/login`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Real-IP': ip }, body: JSON.stringify({ email: 'nobody@example.com', password: 'wrong-password' }) })).status;
+  process.env.CLIENT_IP_HEADER = 'x-real-ip';
+  for (let i = 0; i < 10; i++) await guess('203.0.113.1');
+  const [blocked, other] = [await guess('203.0.113.1'), await guess('203.0.113.2')];
+  check('one visitor guessing passwords does not lock out another', blocked === 429 && other === 401, [blocked, other]);
+  delete process.env.CLIENT_IP_HEADER;
+  const ignored = [];
+  for (let i = 0; i < 11; i++) ignored.push(await guess(`203.0.113.${10 + i}`));
+  check('without that setting the header is ignored, so it can not be faked', ignored[10] === 429, ignored);
+
   // ---------- a public server with unsafe settings ----------
   const boot = (env) => spawnSync(process.execPath, [path.join(backend, 'server.js')], { env: { ...process.env, ...settings, PORT: '3982', NODE_ENV: 'production', ...env }, encoding: 'utf8', timeout: 20000 });
   const unsafe = boot({ SUPABASE_SERVICE_ROLE_KEY: 'unused', FRONTEND_URL: 'http://shop.example.com', WEBHOOK_ALLOW_PRIVATE_URLS: 'true', TRUST_PROXY: '' });

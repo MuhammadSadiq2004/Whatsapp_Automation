@@ -48,6 +48,12 @@ const limit = ({ max, windowMs, keyOf = (req) => req.tenant, onlyFailures = fals
   };
 };
 
+/**
+ * The visitor's own address. Some hosts (Railway) only promise it in a header of their own;
+ * CLIENT_IP_HEADER names it. Only for a header the host always sets itself: visitors could fake any other.
+ */
+const visitorIp = (req) => (process.env.CLIENT_IP_HEADER && req.get(process.env.CLIENT_IP_HEADER)) || req.ip;
+
 const notFound = (req, res) => res.status(404).json({ success: false, message: 'Not found' });
 
 /** Errors nobody handled, such as a body that isn't JSON. The details go to the log only. */
@@ -60,4 +66,4 @@ const errorHandler = (error, req, res, next) => {
   res.status(status).json({ success: false, message });
 };
 
-module.exports = { securityHeaders, createLimiter, limit, notFound, errorHandler };
+module.exports = { securityHeaders, createLimiter, limit, visitorIp, notFound, errorHandler };
