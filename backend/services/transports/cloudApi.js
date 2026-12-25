@@ -197,6 +197,14 @@ const fetchPhoneNumber = async (phoneNumberId, accessToken) => {
 };
 
 /**
+ * Ask Meta to deliver this business account's messages to our app. Without it a
+ * number can send, but nothing customers write ever reaches the webhook.
+ * Safe to repeat.
+ */
+const subscribeToMessages = (wabaId, accessToken) =>
+  graphRequest('POST', `${encodeURIComponent(wabaId)}/subscribed_apps`, accessToken);
+
+/**
  * Download a voice message or picture a customer sent. The webhook only gives
  * its id; Meta answers that with a link that needs the token too.
  */
@@ -229,6 +237,7 @@ module.exports = {
   markAsRead,
   downloadMedia,
   fetchPhoneNumber,
+  subscribeToMessages,
   GRAPH_VERSION,
   ERROR_OUTSIDE_24H_WINDOW,
   ERROR_MARKETING_OPTED_OUT

@@ -458,6 +458,8 @@ export interface CloudAccountResponse {
     setup: CloudSetupStatus;
   };
   message?: string;
+  /** Connected, but something may keep messages from arriving */
+  warning?: string | null;
 }
 
 /** Turn an API error into a readable message (uses `errors[]` when present). */

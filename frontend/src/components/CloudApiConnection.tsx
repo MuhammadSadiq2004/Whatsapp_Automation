@@ -68,7 +68,8 @@ export default function CloudApiConnection({ userUuid }: CloudApiConnectionProps
       setSetup(response.data.setup)
       setForm({ phone_number_id: '', waba_id: '', access_token: '' })
       setEditing(false)
-      toast.success('WhatsApp number connected', 'Messages to it are now answered by your bot.')
+      if (response.warning) setError(response.warning)
+      else toast.success('WhatsApp number connected', 'Messages to it are now answered by your bot.')
     } catch (err: any) {
       setError(err.message)
     } finally {
@@ -138,7 +139,7 @@ export default function CloudApiConnection({ userUuid }: CloudApiConnectionProps
               ))}
             </dl>
             <div className="flex flex-wrap gap-2">
-              <Button size="sm" onClick={() => setEditing(true)} disabled={saving}>Update access token</Button>
+              <Button size="sm" onClick={() => { setForm({ phone_number_id: account.phone_number_id, waba_id: account.waba_id || '', access_token: '' }); setEditing(true) }} disabled={saving}>Update access token</Button>
               <Button size="sm" variant="ghost" className="text-danger-ink hover:bg-danger-soft hover:text-danger-ink" onClick={handleDisconnect} loading={saving}>
                 Disconnect
               </Button>
@@ -158,9 +159,10 @@ export default function CloudApiConnection({ userUuid }: CloudApiConnectionProps
                     placeholder={account?.phone_number_id || 'e.g. 106540352242922'}
                   />
                 </Field>
-                <Field label="Business account ID" optional htmlFor="cloud-waba">
+                <Field label="Business account ID" htmlFor="cloud-waba">
                   <Input
                     id="cloud-waba"
+                    required
                     inputMode="numeric"
                     value={form.waba_id}
                     onChange={(e) => setForm({ ...form, waba_id: e.target.value })}

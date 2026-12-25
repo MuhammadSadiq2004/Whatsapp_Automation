@@ -34,6 +34,18 @@ const getCloudAccount = async (req, res) => {
   }
 };
 
+/** Have Meta send the number's messages here. Returns what went wrong, or null: sending works either way. */
+const turnOnDelivery = async (wabaId, accessToken) => {
+  if (!wabaId) return 'Add the Business account ID too. Without it, Meta may not pass on what customers write.';
+  try {
+    await cloudApi.subscribeToMessages(wabaId, accessToken);
+    return null;
+  } catch (error) {
+    console.error(`❌ Meta didn't turn on message delivery for business account ${wabaId}:`, error.message);
+    return `Meta didn't turn on message delivery, so the bot may not receive messages: ${error.message}`;
+  }
+};
+
 /**
  * PUT /api/whatsapp/:user_uuid/cloud
  * Body: { phone_number_id, waba_id?, access_token }
@@ -41,7 +53,7 @@ const getCloudAccount = async (req, res) => {
  */
 const saveCloudAccount = async (req, res) => {
   const phoneNumberId = String(req.body?.phone_number_id ?? '').trim();
-  const wabaId = String(req.body?.waba_id ?? '').trim();
+  let wabaId = String(req.body?.waba_id ?? '').trim();
   const accessToken = String(req.body?.access_token ?? '').trim();
 
   const errors = [];
@@ -71,6 +83,11 @@ const saveCloudAccount = async (req, res) => {
   }
 
   try {
+    if (!wabaId) {
+      // A new token for the same number: keep the business account ID
+      const saved = await whatsappAccountService.getAccountForTenant(req.tenant);
+      if (saved?.phone_number_id === phoneNumberId) wabaId = saved.waba_id || '';
+    }
     const account = await whatsappAccountService.saveCloudAccount(req.tenant, {
       phone_number_id: phoneNumberId,
       waba_id: wabaId || null,
@@ -78,10 +95,12 @@ const saveCloudAccount = async (req, res) => {
       ...details
     });
     await billing.claimNumber(req.tenant, details.display_phone_number);
+    const warning = await turnOnDelivery(wabaId, accessToken);
     console.log(`✅ Cloud API number ${details.display_phone_number || phoneNumberId} connected for ${req.tenant}`);
     res.status(200).json({
       success: true,
       message: 'WhatsApp number connected',
+      warning,
       data: { connected: true, account: whatsappAccountService.toPublic(account), setup: setupStatus() }
     });
   } catch (error) {

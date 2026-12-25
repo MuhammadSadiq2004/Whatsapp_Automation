@@ -32,6 +32,9 @@ const graph = http.createServer((req, res) => {
     const m = req.url.match(/^\/v25\.0\/(\d+)(\/messages)?/);
     if (!m) return send(404, { error: { message: 'Unknown path', code: 100 } });
     if (req.method === 'GET') return send(200, { display_phone_number: '+1 555-0100', verified_name: 'Test Pharmacy', id: m[1] });
+    if (req.url.endsWith('/subscribed_apps')) {
+      return m[1] === '999000999' ? send(403, { error: { message: 'No permission', code: 200 } }) : send(200, { success: true });
+    }
     if (json.status === 'read') return send(200, { success: true });
     if (json.to === '19990000000') return send(400, { error: { message: 'Re-engagement message', code: 131047 } });
     if (json.to === '15550009999' && flakyFailuresLeft > 0) { flakyFailuresLeft--; return send(500, { error: { message: 'Temporary', code: 1 } }); }
@@ -152,6 +155,17 @@ const waitFor = async (fn, ms = 5000) => {
     check('valid credentials -> connected with details from Meta',
       r.status === 200 && r.json.data.account.display_phone_number === '+1 555-0100' && r.json.data.account.verified_name === 'Test Pharmacy', r.json);
     check('access token never returned to the browser', !r.text.includes(GOOD_TOKEN) && !('access_token_encrypted' in r.json.data.account), r.text);
+
+    const subscribed = () => graphCalls.filter((c) => c.method === 'POST' && c.url.endsWith('/subscribed_apps')).map((c) => c.url);
+    check('Meta is asked to deliver its messages', r.json.warning === null && subscribed().join() === '/v25.0/102290129340398/subscribed_apps', subscribed());
+
+    const put = (waba_id) => api('PUT', `/api/whatsapp/${A}/cloud`, { token: tokenFor(A), body: { phone_number_id: PHONE_ID_A, waba_id, access_token: GOOD_TOKEN } });
+    r = await put(undefined);
+    check('a new token without the business account ID keeps the saved one',
+      r.json.data.account.waba_id === '102290129340398' && r.json.warning === null && subscribed().length === 2, r.json);
+    r = await put('999000999');
+    check('Meta refuses delivery -> connected, with a warning', r.status === 200 && r.json.data.connected && /No permission/.test(r.json.warning), r.json);
+    await put('102290129340398');
 
     const [row] = await q('SELECT * FROM whatsapp_accounts');
     check('token stored encrypted, not in plain text', row.access_token_encrypted.startsWith('v1:') && !row.access_token_encrypted.includes(GOOD_TOKEN), row.access_token_encrypted);
