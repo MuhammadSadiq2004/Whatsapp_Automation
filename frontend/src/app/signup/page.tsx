@@ -176,6 +176,9 @@ export default function SignUpPage() {
             <span>I&apos;ll only message customers who agreed to hear from my business, and follow WhatsApp&apos;s Business Policy.</span>
           </label>
           {errors.agreeToTerms && <p id="agreeToTerms-error" role="alert" className="text-[13px] text-danger-ink mt-1.5 ml-7">{errors.agreeToTerms}</p>}
+          <p className="text-sm text-muted mt-3">
+            Our <a href="/privacy" target="_blank" className="link">privacy policy<span className="sr-only"> (opens in a new tab)</span></a> explains what we store and how to have it deleted.
+          </p>
         </div>
 
         <Button type="submit" variant="primary" size="lg" loading={loading} className="w-full">

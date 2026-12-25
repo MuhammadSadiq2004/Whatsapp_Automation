@@ -8,6 +8,7 @@ const LINKS = [
   { label: 'Setup guide', href: '/help' },
   { label: 'Contact', href: '/help#contact' },
   { label: 'About', href: '/about' },
+  { label: 'Privacy', href: '/privacy' },
   { label: 'Log in', href: '/login' },
 ];
 
