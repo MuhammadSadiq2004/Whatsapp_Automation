@@ -35,6 +35,7 @@ const FAQS = [
 const CONTACT = [
   { label: 'Email', value: 'mstariq.bese23seecs@seecs.edu.pk', link: 'mailto:mstariq.bese23seecs@seecs.edu.pk' },
   { label: 'Email', value: 'msfaisal.bese23seecs@seecs.edu.pk', link: 'mailto:msfaisal.bese23seecs@seecs.edu.pk' },
+  { label: 'Email', value: 'ijazabd41@gmail.com', link: 'mailto:ijazabd41@gmail.com' },
   { label: 'Phone', value: '+92 308 2952571', link: 'tel:+923082952571' },
   { label: 'WhatsApp', value: '+92 308 2952571', link: 'https://wa.me/923082952571' },
   { label: 'Address', value: 'SEECS, NUST, Islamabad', link: null },
