@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 };
 
 // Change this date whenever the text below changes.
-const UPDATED = '25 December 2026';
+const UPDATED = '26 December 2026';
 const EMAIL = 'ijazabd41@gmail.com';
 const Email = () => <a href={`mailto:${EMAIL}`} className="link break-words">{EMAIL}</a>;
 
@@ -112,7 +112,7 @@ const SECTIONS: { id: string; title: string; body: ReactNode }[] = [
         <p>We use these companies to run Karoobaat. Each gets only what its part needs, and handles it under its own terms.</p>
         <Named items={[
           ['Meta (WhatsApp)', 'Carries every message between customers and businesses.'],
-          ['Google (Gemini)', 'Writes the bot’s replies and turns voice messages into text. It receives customer messages, recent chat and order details, recordings, and the business’s products and policies. It receives customers’ pictures only if the business switched on finding products by picture.'],
+          ['Google (Gemini)', 'Writes the bot’s replies and turns voice messages into text. It receives customer messages, recent chat and order details, recordings, and the business’s products and policies. It receives customers’ pictures only if the business switched on finding products by picture. It also receives what you write in the “Ask us” chat on this website. We don’t store that chat: it stays in your browser until you close the tab.'],
           ['Supabase', 'Stores our database and payment screenshots, checks passwords and sends password reset emails, in Ireland.'],
           ['Railway', 'Runs our server, in the Netherlands, and stores the WhatsApp login of numbers connected with a QR code.'],
           ['Vercel', 'Delivers this website.'],

@@ -14,7 +14,7 @@ const LINKS = [
 
 const Footer = () => (
   <footer className="deep border-t border-line">
-    <div className="page py-10">
+    <div className="page pt-10 pb-24 lg:pb-10">{/* Room for the support chat button on small screens */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
         <Link href="/" className="flex items-center h-11 w-fit rounded-lg"><Logo /></Link>
         <nav aria-label="Footer">

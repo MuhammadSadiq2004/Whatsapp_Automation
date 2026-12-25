@@ -17,6 +17,7 @@ const whatsappService = require('./services/whatsappService');
 const shopifyRoutes = require('./routes/shopifyRoutes');
 const billingRoutes = require('./routes/billingRoutes');
 const alertRoutes = require('./routes/alertRoutes');
+const supportRoutes = require('./routes/supportRoutes');
 const shopifySync = require('./services/shopifySyncService');
 const shopifyOrders = require('./services/shopifyOrderService');
 const { securityHeaders, notFound, errorHandler } = require('./middleware/security');
@@ -57,6 +58,8 @@ app.use((req, res, next) => {
 });
 
 // Routes
+// Public and without a login, so before the routes that ask for one
+app.use('/api', supportRoutes);
 app.use('/api', registerRoutes);
 app.use('/api', loginRoutes);
 app.use('/api', chatbotRoutes);

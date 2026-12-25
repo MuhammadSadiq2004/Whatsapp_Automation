@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import Header from './Header';
 import Footer from './Footer';
+import SupportChat from './SupportChat';
 
 /** Header, content and footer for every page outside the dashboard. */
 export default function PublicPage({ children }: { children: ReactNode }) {
@@ -9,6 +10,7 @@ export default function PublicPage({ children }: { children: ReactNode }) {
       <Header />
       <main id="main" className="flex-1">{children}</main>
       <Footer />
+      <SupportChat />
     </div>
   );
 }
