@@ -327,6 +327,7 @@ const handleInbound = async (inbound) => {
         contactName,
         body: unsupported ? '' : body,
         photo,
+        unseenPicture: media?.kind === 'image' && !photo,
         buttonId
       });
       reply = outcome.text;

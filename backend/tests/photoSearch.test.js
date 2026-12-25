@@ -183,6 +183,11 @@ const finds = (same, similar = [], kind = 'product') => (names) => {
     check('off by default: no photo is sent anywhere', await photoSearch.indexDue() === 0 && photoRequests.length === 0 && embedded === 0);
     out = await picture(C1, 'likeRed');
     check('and customers\' pictures aren\'t either', /only read text and voice/.test(textOf(out[0])) && looks.length === 0 && embedded === 0, out);
+    chat = { intent: 'question', reply: 'I can\'t see pictures. Which product is it?' };
+    await picture(C1, 'likeRed', 'Something like this');
+    check('a picture with words: the AI is told it came and can\'t be seen', /sent a picture with this message, but you can't see it/.test(chats.at(-1).systemInstruction) && looks.length === 0 && embedded === 0, chats.at(-1));
+    await say(C1, 'hello', chat);
+    check('and it never asks for a picture it can\'t see', /never ask the customer to send one/.test(chats.at(-1).systemInstruction) && !/sent a picture with this message/.test(chats.at(-1).systemInstruction));
     r = await settings({ match_photos: true });
     check('it can be switched on', r.status === 200 && r.json.data.match_photos === true, r.json);
     check('only true or false', (await settings({ match_photos: 'yes' })).status === 400);
@@ -226,7 +231,7 @@ const finds = (same, similar = [], kind = 'product') => (names) => {
     check('sizes that share a photo or page are compared once', look.pictures.filter((p) => /Rose/.test(p.label)).length <= 2);
     check('sold out ones are left out', !look.pictures.some((p) => /Rose Kurta - S/.test(p.label)), look.pictures.map((p) => p.label));
     check('the Inbox says what the picture showed', (await lastIn(C1)).body === '[Picture: red cotton kurta]' && (await lastIn(C1)).message_type === 'image', await lastIn(C1));
-    check('it counts as one message of the plan', Number((await q('SELECT messages_used FROM subscriptions WHERE user_uuid=$1', [A]))[0]?.messages_used) === 3, await q('SELECT messages_used FROM subscriptions'));
+    check('it counts as one message of the plan', Number((await q('SELECT messages_used FROM subscriptions WHERE user_uuid=$1', [A]))[0]?.messages_used) === 5, await q('SELECT messages_used FROM subscriptions'));
 
     out = await say(C1, 'I want 1 of this', (refs) => ({ intent: 'order', order_items: [{ product_ref: refs['Red Kurta'], quantity: 1 }] }));
     check('they can order it with the next message', /Red Kurta/.test(textOf(out[0])) && /\[Picture: red cotton kurta\]/.test(chats.at(-1).prompt) && /This looks like the one/.test(chats.at(-1).prompt), out);
@@ -267,7 +272,7 @@ const finds = (same, similar = [], kind = 'product') => (names) => {
     check('with a question the AI answers, knowing what is in the picture', textOf(out[0]) === 'Yes, in large too.' && out.length === 2 && prompt.includes(`The same product: ${red}\n`) && /CUSTOMER'S PICTURE/.test(chats.at(-1).systemInstruction), prompt);
     check('the words stay in the Inbox as written', (await lastIn(C3)).body === 'Do you have this in large? <b>');
     await say(C3, 'thanks', {});
-    check('other messages don\'t mention a picture', !/CUSTOMER'S PICTURE \(/.test(chats.at(-1).prompt) && !/sent a picture with this message/.test(chats.at(-1).systemInstruction));
+    check('other messages don\'t mention a picture', !/CUSTOMER'S PICTURE \(/.test(chats.at(-1).prompt) && !/sent a picture with this message|can't see pictures here/.test(chats.at(-1).systemInstruction));
 
     // ---------- payments ----------
     await settings({ ask_payment: true, payment_details: 'Easypaisa 0300 0000000' });

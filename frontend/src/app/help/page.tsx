@@ -167,7 +167,7 @@ const FAQ = [
 ]
 
 const CONTACT = [
-  { label: 'Email us', href: 'mailto:mstariq.bese23seecs@seecs.edu.pk' },
+  { label: 'Email us', href: 'mailto:ijazabd41@gmail.com' },
   { label: 'Message us on WhatsApp', href: 'https://wa.me/923082952571' },
 ]
 
