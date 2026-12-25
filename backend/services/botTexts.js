@@ -75,6 +75,8 @@ const en = {
   toSeeIt: ' to see it',
   orMore: ', or *more* for the next ones',
   from: (price) => `from ${price}`,
+  available: 'Available',
+  whichVersion: (name) => `Which *${name}* would you like?`,
   soldOutMark: 'sold out',
   of: 'of'
 };
@@ -150,6 +152,8 @@ const roman = {
   toSeeIt: '',
   orMore: ', ya mazeed ke liye *more* likhein',
   from: (price) => `${price} se shuru`,
+  available: 'Dastiyab',
+  whichVersion: (name) => `*${name}* mein kaunsa chahiye?`,
   soldOutMark: 'khatam',
   of: '/'
 };
@@ -224,6 +228,8 @@ const ur = {
   toSeeIt: '',
   orMore: '، یا مزید کے لیے *more* لکھیں',
   from: (price) => `${price} سے شروع`,
+  available: 'دستیاب',
+  whichVersion: (name) => `*${name}* میں کون سا چاہیے؟`,
   soldOutMark: 'ختم',
   of: '/'
 };

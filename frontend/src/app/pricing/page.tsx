@@ -106,7 +106,7 @@ export default function PricingPage() {
                 </div>
                 <div className="py-4">
                   <dt className="font-semibold">Replies and order updates on WhatsApp</dt>
-                  <dd className="mt-0.5 text-muted">Meta gives each number 1,000 free messages a month and charges for each one after that. An answer with product photos is several messages to Meta.</dd>
+                  <dd className="mt-0.5 text-muted">Meta gives each number 1,000 free messages a month and charges for each one after that. An answer about one product is one message. Each extra photo is one more. You can see how many you’ve used.</dd>
                 </div>
                 <div className="pt-4 pb-2">
                   <dt className="font-semibold">Campaign messages on WhatsApp</dt>

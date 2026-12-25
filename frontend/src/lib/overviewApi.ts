@@ -22,9 +22,14 @@ export interface ActivityItem {
   href: string
 }
 
+/** Meta's free messages on the shop's number, this month */
+export interface MetaUsage { used: number; free: number }
+
 export interface Overview {
   days: number
   whatsapp: { connected: boolean; via: 'cloud_api' | 'baileys' | null; number: string | null }
+  /** null without the official WhatsApp connection */
+  meta?: MetaUsage | null
   numbers: {
     customers: number
     incoming: number
@@ -59,6 +64,10 @@ async function get<T>(path: string): Promise<T> {
 
 export function getOverview(userUuid: string) {
   return get<Overview>(`/overview/${encodeURIComponent(userUuid)}`)
+}
+
+export function getMetaUsage(userUuid: string) {
+  return get<MetaUsage | null>(`/overview/${encodeURIComponent(userUuid)}/meta`)
 }
 
 export interface Badges {

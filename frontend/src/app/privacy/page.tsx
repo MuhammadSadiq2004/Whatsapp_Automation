@@ -116,6 +116,7 @@ const SECTIONS: { id: string; title: string; body: ReactNode }[] = [
           ['Supabase', 'Stores our database and payment screenshots, checks passwords and sends password reset emails, in Ireland.'],
           ['Railway', 'Runs our server, in the Netherlands, and stores the WhatsApp login of numbers connected with a QR code.'],
           ['Vercel', 'Delivers this website.'],
+          ['The maker of your browser', 'Only if you turn on alerts. Google, Apple, Mozilla or Microsoft carries them to your device, encrypted so that it can’t read them.'],
           ['Shopify', 'Only if the business connected its shop. Receives its orders, with the customer’s name, number and address.'],
         ]} />
         <p>
@@ -170,7 +171,7 @@ const SECTIONS: { id: string; title: string; body: ReactNode }[] = [
   {
     id: 'browser',
     title: 'What this website keeps in your browser',
-    body: <p>Your login, and choices such as dark mode. We don’t use advertising or tracking cookies.</p>,
+    body: <p>Your login, and choices such as dark mode or alerts. We don’t use advertising or tracking cookies.</p>,
   },
   {
     id: 'changes',

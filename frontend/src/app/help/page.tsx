@@ -113,6 +113,10 @@ const FAQ = [
         a: 'The bot sends a priced summary and the customer replies YES. The order then appears in Orders, marked New. To message customers when you move an order along, open WhatsApp & bot and switch on “Tell customers when their order moves on” in the bot’s settings.',
       },
       {
+        q: 'Can I get an alert when an order arrives?',
+        a: 'Yes. Open the menu under your name, choose “Alerts on this device” and turn them on. You get a notification for each new order and each customer who needs a person, also while Karoobaat is closed. Do this on every phone or computer that should get them. On an iPhone, first add Karoobaat to your Home Screen from Safari’s Share menu and open it from there.',
+      },
+      {
         q: 'How do customers pay?',
         a: 'Open WhatsApp & bot, switch on “Send my payment details after each order” and write down your Easypaisa, JazzCash or bank details. The bot sends them after an order and asks for a screenshot. It appears with the order in Orders. Check in your own account that the money arrived, then choose “Payment received” or “Not received”. The bot never marks an order as paid by itself.',
       },
@@ -152,7 +156,7 @@ const FAQ = [
       },
       {
         q: 'Does Meta charge me for WhatsApp messages too?',
-        a: 'Yes, on the official connection. That bill comes from Meta and is separate from your plan. Each number gets 1,000 free replies and order updates a month, and Meta charges for each one after that. Campaign messages are charged from the first one. Add a payment method in WhatsApp Manager, or Meta stops delivering your replies when the free ones are used up.',
+        a: 'Yes, on the official connection. That bill comes from Meta and is separate from your plan. Each number gets 1,000 free replies and order updates a month, and Meta charges for each one after that. Campaign messages are charged from the first one. Add a payment method in WhatsApp Manager, or Meta stops delivering your replies when the free ones are used up. Plan and billing shows how many you have used this month.',
       },
       {
         q: 'What happens when my free trial or plan runs out?',

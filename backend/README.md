@@ -40,6 +40,17 @@ Works after `migrations/016_photo_search.sql` has run, for shops that switch it 
   50 pictures a day per shop. A restart of the server starts that count again.
 - Use a paid Gemini key for real customers: Google may use what is sent with a free one to improve its products.
 
+## How the bot finds products
+
+`services/productSearchService.js` picks the products the AI sees. Up to 80 are all sent. A bigger shop is searched by
+the words of the message and chat, category and budget; if the AI's own words for it ("joote" is "shoes") find
+something better, it answers a second time. Sizes and colours of one product count as one.
+
+## Alerts for the shop owner
+
+Works after `migrations/018_owner_alerts.sql` has run. The owner turns alerts on per device, and gets one for a new
+order and when a customer needs a person. The signing key comes from `TOKEN_ENCRYPTION_KEY`, so there is nothing to set.
+
 ## On a public server
 
 Step by step for Railway and Vercel: `docs/DEPLOY.md`.

@@ -28,6 +28,8 @@ const { createLimiter } = require('../middleware/security');
 const MAX_TEXT_LENGTH = 4096; // WhatsApp's limit for one text message
 const MAX_BUTTON_TEXT = 1024; // ...and for a message with buttons, or a caption
 
+const ERROR_MEDIA_UPLOAD = 131053; // Meta couldn't fetch or use a photo we sent
+
 // More than this from one customer isn't a normal chat; then the bot stops and staff see it in the Inbox
 const CONTACT_MAX = 30;
 const contactLimit = createLimiter({ max: CONTACT_MAX, windowMs: 5 * 60 * 1000 });
@@ -304,6 +306,7 @@ const handleInbound = async (inbound) => {
   let reply;
   let buttons = [];
   let cards = [];
+  let joinable = false;
   let intent = null;
   // Saying sorry isn't an answer, so it isn't counted
   const unread = voiceError || (unsupported && photoError);
@@ -333,6 +336,7 @@ const handleInbound = async (inbound) => {
       reply = outcome.text;
       buttons = outcome.buttons || [];
       cards = outcome.cards || [];
+      joinable = outcome.joinable;
       intent = outcome.intent;
       // Keep what the AI understood on the customer's message
       await updateMessage(stored.id, {
@@ -361,7 +365,16 @@ const handleInbound = async (inbound) => {
 
   try {
     const channel = { tenant, provider, account, conversationId: conversation.id, replyTo, intent };
-    await sendText({ ...channel, text: reply, buttons }).catch((error) => { failed = true; throw error; });
+    const sendFirst = (message) => sendText({ ...channel, ...message }).catch((error) => { failed = true; throw error; });
+    // Meta charges for each message, so the answer goes under the first photo if it fits there
+    const joined = joinable && cards.length && !buttons.length ? `${reply}\n\n${cards[0].text}` : '';
+    if (joined && joined.length <= MAX_BUTTON_TEXT) {
+      const [{ image_url: imageUrl }] = cards;
+      cards = cards.slice(1);
+      await sendText({ ...channel, text: joined, imageUrl }).catch(() => sendFirst({ text: joined }));
+    } else {
+      await sendFirst({ text: reply, buttons });
+    }
     for (const card of cards) {
       // If the picture can't be sent, the customer still gets the details
       await sendText({ ...channel, text: card.text, imageUrl: card.image_url }).catch(() => sendText({ ...channel, text: card.text }));
@@ -392,7 +405,7 @@ const handleStatus = async ({ tenant, externalId, status, timestamp, errors }) =
 
   const { data: message, error } = await supabase
     .from('chatbot_messages')
-    .select('id, status')
+    .select('id, status, conversation_id, body, intent, message_type')
     .eq('user_uuid', tenant)
     .eq('external_id', externalId)
     .maybeSingle();
@@ -413,6 +426,13 @@ const handleStatus = async ({ tenant, externalId, status, timestamp, errors }) =
     patch.error = first ? `${first.code || ''} ${first.title || first.message || ''}`.trim() : 'Delivery failed';
   }
   await updateMessage(message.id, patch);
+
+  // Meta fetches a photo only after accepting the message. If it can't use it, the customer
+  // got nothing at all, so the words are sent on their own.
+  if (isFailure && message.message_type === 'image' && errors?.some((e) => Number(e.code) === ERROR_MEDIA_UPLOAD)) {
+    const channel = await loadChannel(tenant, message.conversation_id);
+    await sendText({ ...channel, text: message.body, intent: message.intent }).catch(() => {}); // stored as 'failed'
+  }
 };
 
 /**

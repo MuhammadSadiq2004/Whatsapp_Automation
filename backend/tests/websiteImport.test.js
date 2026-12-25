@@ -245,7 +245,8 @@ const variant = (title, price, available = true) => ({ title, price, available }
     check('and still has it when the customer says "that one"', /\| zebra mug \|/i.test(lastPrompt));
     await ask('%_,)(name.eq.x');
     check('symbols in a message are harmless', /^P1 \|/m.test(lastPrompt));
-    check('the list never grows past 200', (lastPrompt.match(/^P\d+ \|/gm) || []).length === 200);
+    const listed = (lastPrompt.match(/^P\d+ \|/gm) || []).length;
+    check('only a part of a big catalog goes to the AI', listed >= 30 && listed <= 60, listed);
   } catch (e) {
     console.error(e);
     failures++;

@@ -16,5 +16,6 @@ router.get('/tickets/:user_uuid', ownAccount, inboxController.listTickets);
 router.get('/analytics/:user_uuid/support', ownAccount, analyticsController.getSupportAnalytics);
 router.get('/overview/:user_uuid', ownAccount, analyticsController.getOverview);
 router.get('/overview/:user_uuid/badges', ownAccount, analyticsController.getBadges);
+router.get('/overview/:user_uuid/meta', ownAccount, analyticsController.getMetaUsage);
 
 module.exports = router;

@@ -176,7 +176,39 @@ const buttonsOf = (m) => (m?.interactive?.action?.buttons || []).map((b) => b.re
     failImages = true;
     out = await say(C2, 'show me the tee', (refs) => ({ intent: 'question', reply: 'Sure.', show_products: [refs['Classic Tee']] }));
     failImages = false;
-    check('if the photo fails the details still arrive as text', out.length === 2 && /^\*Classic Tee\*/.test(out[1].text?.body || ''), out);
+    check('if the photo fails the answer and the details still arrive, as one text', out.length === 1 && /^Sure\.\n\n\*Classic Tee\*/.test(out[0].text?.body || ''), out);
+
+    // Meta charges for each message
+    const showTee = (reply) => say(C2, 'show me the tee', (refs) => ({ intent: 'question', reply, show_products: [refs['Classic Tee']] }));
+    out = await showTee('Here it is.');
+    check('an answer about one product is a single message', out.length === 1 && out[0].type === 'image' && /^Here it is\.\n\n\*Classic Tee\*/.test(out[0].image.caption), out);
+    const photoId = `wamid.DOUT${sent.length}`;
+    out = await showTee('Long. '.repeat(170));
+    check('an answer too long for a caption stays its own message', out.length === 2 && out[0].type === 'text' && /^\*Classic Tee\*/.test(out[1].image?.caption || ''), out);
+
+    const receipt = async (id, status, code) => {
+      const raw = JSON.stringify({ object: 'whatsapp_business_account', entry: [{ changes: [{ field: 'messages', value: {
+        metadata: { phone_number_id: PHONE_ID }, statuses: [{ id, status, timestamp: String(Math.floor(Date.now() / 1000)), ...(code ? { errors: [{ code, title: 'x' }] } : {}) }] } }] }] });
+      await fetch(`${BASE}/api/webhook/whatsapp`, { method: 'POST', body: raw, headers: { 'Content-Type': 'application/json', 'X-Hub-Signature-256': 'sha256=' + crypto.createHmac('sha256', APP_SECRET).update(raw).digest('hex') } });
+      await sleep(250);
+    };
+    const sentBefore = sent.length;
+    await receipt(photoId, 'failed', 131053);
+    await receipt(photoId, 'failed', 131053);
+    check('a photo Meta could not use later is replaced by its words, once', sent.length === sentBefore + 1 && /^Here it is\.\n\n\*Classic Tee\*/.test(sent.at(-1).text?.body || ''), sent.slice(sentBefore));
+
+    // ---------- Meta's free messages ----------
+    const { monthStart } = require(path.join(backend, 'services', 'metaUsageService.js'));
+    check('the month starts at midnight in Pakistan', monthStart(new Date('2026-12-31T19:30:00Z')).toISOString() === '2026-12-31T19:00:00.000Z' && monthStart(new Date('2026-12-31T18:30:00Z')).toISOString() === '2026-11-30T19:00:00.000Z');
+    const metaUsed = async () => (await api('GET', `/api/overview/${A}/meta`)).json.data;
+    const start = await metaUsed();
+    await receipt(`wamid.DOUT${sent.length}`, 'delivered');
+    await receipt(`wamid.DOUT${sent.length}`, 'read');
+    await q(`INSERT INTO chatbot_messages (conversation_id, user_uuid, sender, direction, body, provider, status, created_at)
+      SELECT conversation_id, user_uuid, 'bot', 'outgoing', 'old', 'cloud_api', 'read', now() - interval '40 days' FROM chatbot_messages LIMIT 1`);
+    const after = await metaUsed();
+    check('only messages delivered this month count, once each', start.used === 0 && after.used === 1 && after.free === 1000, { start, after });
+    check('a shop without the official connection has no Meta counter', (await api('GET', `/api/overview/${B}/meta`, null, B)).json.data === null);
 
     const { downloadImage } = require(path.join(backend, 'services', 'imageService.js'));
     const refused = async (url) => downloadImage(url).then(() => null, (e) => e.message);
@@ -190,7 +222,7 @@ const buttonsOf = (m) => (m?.interactive?.action?.buttons || []).map((b) => b.re
     next = (refs) => ({ intent: 'question', reply: 'Sure.', show_products: [refs['Classic Tee']] });
     await messagingService.handleInbound({ tenant: A, provider: 'baileys', contactPhone: '923004444444', replyTo: '923004444444@s.whatsapp.net', body: 'show tee', externalId: 'QIN1' });
     delete process.env.WEBHOOK_ALLOW_PRIVATE_URLS;
-    check('QR connection: the photo itself is sent with its caption', qr[0] === 'Sure.' && Buffer.isBuffer(qr[1]?.image) && /^\*Classic Tee\*/.test(qr[1].caption), qr);
+    check('QR connection: the photo itself is sent with its caption', qr.length === 1 && Buffer.isBuffer(qr[0]?.image) && /^Sure\.\n\n\*Classic Tee\*/.test(qr[0].caption), qr);
 
     // ---------- settings ----------
     r = await api('GET', `/api/bot-settings/${A}`);

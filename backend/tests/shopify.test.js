@@ -55,7 +55,13 @@ const until = async (test, ms = 8000) => { for (const end = Date.now() + ms; Dat
     const conversation = (await q(`INSERT INTO chatbot_conversations (user_uuid, contact_phone) VALUES ($1,$2) ON CONFLICT (user_uuid, contact_phone) DO UPDATE SET contact_phone = EXCLUDED.contact_phone RETURNING *`, [A, phone]))[0];
     return bot.generateReply({ tenant: A, conversation, contactPhone: phone, contactName: 'Sana Malik', body });
   };
-  const refOf = (name) => new RegExp(`^(P\\d+) \\| ${name.replace(/[()]/g, '\\$&')} \\|`, 'm').exec(prompt)?.[1];
+  /** The ref of a product, or of one size of it: "Linen Shirt - L" */
+  const refOf = (name) => {
+    const [item, version] = name.replace(/[()]/g, '\\$&').split(' - ');
+    const line = new RegExp(`^(P\\d+) \\| ${item} \\|.*$`, 'm').exec(prompt);
+    const versions = line?.[0].split('| versions: ')[1];
+    return versions ? new RegExp(`(P\\d+\\.\\d+) ${version}(?= \\(|;|$)`).exec(versions)?.[1] : line?.[1];
+  };
   /** Order through the bot, from the first message to the YES */
   const order = async (phone, name, quantity, address = 'House 12, Street 4, Gulberg, Lahore') => {
     await say(phone, 'hello');

@@ -85,16 +85,6 @@ const buildMenu = (products) => {
   return menu;
 };
 
-/** The bot works without categories, so a failure here only means it doesn't offer them. */
-const loadMenu = async (tenant) => {
-  try {
-    return buildMenu(await loadProducts(tenant));
-  } catch (error) {
-    console.error('Categories not loaded:', error.message);
-    return null;
-  }
-};
-
 const findCategory = (menu, name) => {
   const key = sameKey(name || '');
   return (key && menu?.find((c) => sameKey(c.name) === key)) || null;
@@ -235,4 +225,4 @@ const save = async (tenant, categories) => {
   return changes.length;
 };
 
-module.exports = { cleanCategory, loadMenu, buildMenu, findCategory, menuText, itemsText, readChoice, suggest, save, MAX_NAME };
+module.exports = { cleanCategory, loadProducts, groupVersions, buildMenu, findCategory, menuText, itemsText, readChoice, suggest, save, MAX_NAME };

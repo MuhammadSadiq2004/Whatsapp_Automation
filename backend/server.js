@@ -16,6 +16,7 @@ const webhookService = require('./services/webhookService');
 const whatsappService = require('./services/whatsappService');
 const shopifyRoutes = require('./routes/shopifyRoutes');
 const billingRoutes = require('./routes/billingRoutes');
+const alertRoutes = require('./routes/alertRoutes');
 const shopifySync = require('./services/shopifySyncService');
 const shopifyOrders = require('./services/shopifyOrderService');
 const { securityHeaders, notFound, errorHandler } = require('./middleware/security');
@@ -65,6 +66,7 @@ app.use('/api', webhookSettingsRoutes);
 app.use('/api', whatsappWebhookRoutes);
 app.use('/api', shopifyRoutes);
 app.use('/api', billingRoutes);
+app.use('/api', alertRoutes);
 
 // Health check endpoint
 app.get('/health', (req, res) => {

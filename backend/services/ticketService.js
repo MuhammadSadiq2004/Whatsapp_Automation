@@ -1,5 +1,6 @@
 const supabase = require('../config/supabase');
 const webhookService = require('./webhookService');
+const alertService = require('./alertService');
 const { textsFor } = require('./botTexts');
 
 /**
@@ -95,7 +96,10 @@ const updateTicket = async (id, patch) => {
   const { data, error } = await supabase.from('tickets').update(patch).eq('id', id).select().single();
   if (error) fail(error, 'update ticket');
   // Every escalation and resolution goes through here
-  if (patch.needs_human === true) webhookService.emit(data.user_uuid, 'ticket.escalated', data);
+  if (patch.needs_human === true) {
+    webhookService.emit(data.user_uuid, 'ticket.escalated', data);
+    alertService.needsPerson(data);
+  }
   if (patch.status === 'resolved') webhookService.emit(data.user_uuid, 'ticket.resolved', data);
   return data;
 };

@@ -6,7 +6,9 @@ import Link from 'next/link'
 import { clearSession, getStoredUser, type StoredUser } from '@/lib/auth'
 import { PLAN_CHANGED } from '@/lib/billingApi'
 import { getBadges, type Badges } from '@/lib/overviewApi'
+import { turnOffAlerts } from '@/lib/alerts'
 import {
+  Bell,
   Book,
   Bot,
   ChartLine,
@@ -26,6 +28,7 @@ import {
   X,
 } from '../Icons'
 import { APP_NAME, Logo, LogoMark } from '../Logo'
+import { AlertsDialog } from '../OwnerAlerts'
 import { planNotice } from '../PlanUsage'
 import { Avatar, ButtonLink, cn } from '../ui'
 import { FeedbackProvider } from '../ui/feedback'
@@ -120,7 +123,7 @@ function PlanBanner({ plan }: { plan?: Badges['plan'] }) {
   )
 }
 
-function UserMenu({ user, onLogout }: { user: StoredUser; onLogout: () => void }) {
+function UserMenu({ user, onLogout, onAlerts }: { user: StoredUser; onLogout: () => void; onAlerts: () => void }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
@@ -169,6 +172,9 @@ function UserMenu({ user, onLogout }: { user: StoredUser; onLogout: () => void }
         <Link href="/dashboard/billing" onClick={() => setOpen(false)} className="tap flex items-center gap-2.5 px-2.5 h-9 rounded-lg text-sm text-ink hover:bg-subtle">
           <CreditCard className="w-4 h-4 text-muted" /> Plan and billing
         </Link>
+        <button onClick={() => { setOpen(false); trigger.current?.focus(); onAlerts() }} className="tap w-full flex items-center gap-2.5 px-2.5 h-9 rounded-lg text-sm text-ink hover:bg-subtle">
+          <Bell className="w-4 h-4 text-muted" /> Alerts on this device
+        </button>
         <Link href="/dashboard/webhooks" onClick={() => setOpen(false)} className="tap flex items-center gap-2.5 px-2.5 h-9 rounded-lg text-sm text-ink hover:bg-subtle">
           <Webhook className="w-4 h-4 text-muted" /> Webhooks
         </Link>
@@ -200,6 +206,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
   const pathname = usePathname()
   const router = useRouter()
   const [drawerOpen, setDrawerOpen] = useState(false)
+  const [alertsOpen, setAlertsOpen] = useState(false)
   const drawer = useRef<HTMLElement>(null)
   const [user, setUser] = useState<StoredUser | null>(null)
   const [badges, setBadges] = useState<Badges>({ needs_human: 0 })
@@ -258,7 +265,9 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
     }
   }, [drawerOpen])
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    // Whoever uses this browser next must not get this shop's alerts. Logging out doesn't wait long for it.
+    if (user) await Promise.race([turnOffAlerts(user.email).catch(() => {}), new Promise((r) => setTimeout(r, 2000))])
     clearSession()
     router.push('/login')
   }
@@ -322,7 +331,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
       {nav}
       <div className="p-3 border-t border-line">
         <PlanStatus plan={badges.plan} />
-        <UserMenu user={user} onLogout={handleLogout} />
+        <UserMenu user={user} onLogout={handleLogout} onAlerts={() => { setDrawerOpen(false); setAlertsOpen(true) }} />
       </div>
     </div>
   )
@@ -362,6 +371,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
           </main>
         </div>
       </div>
+      {alertsOpen && <AlertsDialog user={user.email} onClose={() => setAlertsOpen(false)} />}
     </FeedbackProvider>
   )
 }

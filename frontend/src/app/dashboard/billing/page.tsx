@@ -7,6 +7,7 @@ import { cancelPayment, getBilling, getQuote, money, shortDate, submitPayment, t
 import CopyButton from '@/components/CopyButton'
 import { CreditCard } from '@/components/Icons'
 import MessageCounting from '@/components/MessageCounting'
+import MetaUsage from '@/components/MetaUsage'
 import { UsageBar } from '@/components/PlanUsage'
 import Slip, { SlipHead } from '@/components/Slip'
 import { Alert, Badge, Button, ButtonLink, EmptyState, Field, Input, LoadingRows, Modal, PageHeader, type Tone } from '@/components/ui'
@@ -156,7 +157,7 @@ export default function BillingPage() {
         <PageHeader title="Plan and billing" />
         {error ? <Alert tone="danger" title="Couldn’t load your plan" action={<Button size="sm" onClick={load}>Try again</Button>}>{error}</Alert>
           : !billing ? <LoadingRows rows={3} />
-          : <EmptyState icon={CreditCard} title="Nothing to pay yet">Everything is free for now, without a message limit.</EmptyState>}
+          : <><EmptyState icon={CreditCard} title="Nothing to pay yet">Everything is free for now, without a message limit.</EmptyState><div className="mt-10"><MetaUsage user={user} /></div></>}
       </div>
     )
   }
@@ -234,6 +235,8 @@ export default function BillingPage() {
         <p className="mt-1 text-sm text-muted max-w-2xl">This is about your Karoobaat plan. Meta has its own charges for WhatsApp messages. <Link href="/pricing#meta-title" className="link">What Meta charges for</Link></p>
         <MessageCounting className="mt-4 text-sm" />
       </section>
+
+      <MetaUsage user={user} />
 
       {payments.length > 0 && (
         <section aria-labelledby="payments">

@@ -5,6 +5,8 @@ import Link from 'next/link'
 import { getStoredUser } from '@/lib/auth'
 import { getOverview, type ActivityItem, type Overview } from '@/lib/overviewApi'
 import { Check, Megaphone, MessageCircle, RefreshCw, ShoppingBag } from '@/components/Icons'
+import { MetaUsageAlert } from '@/components/MetaUsage'
+import { AlertsPrompt } from '@/components/OwnerAlerts'
 import TaskSlips, { type Task } from '@/components/TaskSlips'
 import { Alert, Badge, Button, ButtonLink, EmptyState, LoadingRows, PageHeader, Stat, StatRow, cn, plural, timeAgo, type Tone } from '@/components/ui'
 
@@ -118,6 +120,7 @@ export default function DashboardPage() {
         {loading && <LoadingRows rows={2} />}
 
         {tasks.length > 0 && <TaskSlips tasks={tasks} />}
+        {data?.meta && <div className={cn(tasks.length > 0 && 'mt-6')}><MetaUsageAlert meta={data.meta} action /></div>}
       </div>
 
       {data && !setupComplete && (
@@ -150,6 +153,9 @@ export default function DashboardPage() {
           </ol>
         </section>
       )}
+
+      {/* One thing at a time: first the setup */}
+      {setupComplete && user && <AlertsPrompt user={user.email} />}
 
       <section aria-labelledby="numbers">
         <h2 id="numbers" className="text-lg font-semibold text-ink mb-3">Last {data?.days ?? 30} days</h2>

@@ -35,4 +35,14 @@ const getBadges = async (req, res) => {
   }
 };
 
-module.exports = { getSupportAnalytics, getOverview, getBadges };
+/** GET /api/overview/:user_uuid/meta: Meta's free messages used this month */
+const getMetaUsage = async (req, res) => {
+  try {
+    res.status(200).json({ success: true, data: await overviewService.metaUsage(req.tenant) });
+  } catch (error) {
+    console.error('Error loading Meta usage:', error);
+    res.status(500).json({ success: false, message: 'Failed to load your Meta messages' });
+  }
+};
+
+module.exports = { getSupportAnalytics, getOverview, getBadges, getMetaUsage };

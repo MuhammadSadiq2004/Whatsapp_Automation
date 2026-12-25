@@ -225,7 +225,7 @@ const finds = (same, similar = [], kind = 'product') => (names) => {
     // ---------- answering a picture ----------
     see = finds(['Red Kurta'], ['Rose Kurta']);
     out = await picture(C1, 'likeRed');
-    check('the same product is sent with its photo and price', textOf(out[0]) === 'This looks like the one in your picture:' && out.length === 2 && out[1].image?.link.endsWith('/shop/red.jpg') && /\*Red Kurta\*\nRs\. 1,500\.00/.test(textOf(out[1])), out);
+    check('the same product is sent with its photo and price', out.length === 1 && out[0].image?.link.endsWith('/shop/red.jpg') && /^This looks like the one in your picture:\n\n\*Red Kurta\*\nRs\. 1,500\.00/.test(textOf(out[0])), out);
     let look = looks.at(-1);
     check('the AI saw the customer\'s picture first, then the closest photos', look.pictures[0].data === customerPictures.likeRed.toString('base64') && /\(Red Kurta\)/.test(look.pictures[1].label) && look.pictures.length <= 6, look.pictures.map((p) => p.label));
     check('sizes that share a photo or page are compared once', look.pictures.filter((p) => /Rose/.test(p.label)).length <= 2);
@@ -238,7 +238,7 @@ const finds = (same, similar = [], kind = 'product') => (names) => {
 
     see = finds([], ['Rose Kurta', 'Red Kurta']);
     out = await picture(C2, 'likeRed');
-    check('only similar: it says so, closest first', /couldn't find exactly this one/.test(textOf(out[0])) && out.length === 3 && /Rose/.test(textOf(out[1])) && /Red/.test(textOf(out[2])), out);
+    check('only similar: it says so, closest first', /couldn't find exactly this one/.test(textOf(out[0])) && out.length === 2 && /Rose/.test(textOf(out[0])) && /Red/.test(textOf(out[1])), out);
     see = () => ({ kind: 'product', description: 'a shoe', same: [], similar: [] });
     out = await picture(C2, 'likeBlue');
     check('nothing like it: no product is pushed', out.length === 1 && /couldn't find anything like this/.test(textOf(out[0])), out);
@@ -252,7 +252,7 @@ const finds = (same, similar = [], kind = 'product') => (names) => {
     await q(`UPDATE products SET stock_quantity=0 WHERE id=$1`, [redId]);
     see = finds(['Red Kurta'], ['Rose Kurta']);
     out = await picture(C2, 'likeRed');
-    check('the very thing is sold out: it says so and shows similar ones', /sold out right now, but these/.test(textOf(out[0])) && out.length === 2 && /Rose/.test(textOf(out[1])), out);
+    check('the very thing is sold out: it says so and shows similar ones', /sold out right now, but these[^]*Rose/.test(textOf(out[0])) && out.length === 1, out);
     await q(`UPDATE products SET stock_quantity=5 WHERE id=$1`, [redId]);
     await settings({ send_photos: false });
     see = finds(['Red Kurta']);
@@ -269,7 +269,7 @@ const finds = (same, similar = [], kind = 'product') => (names) => {
     out = await picture(C3, 'likeRed', 'Do you have this in large? <b>');
     const prompt = chats.at(-1).prompt;
     const red = /^(P\d+) \| Red Kurta/m.exec(prompt)?.[1];
-    check('with a question the AI answers, knowing what is in the picture', textOf(out[0]) === 'Yes, in large too.' && out.length === 2 && prompt.includes(`The same product: ${red}\n`) && /CUSTOMER'S PICTURE/.test(chats.at(-1).systemInstruction), prompt);
+    check('with a question the AI answers, knowing what is in the picture', /^Yes, in large too\.\n\n\*Red Kurta/.test(textOf(out[0])) && out.length === 1 && prompt.includes(`The same product: ${red}\n`) && /CUSTOMER'S PICTURE/.test(chats.at(-1).systemInstruction), prompt);
     check('the words stay in the Inbox as written', (await lastIn(C3)).body === 'Do you have this in large? <b>');
     await say(C3, 'thanks', {});
     check('other messages don\'t mention a picture', !/CUSTOMER'S PICTURE \(/.test(chats.at(-1).prompt) && !/sent a picture with this message|can't see pictures here/.test(chats.at(-1).systemInstruction));

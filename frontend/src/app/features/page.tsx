@@ -62,7 +62,7 @@ const FEATURES: { id: string; title: string; text: string; where: string; points
   {
     id: 'inbox', title: 'Step in when it matters', where: 'Inbox',
     text: 'Refunds, payment problems and anyone who asks for a person wait for you, and the bot stops replying in that chat.',
-    points: ['Chats that need you come first', 'Each complaint has a category and a priority', 'Take over any chat, then hand it back'],
+    points: ['Alerts on your phone or computer for new orders and chats that need you', 'Chats that need you come first', 'Each complaint has a category and a priority', 'Take over any chat, then hand it back'],
     example: (
       <Sheet>
         <Slip paper="pink">

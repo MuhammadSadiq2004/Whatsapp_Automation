@@ -3,6 +3,7 @@ const { fetchAll } = require('./dbUtil');
 const whatsappAccountService = require('./whatsappAccountService');
 const whatsappService = require('./whatsappService');
 const billing = require('./billingService');
+const { getMetaUsage } = require('./metaUsageService');
 
 /**
  * Everything the dashboard home page shows for one brand: headline numbers for
@@ -51,6 +52,7 @@ const getOverview = async (tenant) => {
 
   const [
     whatsapp,
+    meta,
     products,
     documents,
     contacts,
@@ -69,6 +71,7 @@ const getOverview = async (tenant) => {
     recentCampaigns
   ] = await Promise.all([
     whatsappState(tenant),
+    metaUsage(tenant),
     count('products', forTenant),
     count('documents', (q) => forTenant(q).eq('status', 'completed')),
     count('contacts', (q) => forTenant(q).eq('opted_in', true).is('opted_out_at', null)),
@@ -138,6 +141,7 @@ const getOverview = async (tenant) => {
   return {
     days: DAYS,
     whatsapp,
+    meta,
     numbers: {
       customers,
       incoming,
@@ -170,4 +174,7 @@ const getBadges = async (tenant) => {
   return { needs_human: needsHuman, whatsapp, plan, payments_to_approve: paymentsToApprove };
 };
 
-module.exports = { getOverview, getBadges };
+/** Meta's free messages, for shops on the official connection; null for the others. */
+const metaUsage = async (tenant) => ((await whatsappState(tenant)).via === 'cloud_api' ? getMetaUsage(tenant) : null);
+
+module.exports = { getOverview, getBadges, metaUsage };
