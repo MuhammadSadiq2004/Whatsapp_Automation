@@ -1,84 +1,49 @@
-/**
- * Validation middleware for register endpoint
- */
+/** Checks the login and sign-up forms before anything else sees them. */
+
+// No spaces or slashes: the email is also the name of a folder (whatsappService) and part of URLs
+const EMAIL = /^[a-z0-9.!#$%&'*+=?^_`{|}~-]{1,64}@[a-z0-9-]+(\.[a-z0-9-]+)+$/i;
+const PHONE = /^[\+]?[(]?[0-9]{1,4}[)]?[-\s\.]?[(]?[0-9]{1,4}[)]?[-\s\.]?[0-9]{1,9}$/;
+// Same lists as the users table
+const USER_TYPES = ['Business Owner', 'Manager', 'Individual', 'Developer'];
+const ACCOUNT_TYPES = ['Free', 'Pro', 'Enterprise'];
+const MAX_PASSWORD_BYTES = 72; // bcrypt ignores anything after this
+
+const text = (value) => (typeof value === 'string' ? value.trim() : '');
+const answer = (res, next, errors) => (errors.length ? res.status(400).json({ success: false, errors }) : next());
+
+const validateLogin = (req, res, next) => {
+  const { email, password } = req.body || {};
+  const errors = [];
+  if (!text(email)) errors.push('Email is required');
+  else if (text(email).length > 254 || !EMAIL.test(text(email))) errors.push('Email format is invalid');
+  if (typeof password !== 'string' || !password) errors.push('Password is required');
+  else if (password.length > 1000) errors.push('Password is too long');
+  answer(res, next, errors);
+};
 
 const validateRegister = (req, res, next) => {
-  const { name, email, password, confirmPassword, phone, userType, accountType, agreeToTerms } = req.body;
+  const { name, email, password, confirmPassword, phone, company, description, userType, accountType, agreeToTerms } = req.body || {};
   const errors = [];
 
-  // Name validation
-  if (!name || name.trim().length === 0) {
-    errors.push('Name is required');
-  } else if (name.trim().length < 2) {
-    errors.push('Name must be at least 2 characters');
-  }
+  if (!text(name)) errors.push('Name is required');
+  else if (text(name).length < 2) errors.push('Name must be at least 2 characters');
+  else if (text(name).length > 120) errors.push('Name is too long');
 
-  // Email validation
-  if (!email || email.trim().length === 0) {
-    errors.push('Email is required');
-  } else {
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(email)) {
-      errors.push('Email format is invalid');
-    }
-  }
+  if (!text(email)) errors.push('Email is required');
+  else if (text(email).length > 254 || !EMAIL.test(text(email))) errors.push('Email format is invalid');
 
-  // Password validation
-  if (!password || password.length === 0) {
-    errors.push('Password is required');
-  } else if (password.length < 8) {
-    errors.push('Password must be at least 8 characters');
-  }
+  if (typeof password !== 'string' || !password) errors.push('Password is required');
+  else if (password.length < 8) errors.push('Password must be at least 8 characters');
+  else if (Buffer.byteLength(password) > MAX_PASSWORD_BYTES) errors.push(`Password can be ${MAX_PASSWORD_BYTES} characters at most`);
+  else if (password !== confirmPassword) errors.push('Passwords do not match');
 
-  // Confirm password validation
-  if (!confirmPassword || confirmPassword.length === 0) {
-    errors.push('Confirm password is required');
-  } else if (password !== confirmPassword) {
-    errors.push('Passwords do not match');
-  }
-
-  // Phone validation (optional but if provided, must be valid)
-  if (phone && phone.trim().length > 0) {
-    const phoneRegex = /^[\+]?[(]?[0-9]{1,4}[)]?[-\s\.]?[(]?[0-9]{1,4}[)]?[-\s\.]?[0-9]{1,9}$/;
-    if (!phoneRegex.test(phone.trim())) {
-      errors.push('Phone number format is invalid');
-    }
-  }
-
-  // User type validation - must be a non-empty string
-  if (userType === undefined || userType === null || userType === '') {
-    errors.push('User type is required');
-  } else if (typeof userType !== 'string') {
-    errors.push('User type must be a string');
-  } else if (userType.trim().length === 0) {
-    errors.push('User type cannot be empty');
-  }
-
-  // Account type validation - must be a non-empty string
-  if (accountType === undefined || accountType === null || accountType === '') {
-    errors.push('Account type is required');
-  } else if (typeof accountType !== 'string') {
-    errors.push('Account type must be a string');
-  } else if (accountType.trim().length === 0) {
-    errors.push('Account type cannot be empty');
-  }
-
-  // Terms agreement validation
-  if (!agreeToTerms) {
-    errors.push('You must agree to the terms and conditions');
-  }
-
-  if (errors.length > 0) {
-    return res.status(400).json({
-      success: false,
-      errors: errors
-    });
-  }
-
-  next();
+  if (text(phone) && !PHONE.test(text(phone))) errors.push('Phone number format is invalid');
+  if (text(company).length > 200) errors.push('Company name is too long');
+  if (text(description).length > 2000) errors.push('Description is too long');
+  if (!USER_TYPES.includes(text(userType))) errors.push(`User type must be one of: ${USER_TYPES.join(', ')}`);
+  if (!ACCOUNT_TYPES.includes(text(accountType))) errors.push(`Account type must be one of: ${ACCOUNT_TYPES.join(', ')}`);
+  if (agreeToTerms !== true && agreeToTerms !== 'true') errors.push('You must agree to the terms and conditions');
+  answer(res, next, errors);
 };
 
-module.exports = {
-  validateRegister
-};
-
+module.exports = { validateLogin, validateRegister };

@@ -13,7 +13,7 @@ const MAX_REPLY_LENGTH = 4096 * 3;
 
 const serverError = (res, what, error) => {
   console.error(`Error ${what}:`, error);
-  res.status(500).json({ success: false, message: `Failed to ${what}`, error: error.message });
+  res.status(500).json({ success: false, message: `Failed to ${what}` });
 };
 
 /**
@@ -23,19 +23,31 @@ const listConversations = async (req, res) => {
   try {
     const filter = ['needs_human', 'complaints', 'all'].includes(req.query.filter) ? req.query.filter : 'all';
 
-    const [{ data: conversations, error: convError }, openTickets, recent] = await Promise.all([
-      supabase.from('chatbot_conversations').select('*').eq('user_uuid', req.tenant).order('last_message_at', { ascending: false }).limit(200),
+    const mine = () => supabase.from('chatbot_conversations').select('*').eq('user_uuid', req.tenant);
+    const [{ data: latest, error: convError }, { data: paused, error: pausedError }, openTickets, recent] = await Promise.all([
+      mine().order('last_message_at', { ascending: false }).limit(200),
+      mine().eq('bot_paused', true).order('last_message_at', { ascending: false }).limit(200),
       ticketService.listTickets(req.tenant, { status: 'unresolved' }),
       fetchAll(() => supabase.from('chatbot_messages').select('conversation_id, body, direction, sender, created_at')
         .eq('user_uuid', req.tenant).order('created_at', { ascending: false }), { max: 2000, what: 'messages' })
     ]);
-    if (convError) throw new Error(convError.message);
+    if (convError || pausedError) throw new Error((convError || pausedError).message);
+
+    // Whoever waits for a person or has an open complaint is listed, however long ago they wrote
+    const byId = new Map([...latest, ...paused].map((c) => [c.id, c]));
+    const missing = [...new Set(openTickets.map((t) => t.conversation_id))].filter((id) => !byId.has(id)).slice(0, 200);
+    if (missing.length) {
+      const { data, error } = await mine().in('id', missing);
+      if (error) throw new Error(error.message);
+      for (const c of data) byId.set(c.id, c);
+    }
+    const conversations = [...byId.values()].sort((a, b) => new Date(b.last_message_at || 0) - new Date(a.last_message_at || 0));
 
     const ticketByConversation = new Map(openTickets.map((t) => [t.conversation_id, t]));
     const lastMessage = new Map();
     for (const m of recent || []) if (!lastMessage.has(m.conversation_id)) lastMessage.set(m.conversation_id, m);
 
-    const items = (conversations || []).map((c) => {
+    const items = conversations.map((c) => {
       const ticket = ticketByConversation.get(c.id) || null;
       return {
         id: c.id,

@@ -156,7 +156,7 @@ export function PageHeader({
           </Link>
         )}
         <h1 className="display text-[1.75rem] leading-tight sm:text-[2rem]">{title}</h1>
-        {description && <p className="text-sm text-muted mt-1 max-w-2xl">{description}</p>}
+        {description && <p className="text-sm text-muted mt-1 max-w-2xl text-pretty">{description}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2 max-w-full">{actions}</div>}
     </header>
@@ -176,7 +176,7 @@ export function EmptyState({
         </div>
       )}
       <p className="text-[15px] font-semibold text-ink">{title}</p>
-      {children && <div className="text-sm text-muted mt-1 max-w-sm">{children}</div>}
+      {children && <div className="text-sm text-muted mt-1 max-w-sm text-balance">{children}</div>}
       {action && <div className="mt-4 flex flex-wrap justify-center gap-2">{action}</div>}
     </div>
   )

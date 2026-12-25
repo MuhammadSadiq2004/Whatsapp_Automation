@@ -37,7 +37,7 @@ whatsapp-automation-web-eng/
 
 ## Prerequisites
 
-- Node.js (v18 or higher)
+- Node.js (v20 or higher)
 - npm or yarn
 - Supabase account and project
 
@@ -47,18 +47,6 @@ whatsapp-automation-web-eng/
 
 1. **Set up Supabase:**
    - Create a project at https://supabase.com
-   - Go to SQL Editor and run this query to create the users table:
-   ```sql
-   CREATE TABLE users (
-     id BIGSERIAL PRIMARY KEY,
-     email TEXT UNIQUE NOT NULL,
-     password_hash TEXT NOT NULL,
-     display_name TEXT,
-     role TEXT DEFAULT 'owner',
-     created_at TIMESTAMPTZ DEFAULT now(),
-     updated_at TIMESTAMPTZ DEFAULT now()
-   );
-   ```
    - Go to Project Settings > API and copy your:
      - Project URL (SUPABASE_URL)
      - Secret key, under API Keys (SUPABASE_SERVICE_ROLE_KEY). It's for the backend only: never put it in the frontend.
@@ -88,7 +76,7 @@ PORT=3001
 
    `GEMINI_MODEL` picks the AI model. Google retires old models (for example, `gemini-2.5-flash` no longer works with new keys). If the main model is retired or overloaded, the backend tries `GEMINI_FALLBACK_MODEL` (default `gemini-flash-lite-latest`) and logs a warning.
 
-   For a new Supabase project, create every table by running the files in `backend/migrations/` in order (`001_...` through `007_...`) in the SQL Editor. Migration 007 turns on Row Level Security and removes the public key's access to every table, so only the backend, using the secret key, can read or write data. To connect a real WhatsApp number through Meta's Cloud API, see the last section of `docs/FEATURE_PLAN.md`.
+   For a new Supabase project, create every table by running the files in `backend/migrations/` in order (starting with `001_...`) in the SQL Editor. Migration 007 turns on Row Level Security and removes the public key's access to every table, so only the backend, using the secret key, can read or write data. To connect a real WhatsApp number through Meta's Cloud API, see the last section of `docs/FEATURE_PLAN.md`.
 
 5. Install dependencies:
 ```bash
@@ -194,19 +182,6 @@ Register a new user account.
 }
 ```
 
-### GET /api/register
-
-Get all registrations (for testing/admin purposes).
-
-**Success Response (200):**
-```json
-{
-  "success": true,
-  "count": 5,
-  "data": [...]
-}
-```
-
 ### POST /api/login
 
 Authenticate user and login.
@@ -271,7 +246,6 @@ User data is stored in Supabase PostgreSQL database in the `users` table. Passwo
 - React 19
 - TypeScript
 - Tailwind CSS
-- Framer Motion
 - Axios
 
 ### Backend
@@ -329,8 +303,7 @@ To run both frontend and backend simultaneously:
 1. Fill out the signup form at `http://localhost:3000/signup`
 2. Submit the form
 3. Check the backend console for logged submission
-4. Verify data in `backend/data/submissions.json`
-5. Check toast notification on frontend
+4. Check toast notification on frontend
 
 ### Testing Login
 
@@ -347,5 +320,6 @@ To run both frontend and backend simultaneously:
 - Backend server must be running before submitting the form
 - Supabase credentials must be configured in `backend/.env`
 - Passwords are hashed using bcrypt before storage
-- CORS is configured to allow requests from `http://localhost:3000`
-- Make sure your Supabase project has the `users` table created with the correct schema
+- Only the website at `FRONTEND_URL` (default `http://localhost:3000`) may call the backend from a browser
+- Before putting it on a public server, read "On a public server" in `backend/README.md`
+- Make sure every file in `backend/migrations/` has been run in your Supabase project

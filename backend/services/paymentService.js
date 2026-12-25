@@ -49,6 +49,10 @@ const orderToPay = async (tenant, contactPhone) => {
   return data[0] || null;
 };
 
+/** Does the customer say this picture is a payment, and is there an order to pay? */
+const waitsForPayment = async ({ tenant, contactPhone, caption }) =>
+  ABOUT_PAYMENT.test(caption || '') && Boolean(await orderToPay(tenant, contactPhone));
+
 /**
  * Keep a customer's picture as proof of payment. Returns the text to answer
  * with, or null if the picture isn't about a payment we are waiting for.
@@ -124,4 +128,4 @@ const howToPay = (settings, T) =>
 
 const isAsked = (settings) => Boolean(settings.ask_payment && settings.payment_details);
 
-module.exports = { receivePicture, listProofs, decide, howToPay, isAsked, MAX_PROOFS };
+module.exports = { pictureType, waitsForPayment, receivePicture, listProofs, decide, howToPay, isAsked, MAX_PROOFS };

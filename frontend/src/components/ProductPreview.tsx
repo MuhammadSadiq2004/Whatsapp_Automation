@@ -17,12 +17,10 @@ const ACTIVITY = [
 ] as const;
 
 const ALSO = [
-  { title: 'Order tracking', text: 'Move each order from new to completed, and message the customer at each step if you like.' },
-  { title: 'Website import', text: 'Give your website’s address and choose which products to bring in.' },
-  { title: 'Contact import', text: 'Bring in customers who agreed to hear from you.' },
-  { title: 'Support analytics', text: 'Common complaints, and how many were resolved.' },
-  { title: 'Shopify', soon: SHOPIFY_SOON, text: 'Products and stock from your shop, WhatsApp orders back into it.' },
-  { title: 'Webhooks', text: 'Send new orders and complaints to your other tools.' },
+  { title: 'Order tracking', text: 'Send the courier’s tracking number on WhatsApp.' },
+  { title: 'English, Urdu and Roman Urdu', text: 'Order messages match how the customer writes.' },
+  { title: 'Website import', text: 'Bring in your products from your website’s address.' },
+  { title: 'Shopify', soon: SHOPIFY_SOON, text: 'Keep products and stock in step with your shop.' },
 ];
 
 /** The dashboard's Home page, built from the same parts as the real one. Example data, nothing can be clicked. */
@@ -31,7 +29,7 @@ const ProductPreview = () => (
     <div className="page section-y">
       <h2 className="display-section">Open it and see what’s waiting</h2>
       <p className="mt-4 text-[17px] leading-7 text-muted max-w-[540px] text-pretty">
-        Customers who need a person and orders to confirm come first. Everything else can wait.
+        Customers who need a person, payments to check and new orders come first. Everything else can wait.
       </p>
 
       <figure className="mt-8 lg:mt-12">
@@ -60,6 +58,7 @@ const ProductPreview = () => (
               preview
               tasks={[
                 { paper: 'pink', count: '1', title: 'customer is waiting for a person', text: 'The bot has stopped replying in this chat.', action: 'Open Inbox', href: 'inbox' },
+                { paper: 'pink', count: '2', title: 'payments to check', text: 'Customers sent a screenshot. See if the money arrived.', action: 'Check payments', href: 'payments' },
                 { paper: 'yellow', count: '3', title: 'new orders to confirm', text: 'Customers have already said yes to these.', action: 'Open Orders', href: 'orders' },
               ]}
             />

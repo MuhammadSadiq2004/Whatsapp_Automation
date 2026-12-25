@@ -126,63 +126,6 @@ export async function disconnectWhatsApp(userUuid: string): Promise<{ removed_fr
   }
 }
 
-/**
- * Poll QR code with automatic retry
- */
-export async function pollQRCode(
-  userUuid: string,
-  onQRCode: (qrCode: string) => void,
-  onError: (error: Error) => void,
-  interval: number = 3000,
-  maxAttempts: number = 100
-): Promise<() => void> {
-  let attempts = 0;
-  let pollInterval: NodeJS.Timeout | null = null;
-
-  const poll = async () => {
-    try {
-      attempts++;
-      const response = await getQRCode(userUuid);
-
-      if (response.success && response.data?.qr_code) {
-        onQRCode(response.data.qr_code);
-
-        // Check if QR code is still valid (not expired)
-        // If we get a QR code, continue polling until connection is established
-        if (attempts < maxAttempts) {
-          pollInterval = setTimeout(poll, interval);
-        } else {
-          onError(new Error('QR code polling timeout'));
-        }
-      } else {
-        // No QR code yet, continue polling
-        if (attempts < maxAttempts) {
-          pollInterval = setTimeout(poll, interval);
-        } else {
-          onError(new Error('QR code not available'));
-        }
-      }
-    } catch (error) {
-      // If it's a 404 or connection error, the client might not be initialized yet
-      if (attempts < maxAttempts) {
-        pollInterval = setTimeout(poll, interval);
-      } else {
-        onError(error instanceof Error ? error : new Error('Failed to poll QR code'));
-      }
-    }
-  };
-
-  // Start polling
-  poll();
-
-  // Return cleanup function
-  return () => {
-    if (pollInterval) {
-      clearTimeout(pollInterval);
-    }
-  };
-}
-
 // RAG and Chat API interfaces
 export interface QueryResponse {
   success: boolean;

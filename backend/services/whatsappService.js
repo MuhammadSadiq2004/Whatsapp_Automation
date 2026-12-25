@@ -3,6 +3,7 @@ const pino = require('pino');
 const qrcode = require('qrcode');
 const path = require('path');
 const fs = require('fs');
+const billing = require('./billingService');
 
 // Store active WhatsApp sockets by user_uuid
 const activeSockets = new Map();
@@ -13,28 +14,20 @@ const qrWaiters = new Map(); // Map<userUuid, Set<{ resolve, reject, timeoutId }
 const latestQr = new Map(); // Map<userUuid, dataUrl>
 // Store connection status for each user
 const connectionStatus = new Map();
-// Store connection timeout timers
-const connectionTimeouts = new Map();
-// Store keepalive timers
-const keepaliveTimers = new Map();
-// Map WhatsApp numbers to user UUIDs
-const whatsappToUuidMap = new Map();
-// Store reconnection attempts
+// Tries since the connection was lost, and the timer of the next one
 const reconnectionAttempts = new Map();
-// Store auth state retry attempts
-const authStateRetries = new Map();
+const reconnectTimers = new Map();
 // Users who disconnected on purpose: a reconnect that was already planned must not bring the link back
 const unlinked = new Set();
 
-const CONNECTION_TIMEOUT_MS = 60000; // 60 seconds - increased for better stability
-const KEEPALIVE_INTERVAL_MS = 25000; // 25 seconds
-const MAX_RECONNECTION_ATTEMPTS = 5; // Max reconnection attempts before requiring new QR
 // Store processed message IDs to prevent duplicates
 const processedMessages = new Map(); // Map<messageId, timestamp>
 const MESSAGE_EXPIRY_MS = 300000; // 5 minutes
 const LOGOUT_TIMEOUT_MS = 10000;
-const RECONNECTION_DELAY_MS = 3000; // Initial delay before reconnection
-const MAX_AUTH_STATE_RETRIES = 3; // Retry count before deleting auth state
+const SEND_TIMEOUT_MS = 30000;
+const READY_TRIES = 6;            // times 2 seconds
+const RECONNECT_FIRST_MS = 2000;
+const RECONNECT_MAX_MS = 5 * 60 * 1000;
 
 /**
  * Phone number from a WhatsApp JID. A linked device's id looks like
@@ -60,11 +53,12 @@ const settleQrWaiters = (userUuid, { value, error }) => {
 };
 
 /**
- * Get auth state directory for a user UUID
+ * Folder with an account's WhatsApp login. The account's email is the folder
+ * name, so one that would lead anywhere else is refused.
  */
 const getAuthStateDir = (userUuid) => {
-  const authDir = path.join(process.env.WHATSAPP_AUTH_DIR || path.join(__dirname, '..', 'auth_states'), userUuid);
-  return authDir;
+  if (!userUuid || userUuid === '.' || userUuid === '..' || /[\\/\0]/.test(userUuid)) throw new Error('Invalid account');
+  return path.join(process.env.WHATSAPP_AUTH_DIR || path.join(__dirname, '..', 'auth_states'), userUuid);
 };
 
 /**
@@ -86,65 +80,9 @@ const createAuthStateDir = (userUuid) => {
   return authDir;
 };
 
-/**
- * Delete auth state directory completely with retry mechanism
- */
-const deleteAuthState = (userUuid, retryCount = 0) => {
-  try {
-    const authDir = getAuthStateDir(userUuid);
-    if (fs.existsSync(authDir)) {
-      // Check retry attempts before deleting
-      const currentRetries = authStateRetries.get(userUuid) || 0;
-      
-      if (currentRetries < MAX_AUTH_STATE_RETRIES) {
-        console.log(`⚠️ Connection issue for user ${userUuid}. Retry ${currentRetries + 1}/${MAX_AUTH_STATE_RETRIES} - keeping auth state`);
-        authStateRetries.set(userUuid, currentRetries + 1);
-        return false; // Don't delete yet
-      }
-      
-      console.log(`🗑️ Max retries reached. Deleting auth state for user ${userUuid}`);
-      fs.rmSync(authDir, { recursive: true, force: true });
-      authStateRetries.delete(userUuid);
-      console.log(`✅ Auth state deleted for user ${userUuid}`);
-      return true;
-    }
-    return false;
-  } catch (error) {
-    console.error(`❌ Error deleting auth state for user ${userUuid}:`, error);
-    if (retryCount < 2) {
-      console.log(`Retrying auth state deletion...`);
-      setTimeout(() => deleteAuthState(userUuid, retryCount + 1), 1000);
-      return false;
-    }
-    throw error;
-  }
-};
-
-/**
- * Reset auth state retry counter
- */
-const resetAuthStateRetries = (userUuid) => {
-  authStateRetries.delete(userUuid);
-  console.log(`✅ Reset auth state retry counter for user ${userUuid}`);
-};
-
-/**
- * Reset auth state (delete and recreate)
- */
-const resetAuthState = async (userUuid, forceDelete = false) => {
-  console.log(`🔄 Resetting auth state for user ${userUuid}`);
-  if (forceDelete) {
-    const authDir = getAuthStateDir(userUuid);
-    if (fs.existsSync(authDir)) {
-      fs.rmSync(authDir, { recursive: true, force: true });
-      authStateRetries.delete(userUuid);
-    }
-  } else {
-    deleteAuthState(userUuid);
-  }
-  createAuthStateDir(userUuid);
-  console.log(`✅ Auth state reset complete for user ${userUuid}`);
-};
+/** Forget the login. Only when WhatsApp ended the link, the owner asked for it, or no phone ever used it. */
+const deleteAuthState = (userUuid) =>
+  fs.rmSync(getAuthStateDir(userUuid), { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
 
 /**
  * Update connection status (in-memory only)
@@ -154,143 +92,29 @@ const updateConnectionStatus = (userUuid, status) => {
   console.log(`📊 Connection status for user ${userUuid}: ${status}`);
 };
 
-/**
- * Clear connection timeout
- */
-const clearConnectionTimeout = (userUuid) => {
-  if (connectionTimeouts.has(userUuid)) {
-    clearTimeout(connectionTimeouts.get(userUuid));
-    connectionTimeouts.delete(userUuid);
-    console.log(`⏰ Cleared connection timeout for user ${userUuid}`);
-  }
+const cancelReconnect = (userUuid) => {
+  clearTimeout(reconnectTimers.get(userUuid));
+  reconnectTimers.delete(userUuid);
 };
 
 /**
- * Clear keepalive timer
+ * Connect again after the connection was lost: after 2 seconds, then 4, 8...
+ * up to every 5 minutes. It never gives up and never throws the login away,
+ * so a long outage doesn't make anyone scan the QR code again.
  */
-const clearKeepalive = (userUuid) => {
-  if (keepaliveTimers.has(userUuid)) {
-    clearInterval(keepaliveTimers.get(userUuid));
-    keepaliveTimers.delete(userUuid);
-    console.log(`🔄 Cleared keepalive for user ${userUuid}`);
-  }
-};
-
-/**
- * Setup keepalive ping to maintain connection
- */
-const setupKeepalive = (userUuid, socket) => {
-  clearKeepalive(userUuid);
-
-  console.log(`🔄 Setting up keepalive for user ${userUuid}`);
-
-  const interval = setInterval(async () => {
-    try {
-      const status = connectionStatus.get(userUuid);
-
-      if (socket && socket.user && status === 'active') {
-        try {
-          const presencePromise = socket.sendPresenceUpdate('available');
-          const timeoutPromise = new Promise((_, reject) => 
-            setTimeout(() => reject(new Error('Presence update timeout')), 15000)
-          );
-          
-          await Promise.race([presencePromise, timeoutPromise]);
-          console.log(`✓ Keepalive ping sent for user ${userUuid}`);
-          // Reset reconnection attempts on successful keepalive
-          reconnectionAttempts.delete(userUuid);
-        } catch (pingError) {
-          if (pingError.message === 'Timed Out' || pingError.message === 'Presence update timeout' || pingError.output?.statusCode === 408) {
-            console.warn(`⚠️ Keepalive timeout for user ${userUuid} - connection may be slow, continuing...`);
-          } else {
-            console.error(`❌ Keepalive error for user ${userUuid}:`, pingError.message);
-            // Connection issue detected, may need reconnection
-          }
-        }
-      } else if (status !== 'active' && authStateExists(userUuid)) {
-        // Connection lost but auth state exists - try to reconnect
-        console.log(`🔄 Connection lost for user ${userUuid}, attempting auto-reconnect...`);
-        await attemptReconnection(userUuid);
-      }
-    } catch (error) {
-      console.error(`❌ Keepalive error for user ${userUuid}:`, error.message);
-    }
-  }, KEEPALIVE_INTERVAL_MS);
-
-  keepaliveTimers.set(userUuid, interval);
-  console.log(`✓ Keepalive interval set for user ${userUuid} (every ${KEEPALIVE_INTERVAL_MS / 1000} seconds)`);
-};
-
-/**
- * Attempt to reconnect with exponential backoff
- */
-const attemptReconnection = async (userUuid) => {
-  try {
-    const attempts = reconnectionAttempts.get(userUuid) || 0;
-    
-    if (attempts >= MAX_RECONNECTION_ATTEMPTS) {
-      console.log(`❌ Max reconnection attempts reached for user ${userUuid}. Requiring new QR code.`);
-      const deleted = deleteAuthState(userUuid);
-      if (deleted) {
-        reconnectionAttempts.delete(userUuid);
-      }
-      return;
-    }
-    
-    const delay = RECONNECTION_DELAY_MS * Math.pow(2, attempts); // Exponential backoff
-    console.log(`🔄 Reconnection attempt ${attempts + 1}/${MAX_RECONNECTION_ATTEMPTS} for user ${userUuid} in ${delay}ms...`);
-    
-    reconnectionAttempts.set(userUuid, attempts + 1);
-    
-    await new Promise(resolve => setTimeout(resolve, delay));
-    
+const scheduleReconnect = (userUuid) => {
+  if (unlinked.has(userUuid)) return;
+  cancelReconnect(userUuid);
+  const attempts = reconnectionAttempts.get(userUuid) || 0;
+  reconnectionAttempts.set(userUuid, attempts + 1);
+  const delay = Math.min(RECONNECT_MAX_MS, RECONNECT_FIRST_MS * 2 ** Math.min(attempts, 10));
+  console.log(`🔄 Connecting ${userUuid} again in ${Math.round(delay / 1000)}s`);
+  const timer = setTimeout(() => {
+    reconnectTimers.delete(userUuid);
     if (unlinked.has(userUuid)) return;
-
-    // Check if already reconnected
-    const status = connectionStatus.get(userUuid);
-    if (status === 'active') {
-      console.log(`✅ User ${userUuid} already reconnected`);
-      reconnectionAttempts.delete(userUuid);
-      return;
-    }
-    
-    // Try to initialize connection
-    console.log(`📡 Attempting to restore connection for user ${userUuid}...`);
-    await initializeWhatsAppClient(userUuid, false);
-  } catch (error) {
-    console.error(`❌ Reconnection failed for user ${userUuid}:`, error.message);
-  }
-};
-
-/**
- * Handle connection timeout - reset auth and generate new QR
- */
-const handleConnectionTimeout = async (userUuid) => {
-  console.log(`⏱️ Connection timeout for user ${userUuid} - resetting auth state`);
-  
-  // Clear timeout
-  clearConnectionTimeout(userUuid);
-  
-  // Close existing socket
-  const socket = activeSockets.get(userUuid);
-  if (socket) {
-    try {
-      await socket.logout();
-    } catch (error) {
-      console.log(`ℹ️ Socket already closed for user ${userUuid}`);
-    }
-    activeSockets.delete(userUuid);
-  }
-  
-  // Reset auth state
-  await resetAuthState(userUuid);
-  
-  // Update status
-  updateConnectionStatus(userUuid, 'timeout_reset');
-  
-  // Start fresh session with new QR
-  console.log(`🔄 Starting fresh session for user ${userUuid} after timeout`);
-  await initializeWhatsAppClient(userUuid);
+    initializeWhatsAppClient(userUuid).catch(() => scheduleReconnect(userUuid));
+  }, delay);
+  reconnectTimers.set(userUuid, timer);
 };
 
 /**
@@ -300,8 +124,9 @@ const handleConnectionTimeout = async (userUuid) => {
 // instead of opening two competing connections (and two QR codes)
 const initializing = new Map();
 
-const initializeWhatsAppClient = (userUuid, startTimeout = true) => {
+const initializeWhatsAppClient = (userUuid) => {
   unlinked.delete(userUuid);
+  cancelReconnect(userUuid);
   const existingSocket = activeSockets.get(userUuid);
   const existingStatus = connectionStatus.get(userUuid);
 
@@ -314,18 +139,14 @@ const initializeWhatsAppClient = (userUuid, startTimeout = true) => {
   }
   if (initializing.has(userUuid)) return initializing.get(userUuid);
 
-  const setup = createWhatsAppClient(userUuid, startTimeout).finally(() => initializing.delete(userUuid));
+  const setup = createWhatsAppClient(userUuid).finally(() => initializing.delete(userUuid));
   initializing.set(userUuid, setup);
   return setup;
 };
 
-const createWhatsAppClient = async (userUuid, startTimeout) => {
+const createWhatsAppClient = async (userUuid) => {
   try {
     console.log(`\n🚀 Initializing WhatsApp client for user ${userUuid}`);
-
-    // Check if auth state exists
-    const hasAuthState = authStateExists(userUuid);
-    console.log(`📂 Auth state exists for user ${userUuid}: ${hasAuthState}`);
 
     // Create or use existing auth dir
     const authDir = createAuthStateDir(userUuid);
@@ -348,41 +169,17 @@ const createWhatsAppClient = async (userUuid, startTimeout) => {
       retryRequestDelayMs: 250,
       markOnlineOnConnect: true,
       syncFullHistory: false,
-      getMessage: async (key) => {
-        return undefined;
-      }
+      getMessage: async () => undefined
     });
 
     // Save credentials when updated
     socket.ev.on('creds.update', saveCreds);
 
-    // Global error handler
-    socket.ev.on('error', (error) => {
-      console.error(`❌ Socket error for user ${userUuid}:`, error.message || error);
-      
-      if (error.message === 'Timed Out' || error.output?.statusCode === 408) {
-        console.warn(`⚠️ Timeout error for user ${userUuid} - connection may be slow`);
-        return;
-      }
-    });
-
-    // Start connection timeout if this is a new connection attempt
-    if (startTimeout && hasAuthState) {
-      clearConnectionTimeout(userUuid);
-      
-      const timeoutId = setTimeout(() => {
-        handleConnectionTimeout(userUuid);
-      }, CONNECTION_TIMEOUT_MS);
-      
-      connectionTimeouts.set(userUuid, timeoutId);
-      console.log(`⏰ Connection timeout started (${CONNECTION_TIMEOUT_MS / 1000}s) for user ${userUuid}`);
-    }
-
     // Connection update handler
     socket.ev.on('connection.update', async (update) => {
+      // The last words of a connection that was already replaced or closed
+      if (activeSockets.get(userUuid) !== socket) return;
       const { connection, lastDisconnect, qr } = update;
-
-      console.log(`🔔 Connection update for user ${userUuid}:`, { connection, hasQR: !!qr });
 
       // Handle QR code
       if (qr) {
@@ -400,45 +197,22 @@ const createWhatsAppClient = async (userUuid, startTimeout) => {
       // Handle connection close
       if (connection === 'close') {
         const statusCode = lastDisconnect?.error?.output?.statusCode;
-        const shouldReconnect = statusCode !== DisconnectReason.loggedOut;
+        const reason = Object.keys(DisconnectReason).find((key) => DisconnectReason[key] === statusCode) || statusCode || 'unknown';
+        console.log(`❌ WhatsApp connection closed for ${userUuid}: ${reason}`);
 
-        console.log(`❌ Connection closed for user ${userUuid}:`, {
-          statusCode,
-          reason: Object.keys(DisconnectReason).find(key => DisconnectReason[key] === statusCode) || 'unknown',
-          shouldReconnect,
-          errorMessage: lastDisconnect?.error?.message
-        });
-
-        clearConnectionTimeout(userUuid);
         updateConnectionStatus(userUuid, 'disconnected');
         activeSockets.delete(userUuid);
         latestQr.delete(userUuid);
 
-        if (statusCode === DisconnectReason.loggedOut) {
-          console.log(`🚪 User ${userUuid} logged out - deleting auth state`);
-          clearKeepalive(userUuid);
-          const authDir = getAuthStateDir(userUuid);
-          if (fs.existsSync(authDir)) {
-            fs.rmSync(authDir, { recursive: true, force: true });
-          }
-          authStateRetries.delete(userUuid);
+        if (statusCode === DisconnectReason.loggedOut || !state.creds?.me) {
+          // Unlinked on the phone, or the QR code was never scanned
           reconnectionAttempts.delete(userUuid);
+          deleteAuthState(userUuid);
         } else if (statusCode === DisconnectReason.connectionReplaced) {
-          console.log(`🚫 Connection replaced for user ${userUuid} - another instance connected`);
-          clearKeepalive(userUuid);
-          const authDir = getAuthStateDir(userUuid);
-          if (fs.existsSync(authDir)) {
-            fs.rmSync(authDir, { recursive: true, force: true });
-          }
-          authStateRetries.delete(userUuid);
-          reconnectionAttempts.delete(userUuid);
-        } else if (shouldReconnect) {
-          console.log(`🔄 Connection lost for user ${userUuid} - will auto-reconnect`);
-          // Don't clear keepalive - it will handle reconnection
-          // Attempt immediate reconnection
-          setTimeout(() => attemptReconnection(userUuid), 2000);
+          // Another copy of this server took over. Fighting over the link would cut both off.
+          console.warn(`🚫 ${userUuid} is connected from somewhere else; not connecting again until asked`);
         } else {
-          clearKeepalive(userUuid);
+          scheduleReconnect(userUuid);
         }
       }
 
@@ -452,9 +226,6 @@ const createWhatsAppClient = async (userUuid, startTimeout) => {
       if (connection === 'open') {
         console.log(`✅ WhatsApp connection SUCCESSFULLY established for user ${userUuid}`);
 
-        // Clear connection timeout
-        clearConnectionTimeout(userUuid);
-
         if (!socket.user || !socket.user.id) {
           console.error(`❌ Socket user not available after connection open for user ${userUuid}`);
           return;
@@ -463,28 +234,11 @@ const createWhatsAppClient = async (userUuid, startTimeout) => {
         const jid = socket.user.id;
         const whatsappNumber = numberFromJid(jid);
 
-        console.log(`📱 WhatsApp details:`, {
-          userUuid,
-          jid,
-          whatsappNumber,
-          userInfo: socket.user
-        });
-
-        // Update socket in activeSockets
-        activeSockets.set(userUuid, socket);
-        
-        // Map WhatsApp number to user UUID
-        whatsappToUuidMap.set(whatsappNumber, userUuid);
-
         // Update status
         updateConnectionStatus(userUuid, 'active');
 
-        // Reset reconnection and retry counters on successful connection
         reconnectionAttempts.delete(userUuid);
-        resetAuthStateRetries(userUuid);
-
-        // Setup keepalive
-        setupKeepalive(userUuid, socket);
+        billing.claimNumber(userUuid, whatsappNumber); // handles its own errors
 
         // Anyone still waiting for a QR code is told the account is connected
         latestQr.delete(userUuid);
@@ -539,17 +293,22 @@ const createWhatsAppClient = async (userUuid, startTimeout) => {
 
         // Loaded here, not at the top: messagingService also requires this file
         const messagingService = require('./messagingService');
-        await messagingService.handleInbound({
-          tenant: userUuid,
-          provider: 'baileys',
-          contactPhone: numberFromJid(from),
-          contactName: message.pushName || null,
-          replyTo: from,
-          body: body || `[${media.kind} message]`,
-          media,
-          unsupported: !body,
-          externalId: message.key.id
-        });
+        try {
+          await messagingService.handleInbound({
+            tenant: userUuid,
+            provider: 'baileys',
+            contactPhone: numberFromJid(from),
+            contactName: message.pushName || null,
+            replyTo: from,
+            body: body || `[${media.kind} message]`,
+            media,
+            unsupported: !body,
+            externalId: message.key.id
+          });
+        } catch (error) {
+          // The next message must still be handled
+          console.error(`❌ Message ${message.key.id} for ${userUuid} not handled:`, error.message);
+        }
       }
     });
 
@@ -559,7 +318,6 @@ const createWhatsAppClient = async (userUuid, startTimeout) => {
     return socket;
   } catch (error) {
     console.error(`❌ Error initializing WhatsApp client for user ${userUuid}:`, error);
-    clearConnectionTimeout(userUuid);
     throw error;
   }
 };
@@ -636,8 +394,7 @@ const disconnectWhatsApp = async (userUuid) => {
 
   // First, so nothing brings the link back while we wait for WhatsApp
   unlinked.add(userUuid);
-  clearKeepalive(userUuid);
-  clearConnectionTimeout(userUuid);
+  cancelReconnect(userUuid);
 
   let removedFromPhone = false;
   if (socket) {
@@ -658,12 +415,29 @@ const disconnectWhatsApp = async (userUuid) => {
   activeSockets.delete(userUuid);
   latestQr.delete(userUuid);
   reconnectionAttempts.delete(userUuid);
-  authStateRetries.delete(userUuid);
-  for (const [number, uuid] of whatsappToUuidMap) if (uuid === userUuid) whatsappToUuidMap.delete(number);
   // Without these keys the link can't be used again, not even after a restart
-  fs.rmSync(getAuthStateDir(userUuid), { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+  deleteAuthState(userUuid);
   updateConnectionStatus(userUuid, 'disconnected');
   return { removedFromPhone };
+};
+
+/** After a restart: connect every account whose phone is still linked. */
+const connectSaved = async () => {
+  const dir = process.env.WHATSAPP_AUTH_DIR || path.join(__dirname, '..', 'auth_states');
+  for (const userUuid of fs.existsSync(dir) ? fs.readdirSync(dir) : []) {
+    let linked = false;
+    try { linked = !!JSON.parse(fs.readFileSync(path.join(dir, userUuid, 'creds.json'), 'utf8')).me; } catch { /* never linked */ }
+    if (linked) await initializeWhatsAppClient(userUuid).catch(() => scheduleReconnect(userUuid));
+  }
+};
+
+/** Before the server stops: close every connection, keeping the logins. */
+const closeAll = () => {
+  for (const [userUuid, socket] of activeSockets) {
+    unlinked.add(userUuid);
+    activeSockets.delete(userUuid);
+    try { socket.end(); } catch { /* already closed */ }
+  }
 };
 
 /**
@@ -685,96 +459,38 @@ const getConnectionStatus = (userUuid) => {
 };
 
 /**
- * Send WhatsApp message with retry logic
+ * Send a message from this account's own number. Waits a little for a
+ * connection that is just coming back, but sends only once: after no answer
+ * the message may still have arrived, and sending again would repeat it.
  */
-const sendMessage = async (userUuid, to, message, retryCount = 0) => {
-  const MAX_RETRIES = 6;
-  const RETRY_DELAY = 2000;
+const sendMessage = async (userUuid, to, message) => {
+  const isReady = () => activeSockets.get(userUuid)?.user && connectionStatus.get(userUuid) === 'active';
+  for (let i = 0; i < READY_TRIES && !isReady(); i++) await new Promise((resolve) => setTimeout(resolve, 2000));
+  if (!isReady()) throw new Error('WhatsApp is not connected');
 
+  const jid = to.includes('@') ? to : `${to}@s.whatsapp.net`;
+  let timer;
   try {
-    const socket = activeSockets.get(userUuid);
-    const status = connectionStatus.get(userUuid);
-
-    // Only this account's own socket may send. (An earlier fallback borrowed any
-    // open socket, which could reply from another business's WhatsApp number.)
-
-    console.log(`🔍 Socket check for user ${userUuid}:`, {
-      hasSocket: !!socket,
-      hasUser: !!(socket && socket.user),
-      userId: socket?.user?.id,
-      status: status,
-      attempt: retryCount + 1
-    });
-
-    if (!socket || !socket.user || status !== 'active') {
-      if (retryCount < MAX_RETRIES) {
-        console.warn(`⚠️ Socket not ready for user ${userUuid} (attempt ${retryCount + 1}/${MAX_RETRIES}). Status: ${status}. Retrying in ${RETRY_DELAY}ms...`);
-        
-        await new Promise(resolve => setTimeout(resolve, RETRY_DELAY));
-        
-        return sendMessage(userUuid, to, message, retryCount + 1);
-      } else {
-        throw new Error(`WhatsApp client not ready for user ${userUuid} after ${MAX_RETRIES} attempts`);
-      }
-    }
-
-    let jid = to;
-    if (!jid.includes('@')) {
-      jid = `${jid}@s.whatsapp.net`;
-    }
-
-    console.log(`📤 Sending message from user ${userUuid} to ${jid}`);
-    
-    const sendPromise = socket.sendMessage(jid, typeof message === 'string' ? { text: message } : message);
-    let sent;
-    const timeoutPromise = new Promise((_, reject) => 
-      setTimeout(() => reject(new Error('Message send timeout')), 30000)
-    );
-    
-    try {
-      sent = await Promise.race([sendPromise, timeoutPromise]);
-      console.log(`✅ Message sent successfully from user ${userUuid} to ${jid}`);
-      return { externalId: sent?.key?.id || null };
-    } catch (sendError) {
-      if (sendError.message === 'Timed Out' || sendError.message === 'Message send timeout' || sendError.output?.statusCode === 408) {
-        console.warn(`⚠️ Message send timeout for user ${userUuid}`);
-        
-        if (retryCount < MAX_RETRIES) {
-          await new Promise(resolve => setTimeout(resolve, RETRY_DELAY));
-          return sendMessage(userUuid, to, message, retryCount + 1);
-        } else {
-          console.warn(`⚠️ Message may still be delivered for user ${userUuid}`);
-          return { externalId: null };
-        }
-      }
-      
-      throw sendError;
-    }
-  } catch (error) {
-    console.error(`❌ Error sending message for user ${userUuid}:`, error.message);
-    throw error;
+    const sent = await Promise.race([
+      activeSockets.get(userUuid).sendMessage(jid, typeof message === 'string' ? { text: message } : message),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error("WhatsApp didn't confirm this message. It may still have arrived.")), SEND_TIMEOUT_MS);
+      })
+    ]);
+    return { externalId: sent?.key?.id || null };
+  } finally {
+    clearTimeout(timer);
   }
-};
-
-/**
- * Get user UUID by WhatsApp number
- */
-const getUserUuidByWhatsAppNumber = (whatsappNumber) => {
-  const cleanNumber = whatsappNumber.split('@')[0];
-  return whatsappToUuidMap.get(cleanNumber);
 };
 
 module.exports = {
   initializeWhatsAppClient,
   getQRCode,
   disconnectWhatsApp,
+  connectSaved,
+  closeAll,
   getConnectionStatus,
   sendMessage,
-  getUserUuidByWhatsAppNumber,
-  deleteAuthState,
-  resetAuthState,
-  authStateExists,
-  resetAuthStateRetries,
   numberFromJid,
   isPersonalChat
 };

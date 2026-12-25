@@ -5,6 +5,7 @@ const contactService = require('./contactService');
 const templateService = require('./templateService');
 const { fetchAll } = require('./dbUtil');
 const webhookService = require('./webhookService');
+const billing = require('./billingService');
 
 /**
  * Marketing campaigns ("sales messages to all customers of a brand").
@@ -22,6 +23,7 @@ const SEND_RATE = Math.max(1, Math.min(80, Number(process.env.CAMPAIGN_SEND_RATE
 const TICK_MS = 1000;
 const MAX_RECIPIENTS = 100000;
 const MAX_PARAM_LENGTH = 1000;
+const PLAN_USED_UP = 'Your plan has no messages left. Get more under Plan and billing, then resume.';
 const STATUS_RANK = { queued: 0, sending: 1, sent: 2, delivered: 3, read: 4 };
 
 const userError = (message, status = 400) => Object.assign(new Error(message), { status });
@@ -89,6 +91,11 @@ const createCampaign = async (tenant, input, createdBy) => {
   if (!contacts.length) throw userError('No subscribed contacts match this audience.');
   if (contacts.length > MAX_RECIPIENTS) throw userError(`A campaign can reach at most ${MAX_RECIPIENTS} contacts.`);
 
+  const left = await billing.messagesLeft(tenant);
+  if (contacts.length > left) {
+    throw userError(`This campaign needs ${contacts.length} messages, but your plan has ${left} left. Choose a smaller audience, or get more under Plan and billing.`, 402);
+  }
+
   const campaign = await check(
     supabase.from('campaigns').insert([{
       user_uuid: tenant,
@@ -98,7 +105,9 @@ const createCampaign = async (tenant, input, createdBy) => {
       template_body: template.body_text,
       body_params: params,
       audience,
-      status: 'sending',
+      // Not 'sending' yet: the worker would see an empty queue and call it finished
+      status: 'paused',
+      status_reason: 'Being prepared',
       recipient_count: contacts.length,
       created_by: createdBy || null
     }]).select().single(),
@@ -113,12 +122,20 @@ const createCampaign = async (tenant, input, createdBy) => {
     name: c.name || null,
     status: 'queued'
   }));
-  for (let i = 0; i < rows.length; i += 500) {
-    await check(supabase.from('campaign_recipients').insert(rows.slice(i, i + 500)), 'queue recipients');
+  let started;
+  try {
+    for (let i = 0; i < rows.length; i += 500) {
+      await check(supabase.from('campaign_recipients').insert(rows.slice(i, i + 500)), 'queue recipients');
+    }
+    started = await check(supabase.from('campaigns').update({ status: 'sending', status_reason: null }).eq('id', campaign.id).select().single(), 'start campaign');
+  } catch (error) {
+    // Never half a campaign: nothing was sent, and it can't be resumed
+    await supabase.from('campaigns').update({ status: 'cancelled', status_reason: 'It could not be prepared. Nobody was messaged.', completed_at: now() }).eq('id', campaign.id);
+    throw error;
   }
   console.log(`📣 ${tenant}: campaign "${name}" queued for ${rows.length} contacts`);
   kick();
-  return campaign;
+  return started;
 };
 
 const getCampaign = async (tenant, id) => {
@@ -190,7 +207,10 @@ const changeStatus = async (tenant, id, action) => {
   if (!allowed) throw userError('Unknown action');
   if (!allowed.includes(campaign.status)) throw userError(`A ${campaign.status} campaign can't be ${action === 'cancel' ? 'cancelled' : `${action}d`}.`, 409);
 
-  if (action === 'resume') await requireCloudAccount(tenant);
+  if (action === 'resume') {
+    await requireCloudAccount(tenant);
+    if (await billing.messagesLeft(tenant) <= 0) throw userError(PLAN_USED_UP, 402);
+  }
   const patch = action === 'pause'
     ? { status: 'paused', status_reason: 'Paused by you' }
     : action === 'resume'
@@ -242,6 +262,11 @@ const sendOne = async (campaign, account, accessToken, recipient) => {
     return 'skipped';
   }
 
+  if (!await billing.use(campaign.user_uuid)) {
+    await supabase.from('campaign_recipients').update({ status: 'queued' }).eq('id', recipient.id);
+    return 'stop_plan';
+  }
+
   try {
     const { externalId } = await cloudApi.sendTemplate(account, accessToken, recipient.phone, {
       name: campaign.template_name,
@@ -251,6 +276,7 @@ const sendOne = async (campaign, account, accessToken, recipient) => {
     await supabase.from('campaign_recipients').update({ status: 'sent', external_id: externalId, sent_at: now(), error: null }).eq('id', recipient.id);
     return 'sent';
   } catch (error) {
+    await billing.giveBack(campaign.user_uuid);
     if (error.isRateLimited) {
       // Put it back; try again next round
       await supabase.from('campaign_recipients').update({ status: 'queued' }).eq('id', recipient.id);
@@ -296,6 +322,10 @@ const runCampaign = async (campaign, budget) => {
     const result = await sendOne(campaign, account, accessToken, recipient);
     attempted++;
     if (result === 'rate_limited') break;
+    if (result === 'stop_plan') {
+      await stopCampaign(campaign, 'paused', PLAN_USED_UP);
+      break;
+    }
     if (result === 'stop_auth') {
       await stopCampaign(campaign, 'paused', 'Meta rejected the access token. Update the connected number, then resume.');
       break;

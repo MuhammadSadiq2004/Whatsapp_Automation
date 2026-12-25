@@ -395,7 +395,7 @@ export default function WebhooksPage() {
         <LoadingRows rows={3} />
       ) : endpoints.length === 0 ? (
         <EmptyState icon={Webhook} title="No webhook URLs yet" action={<Button variant="primary" icon={Plus} onClick={() => setAdding(true)}>Add URL</Button>}>
-          Get new orders, complaints and opt-outs in your other tools as they happen.
+          Get new orders, complaints and unsubscribes in your other tools as they happen.
         </EmptyState>
       ) : (
         <ul className="border-y border-line divide-y divide-line">

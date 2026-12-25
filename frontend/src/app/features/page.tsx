@@ -30,7 +30,7 @@ const FEATURES: { id: string; title: string; text: string; where: string; points
   {
     id: 'categories', title: 'Help customers browse', where: 'Products',
     text: 'When someone asks what you sell, the bot offers your categories first instead of sending the whole list.',
-    points: ['Customers reply with a number or a name', 'Up to eight products at a time, with prices', 'AI can suggest the categories, and you check them before saving', 'Short lists skip this step'],
+    points: ['Customers reply with a number or a name', 'Up to eight products at a time, with prices', 'AI can suggest the categories, and you check them before saving', 'Customers can also send a photo, and the bot looks for the same product or a similar one'],
     example: (
       <div className="space-y-2.5">
         <Bubble from="customer">What do you sell?</Bubble>
@@ -43,8 +43,21 @@ const FEATURES: { id: string; title: string; text: string; where: string; points
   {
     id: 'orders', title: 'Take orders', where: 'Orders',
     text: 'Customers order in the chat. The bot asks where to deliver, sends a priced summary, and places the order when they confirm.',
-    points: ['Totals always use the prices you set, whatever the customer writes', 'Send your Easypaisa, JazzCash or bank details after an order, and check the screenshots yourself', 'Tracking numbers sent to the customer when an order goes out', 'Optional WhatsApp update at each step, within 24 hours of the customer’s last message', 'Optional reminder for an order that was never confirmed'],
+    points: ['Totals always use the prices you set, whatever the customer writes', 'Order messages in English, Urdu or Roman Urdu, like the customer writes', 'Optional reminder for an order that was never confirmed'],
     example: <Sheet><OrderSlip /></Sheet>,
+  },
+  {
+    id: 'payments', title: 'Get paid and send it out', where: 'Orders',
+    text: 'The bot can send your Easypaisa, JazzCash or bank details after an order and ask for a screenshot. You decide if the money arrived.',
+    points: ['The screenshot appears with the order', 'The bot never marks an order as paid', 'Tracking numbers go to the customer when an order goes out', 'Optional WhatsApp update at each step, within 24 hours of the customer’s last message'],
+    example: (
+      <Sheet>
+        <Slip paper="white">
+          <SlipHead title="Order 7F3A21C9" stamp="Out for delivery" />
+          <Rows rows={[['Total', 'Rs. 3,000'], ['Payment', 'Received'], ['Courier', 'TCS'], ['Tracking number', '000-0000000']]} />
+        </Slip>
+      </Sheet>
+    ),
   },
   {
     id: 'inbox', title: 'Step in when it matters', where: 'Inbox',
@@ -128,13 +141,13 @@ const FEATURES: { id: string; title: string; text: string; where: string; points
   },
   {
     id: 'webhooks', title: 'Connect your other tools', where: 'Webhooks, in the menu under your name',
-    text: 'Send new orders, complaints and opt-outs to any web address you choose.',
+    text: 'Send new orders, complaints and unsubscribes to any web address you choose.',
     points: ['Every message is signed', 'Failed deliveries are retried'],
     example: (
       <Sheet>
         <Slip paper="white">
           <SlipHead title="Sent to your address" stamp="Signed" />
-          <Rows rows={[['New order', 'Delivered'], ['New complaint', 'Delivered'], ['Customer opted out', 'Retrying']]} />
+          <Rows rows={[['New order', 'Delivered'], ['New complaint', 'Delivered'], ['Customer unsubscribed', 'Retrying']]} />
         </Slip>
       </Sheet>
     ),

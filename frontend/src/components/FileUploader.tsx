@@ -12,7 +12,7 @@ interface FileUploaderProps {
 }
 
 const ACCEPTED = ['.csv', '.json', '.pdf', '.txt', '.docx'];
-const MAX_BYTES = 50 * 1024 * 1024;
+const MAX_BYTES = 20 * 1024 * 1024;
 
 const formatFileSize = (bytes: number): string => {
   if (bytes < 1024) return bytes + ' B';
@@ -37,7 +37,7 @@ export default function FileUploader({ userUuid, onUploadSuccess, onUploadError 
       return;
     }
     if (file.size > MAX_BYTES) {
-      setMessage({ ok: false, text: `“${file.name}” is ${formatFileSize(file.size)}. The limit is 50 MB.` });
+      setMessage({ ok: false, text: `“${file.name}” is ${formatFileSize(file.size)}. The limit is 20 MB.` });
       return;
     }
     setSelectedFile(file);
@@ -117,7 +117,7 @@ export default function FileUploader({ userUuid, onUploadSuccess, onUploadError 
               Choose a file
             </label>
             <p className="text-sm text-ink mt-3">or drop it here</p>
-            <p className="text-[13px] text-muted mt-1">CSV, JSON, PDF, TXT or DOCX, up to 50 MB</p>
+            <p className="text-[13px] text-muted mt-1">CSV, JSON, PDF, TXT or DOCX, up to 20 MB</p>
           </div>
         ) : (
           <div className="space-y-4 text-left">

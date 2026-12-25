@@ -403,5 +403,11 @@ export const FileText = ({ className = "w-6 h-6" }: IconProps) =>
 export const Webhook = ({ className = "w-6 h-6" }: IconProps) =>
   svg(className, <><path d="M18 16.98h-5.99c-1.1 0-1.95.94-2.48 1.9A4 4 0 0 1 2 17c.01-.7.2-1.4.57-2" /><path d="m6 17 3.13-5.78c.53-.97.1-2.18-.5-3.1a4 4 0 1 1 6.89-4.06" /><path d="m12 6 3.13 5.73C15.66 12.7 16.9 13 18 13a4 4 0 0 1 0 8" /></>);
 
+export const Mic = ({ className = "w-6 h-6" }: IconProps) =>
+  svg(className, <><rect x="9" y="2" width="6" height="12" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v4M8 22h8" /></>);
+
+export const CreditCard = ({ className = "w-6 h-6" }: IconProps) =>
+  svg(className, <><rect x="2" y="5" width="20" height="14" rx="2" /><path d="M2 10h20M6 15h4" /></>);
+
 export const Hand = ({ className = "w-6 h-6" }: IconProps) =>
   svg(className, <><path d="M18 11V6a2 2 0 0 0-4 0v5" /><path d="M14 10V4a2 2 0 0 0-4 0v6" /><path d="M10 10.5V6a2 2 0 0 0-4 0v8" /><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15" /></>);

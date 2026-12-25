@@ -37,11 +37,16 @@ class CloudApiError extends Error {
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-const isRetryable = (error) =>
-  !(error instanceof CloudApiError) || error.status === 429 || error.status >= 500;
+// After a timeout or a dropped connection a sent message may still have arrived, so only
+// a request that certainly didn't get through is sent again
+const NEVER_ARRIVED = ['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'UND_ERR_CONNECT_TIMEOUT'];
+const isRetryable = (error, method) =>
+  error instanceof CloudApiError
+    ? error.status === 429 || error.status >= 500
+    : method === 'GET' || NEVER_ARRIVED.includes(error.cause?.code);
 
 /**
- * Call the Graph API. Retries network errors, 429s and 5xx responses.
+ * Call the Graph API. Retries 429s, 5xx responses and network errors, except where that could send a message twice.
  */
 const graphRequest = async (method, path, accessToken, body) => {
   const url = `${GRAPH_BASE_URL}/${GRAPH_VERSION}/${path}`;
@@ -79,7 +84,7 @@ const graphRequest = async (method, path, accessToken, body) => {
       return json;
     } catch (error) {
       lastError = error;
-      if (attempt < MAX_ATTEMPTS && isRetryable(error)) {
+      if (attempt < MAX_ATTEMPTS && isRetryable(error, method)) {
         await sleep(500 * 3 ** (attempt - 1)); // 0.5s, 1.5s
         continue;
       }

@@ -399,9 +399,10 @@ export default function ProductsPage() {
           <table className="w-full text-sm">
             <thead className="text-left text-[13px] text-muted border-b border-line">
               <tr>
-                <th className="py-2.5 pr-3 font-medium">Product</th>
-                <th className="px-3 py-2.5 font-medium text-right">Price</th>
+                <th className="py-2.5 pr-3 font-medium sm:w-[44%]">Product</th>
+                {categories.length > 0 && <th className="px-3 py-2.5 font-medium hidden md:table-cell">Category</th>}
                 <th className="px-3 py-2.5 font-medium hidden sm:table-cell">Stock</th>
+                <th className="px-3 py-2.5 font-medium text-right">Price</th>
                 <th className="pl-3 py-2.5"><span className="sr-only">Actions</span></th>
               </tr>
             </thead>
@@ -419,14 +420,15 @@ export default function ProductsPage() {
                         )}
                       </span>}
                       <span className="min-w-0">
-                        <span className="block font-medium text-ink break-words">{p.name}</span>
-                        {(categoryOf(p) || p.description) && <span className="block text-[13px] text-muted line-clamp-1">{[categoryOf(p), p.description].filter(Boolean).join(': ')}</span>}
+                        <button onClick={() => setEditing(p)} className="tap block text-left font-medium text-ink break-words underline-offset-4 decoration-line-strong hover:underline">{p.name}</button>
+                        {(categoryOf(p) || p.description) && <span className="block text-[13px] text-muted line-clamp-1">{categoryOf(p) && <span className="md:hidden">{categoryOf(p)}{p.description && ': '}</span>}{p.description}</span>}
                         <span className="sm:hidden block mt-1"><StockBadge product={p} /></span>
                       </span>
                     </div>
                   </td>
-                  <td className="px-3 py-3 text-right font-medium text-ink tabular-nums whitespace-nowrap">{priceText(p)}</td>
+                  {categories.length > 0 && <td className="px-3 py-3 hidden md:table-cell text-muted">{categoryOf(p) || '–'}</td>}
                   <td className="px-3 py-3 hidden sm:table-cell"><StockBadge product={p} /></td>
+                  <td className="px-3 py-3 text-right text-[15px] font-semibold text-ink tabular-nums whitespace-nowrap">{priceText(p)}</td>
                   <td className="pl-3 py-3"><div className="flex justify-end">{actions(p)}</div></td>
                 </tr>
               ))}

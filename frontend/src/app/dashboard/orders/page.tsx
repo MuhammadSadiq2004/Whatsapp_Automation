@@ -182,7 +182,7 @@ function OrderTicket({ order, busy, justChanged, retrying, onStatus, onPayment, 
         <span title={new Date(order.created_at).toLocaleString()}>{timeAgo(order.created_at)}</span>
       </div>
 
-      <div className="mt-4 text-[15px]"><OrderItems order={order} prices /></div>
+      <div className="mt-3.5 text-[15px]"><OrderItems order={order} prices /></div>
       {order.delivery_address && (
         <p className="mt-3 flex gap-1.5 text-muted">
           <MapPin className="w-4 h-4 mt-0.5 shrink-0" />
@@ -197,28 +197,30 @@ function OrderTicket({ order, busy, justChanged, retrying, onStatus, onPayment, 
         <dd className="display text-2xl tabular-nums whitespace-nowrap">{money(order.total_price, order.currency)}</dd>
       </dl>
 
-      {next && <Button variant="primary" className="mt-4 w-full" loading={busy} onClick={() => onStatus(next.to)}>{next.label}</Button>}
-      <div className="mt-2 flex items-center gap-1">
+      <div className="mt-4 flex items-center gap-2">
+        {next && <Button variant="primary" className="flex-1 min-w-0" loading={busy} onClick={() => onStatus(next.to)}>{next.label}</Button>}
+        {order.conversation_id && (
+          <ButtonLink href={`/dashboard/inbox?conversation=${order.conversation_id}`} size="icon" icon={MessageCircle} label={`Open the chat with ${name}`} />
+        )}
+        <Button size="icon" icon={Copy} aria-label={`Copy the order details for ${name}`} title="Copy order details" onClick={onCopy} />
+      </div>
+      <div className="mt-3 flex items-center justify-between gap-3 text-[13px] text-muted tabular-nums">
+        <p className="min-w-0">
+          #{order.id.slice(0, 8).toUpperCase()}
+          {shopifyText(order) && <span className="block">{shopifyText(order)}</span>}
+        </p>
         {/* Always shows its first line: the stamp says where the order stands */}
         <Select
           aria-label={`Change the status of the order from ${name}`}
           value=""
           disabled={busy}
           onChange={(e) => onStatus(e.target.value as Status)}
-          className="h-9 py-0 !pr-2 mr-auto max-w-[10.5rem]"
+          className="h-8 py-0 !pr-2 !w-auto max-w-[9.5rem] text-[13px] shrink-0"
         >
           <option value="" disabled>Change status</option>
           {ORDER.filter((s) => s !== order.status).map((s) => <option key={s} value={s}>{STATUS[s].label}</option>)}
         </Select>
-        <Button variant="ghost" size="icon" icon={Copy} aria-label={`Copy the order details for ${name}`} title="Copy order details" onClick={onCopy} />
-        {order.conversation_id && (
-          <ButtonLink href={`/dashboard/inbox?conversation=${order.conversation_id}`} variant="ghost" size="icon" icon={MessageCircle} label={`Open the chat with ${name}`} />
-        )}
       </div>
-      <p className="mt-2 flex flex-wrap justify-between gap-x-4 text-[13px] text-muted tabular-nums">
-        <span>#{order.id.slice(0, 8).toUpperCase()}</span>
-        {shopifyText(order) && <span>{shopifyText(order)}</span>}
-      </p>
     </Slip>
   )
 }

@@ -4,12 +4,14 @@ import { useEffect, useRef, useState, type ComponentType, type MouseEvent, type 
 import { usePathname, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { clearSession, getStoredUser, type StoredUser } from '@/lib/auth'
+import { PLAN_CHANGED } from '@/lib/billingApi'
 import { getBadges, type Badges } from '@/lib/overviewApi'
 import {
   Book,
   Bot,
   ChartLine,
   ChevronDown,
+  CreditCard,
   HelpCircle,
   Inbox,
   LayoutDashboard,
@@ -17,13 +19,15 @@ import {
   Megaphone,
   Menu,
   Package,
+  Shield,
   ShoppingBag,
   Users,
   Webhook,
   X,
 } from '../Icons'
 import { APP_NAME, Logo, LogoMark } from '../Logo'
-import { Avatar, cn } from '../ui'
+import { planNotice } from '../PlanUsage'
+import { Avatar, ButtonLink, cn } from '../ui'
 import { FeedbackProvider } from '../ui/feedback'
 import { ThemePicker } from '../ui/theme'
 
@@ -31,7 +35,7 @@ interface NavItem {
   name: string
   href: string
   icon: ComponentType<{ className?: string }>
-  badge?: 'needs_human'
+  badge?: 'needs_human' | 'payments_to_approve'
   /** A page opened from this one, so it stays marked in the menu */
   also?: string
 }
@@ -63,8 +67,14 @@ const sections: { title?: string; items: NavItem[] }[] = [
   },
 ]
 
+// Only for the people who run Karoobaat
+const ADMIN_SECTION: (typeof sections)[number] = {
+  title: 'Karoobaat admin',
+  items: [{ name: 'Billing admin', href: '/dashboard/admin', icon: Shield, badge: 'payments_to_approve' }],
+}
+
 // Pages outside the menu, for the browser tab
-const OTHER_PAGES: Record<string, string> = { '/dashboard/templates': 'Templates', '/dashboard/webhooks': 'Webhooks' }
+const OTHER_PAGES: Record<string, string> = { '/dashboard/billing': 'Plan and billing', '/dashboard/admin': 'Billing admin', '/dashboard/templates': 'Templates', '/dashboard/webhooks': 'Webhooks' }
 
 const BADGE_REFRESH_MS = 60000
 
@@ -83,6 +93,30 @@ function WhatsAppStatus({ whatsapp, className }: { whatsapp?: Badges['whatsapp']
       <span className={cn('w-2 h-2 shrink-0 rounded-full', connected ? 'bg-ok' : 'bg-warn')} aria-hidden />
       {connected ? (via === 'baileys' ? 'WhatsApp demo connected' : 'WhatsApp connected') : 'WhatsApp not connected'}
     </Link>
+  )
+}
+
+/** The trial or plan, with what is left of it. Links to the page where it is changed. */
+function PlanStatus({ plan }: { plan?: Badges['plan'] }) {
+  if (!plan) return null
+  const left = plan.limit - plan.used
+  return (
+    <Link href="/dashboard/billing" className="tap flex items-center gap-2.5 min-h-[36px] px-2 mb-1 rounded-lg text-[13px] text-muted hover:bg-subtle hover:text-ink transition-colors">
+      <CreditCard className="w-[18px] h-[18px] shrink-0" />
+      <span className="flex-1 min-w-0 truncate"><span className="font-medium text-ink">{plan.name}</span>, {plan.status === 'active' ? `${left.toLocaleString('en-US')} messages left` : 'paused'}</span>
+    </Link>
+  )
+}
+
+/** Above every page when the plan is nearly used up or has stopped. */
+function PlanBanner({ plan }: { plan?: Badges['plan'] }) {
+  const notice = plan && planNotice(plan)
+  if (!notice) return null
+  return (
+    <div role="status" className={cn('shrink-0 flex flex-wrap items-center gap-x-4 gap-y-2 px-4 sm:px-6 py-2.5 text-sm', notice.tone === 'danger' ? 'bg-danger-soft text-danger-ink' : 'bg-warn-soft text-warn-ink')}>
+      <p className="flex-1 basis-48"><span className="font-semibold">{notice.title}.</span> <span className={notice.tone === 'warn' ? 'hidden sm:inline' : ''}>{notice.text}</span></p>
+      <ButtonLink href="/dashboard/billing" size="sm">Choose a plan</ButtonLink>
+    </div>
   )
 }
 
@@ -132,6 +166,9 @@ function UserMenu({ user, onLogout }: { user: StoredUser; onLogout: () => void }
           <ThemePicker />
         </div>
         <div className="border-t border-line my-1" />
+        <Link href="/dashboard/billing" onClick={() => setOpen(false)} className="tap flex items-center gap-2.5 px-2.5 h-9 rounded-lg text-sm text-ink hover:bg-subtle">
+          <CreditCard className="w-4 h-4 text-muted" /> Plan and billing
+        </Link>
         <Link href="/dashboard/webhooks" onClick={() => setOpen(false)} className="tap flex items-center gap-2.5 px-2.5 h-9 rounded-lg text-sm text-ink hover:bg-subtle">
           <Webhook className="w-4 h-4 text-muted" /> Webhooks
         </Link>
@@ -184,7 +221,11 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
     const load = () => getBadges(user.email).then(setBadges).catch(() => {})
     load()
     const timer = setInterval(load, BADGE_REFRESH_MS)
-    return () => clearInterval(timer)
+    window.addEventListener(PLAN_CHANGED, load)
+    return () => {
+      clearInterval(timer)
+      window.removeEventListener(PLAN_CHANGED, load)
+    }
   }, [user, pathname])
 
   useEffect(() => setDrawerOpen(false), [pathname])
@@ -229,7 +270,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
 
   const nav = (
     <nav className="flex-1 overflow-y-auto px-3 py-2" aria-label="Main">
-      {sections.map((section, i) => (
+      {(badges.payments_to_approve == null ? sections : [...sections, ADMIN_SECTION]).map((section, i) => (
         <div key={section.title || i} className={i ? 'mt-5' : ''}>
           {section.title && <p className="px-2.5 mb-1 text-[13px] text-muted">{section.title}</p>}
           <ul className="space-y-0.5">
@@ -254,7 +295,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
                         className="min-w-[20px] h-5 px-1.5 rounded-full bg-danger text-white text-xs font-semibold flex items-center justify-center tabular-nums"
                       >
                         {count > 99 ? '99+' : count}
-                        <span className="sr-only"> waiting for a person</span>
+                        <span className="sr-only">{item.badge === 'needs_human' ? ' waiting for a person' : ' payments to check'}</span>
                       </span>
                     )}
                   </Link>
@@ -280,6 +321,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
       </div>
       {nav}
       <div className="p-3 border-t border-line">
+        <PlanStatus plan={badges.plan} />
         <UserMenu user={user} onLogout={handleLogout} />
       </div>
     </div>
@@ -312,6 +354,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
             <WhatsAppStatus whatsapp={badges.whatsapp} className="ml-auto" />
           </header>
 
+          {pathname !== '/dashboard/billing' && <PlanBanner plan={badges.plan} />}
           <main id="main" className={cn('flex-1 min-h-0 overflow-y-auto', !fullArea && '[scrollbar-gutter:stable]')}>
             {fullArea ? children : (
               <div className="mx-auto w-full max-w-6xl px-4 sm:px-6 lg:px-8 py-6 lg:py-8">{children}</div>

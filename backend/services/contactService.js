@@ -20,6 +20,7 @@ const START_PATTERN = /^\s*(start|subscribe|opt[\s-]?in|unstop)\s*[.!]*\s*$/i;
 
 const DEFAULT_COUNTRY_CODE = String(process.env.DEFAULT_COUNTRY_CODE || '92').replace(/\D/g, '');
 const MAX_TAGS = 20;
+const IMPORT_BATCH = 500;
 
 const now = () => new Date().toISOString();
 const fail = (error, what) => {
@@ -160,6 +161,11 @@ const importContacts = async (tenant, fileType, buffer, { consent = false, extra
   const at = now();
   const addTags = cleanTags(extraTags);
 
+  const known = new Map((await fetchAll(() => supabase.from('contacts').select('*').eq('user_uuid', tenant)
+    .order('id', { ascending: true }), { what: 'contacts' })).map((c) => [c.phone, c]));
+  const inserts = [];
+  const updates = [];
+
   for (const record of records) {
     const rawPhone = firstOf(record, PHONE_KEYS);
     const phone = normalisePhone(rawPhone);
@@ -176,22 +182,21 @@ const importContacts = async (tenant, fileType, buffer, { consent = false, extra
 
     const name = firstOf(record, NAME_KEYS);
     const tags = cleanTags([...cleanTags(firstOf(record, TAG_KEYS)), ...addTags]);
-    const existing = await getContact(tenant, phone);
+    const existing = known.get(phone);
 
     if (existing) {
       const patch = {};
       if (name && !existing.name) patch.name = String(name).slice(0, 200);
       const merged = cleanTags([...(existing.tags || []), ...tags]);
       if (merged.length !== (existing.tags || []).length) patch.tags = merged;
-      if (consent && !existing.opted_in && !existing.opted_out_at) Object.assign(patch, { opted_in: true, opted_in_at: at });
+      // Checked again when it is saved: they may reply STOP while a long list is being read
+      const subscribe = consent && !existing.opted_in && !existing.opted_out_at;
+      if (subscribe) Object.assign(patch, { opted_in: true, opted_in_at: at });
       if (existing.opted_out_at) summary.opted_out_kept++;
-      if (Object.keys(patch).length) {
-        const { error } = await supabase.from('contacts').update(patch).eq('id', existing.id);
-        if (error) fail(error, 'update contact');
-      }
+      if (Object.keys(patch).length) updates.push({ id: existing.id, patch, subscribe });
       summary.updated++;
     } else {
-      const { error } = await supabase.from('contacts').insert([{
+      inserts.push({
         user_uuid: tenant,
         phone,
         name: name ? String(name).slice(0, 200) : null,
@@ -199,10 +204,23 @@ const importContacts = async (tenant, fileType, buffer, { consent = false, extra
         source: 'import',
         opted_in: Boolean(consent),
         opted_in_at: consent ? at : null
-      }]);
-      if (error) fail(error, 'add contact');
+      });
       summary.added++;
     }
+  }
+
+  for (let i = 0; i < inserts.length; i += IMPORT_BATCH) {
+    // Someone who wrote to the brand in this very moment is left as they are
+    const { error } = await supabase.from('contacts').upsert(inserts.slice(i, i + IMPORT_BATCH), { onConflict: 'user_uuid,phone', ignoreDuplicates: true });
+    if (error) fail(error, 'add contacts');
+  }
+  for (let i = 0; i < updates.length; i += 10) {
+    await Promise.all(updates.slice(i, i + 10).map(async ({ id, patch, subscribe }) => {
+      let query = supabase.from('contacts').update(patch).eq('id', id);
+      if (subscribe) query = query.is('opted_out_at', null);
+      const { error } = await query;
+      if (error) fail(error, 'update contact');
+    }));
   }
   return summary;
 };

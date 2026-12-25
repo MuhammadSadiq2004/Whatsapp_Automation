@@ -31,79 +31,6 @@ const withFallback = async (call) => {
 };
 
 let genAI = null;
-let model = null;
-
-/**
- * Initialize Gemini AI
- */
-const initializeGemini = () => {
-  if (genAI && model) {
-    return model;
-  }
-
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) {
-    throw new Error('GEMINI_API_KEY is not set in environment variables');
-  }
-
-  genAI = new GoogleGenerativeAI(apiKey);
-  model = genAI.getGenerativeModel({ model: MODEL_NAME });
-
-  return model;
-};
-
-/**
- * Generate response using Gemini
- */
-const generateResponse = async (prompt, options = {}) => {
-  try {
-    initializeGemini();
-
-    const generationConfig = {
-      temperature: options.temperature || 0.7,
-      topP: options.topP || 0.95,
-      topK: options.topK || 40,
-      maxOutputTokens: options.maxTokens || 2048,
-    };
-
-    const result = await withFallback((name) =>
-      genAI.getGenerativeModel({ model: name }).generateContent({
-        contents: [{ role: 'user', parts: [{ text: prompt }] }],
-        generationConfig,
-      })
-    );
-
-    const response = result.response;
-    const text = response.text();
-
-    return {
-      text,
-      fullResponse: response
-    };
-  } catch (error) {
-    console.error('Error generating Gemini response:', error.message);
-    
-    // Handle quota errors specifically
-    if (error.status === 429 || error.message?.includes('quota') || error.message?.includes('Too Many Requests')) {
-      console.warn('⚠️ Gemini API quota exceeded - waiting before retry');
-      const quotaError = new Error('API quota exceeded - please try again in a few moments');
-      quotaError.isQuotaError = true;
-      quotaError.status = 429;
-      throw quotaError;
-    }
-    
-    // Handle service unavailable
-    if (error.status === 503 || error.message?.includes('unavailable')) {
-      console.warn('⚠️ Gemini API temporarily unavailable');
-      const serviceError = new Error('Service temporarily unavailable - please try again');
-      serviceError.isServiceError = true;
-      serviceError.status = 503;
-      throw serviceError;
-    }
-    
-    throw new Error(`Failed to generate response: ${error.message}`);
-  }
-};
 
 /**
  * Turn an SDK error into our error types (quota / unavailable / other).
@@ -127,9 +54,10 @@ const classifyError = (error) => {
 /**
  * Ask Gemini for JSON matching `responseSchema`, with instructions kept
  * separate from the (untrusted) conversation text. `audio` is an optional
- * recording to listen to: { mimeType, data (base64) }. Returns the parsed object.
+ * recording to listen to: { mimeType, data (base64) }, `pictures` are pictures
+ * to look at, each with a label: [{ label, mimeType, data }]. Returns the parsed object.
  */
-const generateStructured = async ({ systemInstruction, prompt, audio, responseSchema, temperature = 0.4, maxTokens = 4096 }) => {
+const generateStructured = async ({ systemInstruction, prompt, audio, pictures = [], responseSchema, temperature = 0.4, maxTokens = 4096 }) => {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
     throw new Error('GEMINI_API_KEY is not set in environment variables');
@@ -140,7 +68,11 @@ const generateStructured = async ({ systemInstruction, prompt, audio, responseSc
   try {
     const result = await withFallback((name) =>
       genAI.getGenerativeModel({ model: name, systemInstruction }).generateContent({
-        contents: [{ role: 'user', parts: [...(audio ? [{ inlineData: audio }] : []), { text: prompt }] }],
+        contents: [{ role: 'user', parts: [
+          ...(audio ? [{ inlineData: audio }] : []),
+          ...pictures.flatMap(({ label, mimeType, data }) => [{ text: label }, { inlineData: { mimeType, data } }]),
+          { text: prompt }
+        ] }],
         generationConfig: {
           temperature,
           maxOutputTokens: maxTokens,
@@ -164,68 +96,38 @@ const generateStructured = async ({ systemInstruction, prompt, audio, responseSc
   }
 };
 
-/**
- * Generate RAG response (combines RAG context with Gemini)
- */
-const generateRAGResponse = async (query, context, systemPrompt = null) => {
-  try {
-    const ragService = require('./ragService');
-    const prompt = ragService.buildRAGPrompt(query, context, systemPrompt);
-    
-    const response = await generateResponse(prompt, {
-      temperature: 0.7,
-      maxTokens: 1024
-    });
+// Numbers of different models can't be compared: with another model or size,
+// every row of product_images has to be read again (and the column resized).
+const PICTURE_MODEL = 'gemini-embedding-2';
+const PICTURE_SIZE = 768;
 
-    return response.text;
+/**
+ * A JPEG or PNG as a list of numbers; pictures that look alike get numbers
+ * that lie close together. `data` is base64. An error has isAiProblem set
+ * unless it is the picture itself that can't be read.
+ */
+const embedPicture = async ({ mimeType, data }) => {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) throw Object.assign(new Error('GEMINI_API_KEY is not set in environment variables'), { isAiProblem: true });
+  let status;
+  try {
+    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${PICTURE_MODEL}:embedContent`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+      body: JSON.stringify({ content: { parts: [{ inline_data: { mime_type: mimeType, data } }] }, output_dimensionality: PICTURE_SIZE }),
+      signal: AbortSignal.timeout(20000)
+    });
+    status = response.status;
+    const answer = await response.json().catch(() => null);
+    if (!response.ok) throw new Error(answer?.error?.message || `Gemini answered ${status}`);
+    const values = answer?.embedding?.values;
+    if (values?.length !== PICTURE_SIZE) throw new Error('Gemini gave no numbers for this picture');
+    return values;
   } catch (error) {
-    console.error('Error generating RAG response:', error);
-    throw error;
+    // A wrong key is a 400 too, but not the picture's fault
+    const badPicture = status === 400 && !/api key/i.test(error.message);
+    throw Object.assign(classifyError(Object.assign(error, { status })), { isAiProblem: !badPicture });
   }
 };
 
-/**
- * Detect intent from user message
- */
-const detectIntent = async (message) => {
-  try {
-    const geminiModel = initializeGemini();
-
-    const intentPrompt = `Analyze the following message and determine the user's intent. Respond with ONLY one word: "order", "question", or "general".
-
-Message: "${message}"
-
-Intent:`;
-
-    const result = await geminiModel.generateContent({
-      contents: [{ role: 'user', parts: [{ text: intentPrompt }] }],
-      generationConfig: {
-        temperature: 0.3,
-        maxOutputTokens: 10
-      }
-    });
-
-    const intent = result.response.text().toLowerCase().trim();
-    
-    // Normalize intent
-    if (intent.includes('order') || intent.includes('buy') || intent.includes('purchase')) {
-      return 'order';
-    } else if (intent.includes('question') || intent.includes('ask') || intent.includes('what') || intent.includes('how')) {
-      return 'question';
-    } else {
-      return 'general';
-    }
-  } catch (error) {
-    console.error('Error detecting intent:', error);
-    // Default to question if detection fails
-    return 'question';
-  }
-};
-
-module.exports = {
-  initializeGemini,
-  generateResponse,
-  generateStructured,
-  generateRAGResponse,
-  detectIntent
-};
+module.exports = { generateStructured, embedPicture };

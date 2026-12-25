@@ -3,6 +3,7 @@ const botService = require('./botService');
 const botSettings = require('./botSettingsService');
 const messagingService = require('./messagingService');
 const ticketService = require('./ticketService');
+const billing = require('./billingService');
 
 /**
  * One polite reminder for an order the customer never confirmed, if the brand
@@ -44,7 +45,11 @@ const remind = async (conversation, now) => {
   if (error) throw new Error(error.message);
   if (!claimed.length) return false;
 
-  await messagingService.sendText({ ...channel, ...message, intent: 'order_reminder' });
+  if (!await billing.use(tenant)) return false;
+  await messagingService.sendText({ ...channel, ...message, intent: 'order_reminder' }).catch(async (failure) => {
+    await billing.giveBack(tenant);
+    throw failure;
+  });
   return true;
 };
 

@@ -7,7 +7,7 @@ import PublicPage from '../components/PublicPage';
 
 const FACTS = [
   { title: 'You can step in at any time', text: 'Take over any chat, reply yourself, then hand it back to the bot.' },
-  { title: 'Your data stays in your account', text: 'Each business sees only its own customers, chats and orders. Replies are written by Google’s Gemini AI, so customer messages are sent there.' },
+  { title: 'Your data stays in your account', text: 'Each business sees only its own customers, chats and orders. Replies are written by Google’s Gemini AI, so customer messages and voice recordings are sent there.' },
   { title: 'Failed messages are shown', text: 'If a message isn’t delivered, you see it, with the reason.' },
 ];
 

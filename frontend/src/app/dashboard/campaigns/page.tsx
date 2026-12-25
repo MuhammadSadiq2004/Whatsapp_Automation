@@ -80,9 +80,9 @@ function CampaignRow({ campaign, userUuid, onChanged }: { campaign: Campaign; us
 
   const metrics = [
     { label: 'Sent', value: s.sent, detail: `of ${s.total}` },
-    { label: 'Delivered', value: s.delivered, detail: pct(s.delivery_rate) },
-    { label: 'Read', value: s.read, detail: pct(s.read_rate) },
-    { label: 'Failed', value: s.failed, detail: s.skipped ? `${s.skipped} skipped` : pct(s.failure_rate) },
+    { label: 'Delivered', value: s.delivered, detail: s.sent ? `${pct(s.delivery_rate)} of sent` : '' },
+    { label: 'Read', value: s.read, detail: s.delivered ? `${pct(s.read_rate)} of delivered` : '' },
+    { label: 'Failed', value: s.failed, detail: s.skipped ? `${s.skipped} skipped` : '', failed: true },
   ]
 
   return (
@@ -123,6 +123,10 @@ function CampaignRow({ campaign, userUuid, onChanged }: { campaign: Campaign; us
             <dt className="text-[13px] text-muted">{m.label}</dt>
             <dd className="text-lg font-semibold text-ink tabular-nums">
               {m.value.toLocaleString('en-US')} <span className="text-[13px] font-normal text-muted">{m.detail}</span>
+              {/* All four against everyone on the list, so they can be compared */}
+              <span className="block mt-1.5 h-1.5 rounded-full bg-line overflow-hidden" aria-hidden>
+                <span className={cn('block h-full rounded-full', m.failed ? 'bg-danger' : 'bg-brand')} style={{ width: `${s.total ? (m.value / s.total) * 100 : 0}%` }} />
+              </span>
             </dd>
           </div>
         ))}
@@ -130,7 +134,7 @@ function CampaignRow({ campaign, userUuid, onChanged }: { campaign: Campaign; us
 
       {error && <Alert tone="danger">{error}</Alert>}
 
-      <div className="flex gap-2 flex-wrap items-center">
+      <div className="flex gap-2 flex-wrap items-center empty:hidden">
         {campaign.status === 'sending' && (
           <Button size="sm" disabled={busy} onClick={() => act('pause')}>Pause</Button>
         )}
@@ -325,7 +329,7 @@ function CreateCampaign({ userUuid, onClose, onCreated }: { userUuid: string; on
               </Select>
               <p className="text-sm text-muted" aria-live="polite">
                 <span className="font-semibold text-ink">{countFailed ? 'Couldn’t count the contacts. Change the choice above to try again.' : audienceCount === null ? 'Counting…' : `${audienceCount.toLocaleString('en-US')} subscribed contact${audienceCount === 1 ? '' : 's'}`}</span>
-                {' '}· people who replied STOP are always left out
+                {!countFailed && audienceCount !== null && '.'} People who replied STOP are always left out.
               </p>
             </fieldset>
           </>

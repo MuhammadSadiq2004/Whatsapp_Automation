@@ -10,7 +10,10 @@ const webhookService = require('./webhookService');
 const { downloadImage } = require('./imageService');
 const voiceService = require('./voiceService');
 const paymentService = require('./paymentService');
+const photoSearch = require('./photoSearchService');
+const billing = require('./billingService');
 const { textsFor } = require('./botTexts');
+const { createLimiter } = require('../middleware/security');
 
 /**
  * One path for every WhatsApp message, whichever transport carried it:
@@ -24,6 +27,10 @@ const { textsFor } = require('./botTexts');
 
 const MAX_TEXT_LENGTH = 4096; // WhatsApp's limit for one text message
 const MAX_BUTTON_TEXT = 1024; // ...and for a message with buttons, or a caption
+
+// More than this from one customer isn't a normal chat; then the bot stops and staff see it in the Inbox
+const CONTACT_MAX = 30;
+const contactLimit = createLimiter({ max: CONTACT_MAX, windowMs: 5 * 60 * 1000 });
 
 // Delivery receipts can arrive out of order; never move a message backwards.
 const STATUS_RANK = { pending: 0, sent: 1, delivered: 2, read: 3 };
@@ -196,7 +203,8 @@ const handleInbound = async (inbound) => {
   // A voice message is written down first and is then a message like any other,
   // also for the staff, who read it in the Inbox
   let voiceError = null;
-  if (media?.kind === 'audio') {
+  const tooMany = !contactLimit.take(`${tenant} ${contactPhone}`);
+  if (media?.kind === 'audio' && !tooMany && await billing.messagesLeft(tenant) > 0) {
     try {
       body = await voiceService.transcribe({ ...media, language: conversation.language });
       unsupported = false;
@@ -207,7 +215,7 @@ const handleInbound = async (inbound) => {
     }
   }
 
-  console.log(`📨 [${provider}] ${tenant} <- ${contactPhone}: "${body.slice(0, 100)}"`);
+  console.log(`📨 [${provider}] ${tenant} <- ${contactPhone} (${body.length} characters)`);
   webhookService.emit(tenant, 'message.received', {
     conversation_id: conversation.id,
     contact: { phone: contactPhone, name: contactName || null },
@@ -237,14 +245,37 @@ const handleInbound = async (inbound) => {
     return { duplicate: false, reply: text, keyword };
   }
 
-  // A picture from someone who still has to pay is kept with their order, also while a person has the chat
+  if (tooMany && !conversation.bot_paused) {
+    // Someone flooding the chat, or another bot answering ours without end
+    await ticketService.setPaused(conversation.id, true, `${CONTACT_MAX} messages in a few minutes`);
+    console.warn(`⏸️ Bot paused for ${contactPhone} (${tenant}): too many messages`);
+    return { duplicate: false, paused: true };
+  }
+
+  // A picture may show a product they are looking for (if the brand uses that), or a payment.
+  // From someone who still has to pay it is kept with their order unless it clearly is a product,
+  // also while a person has the chat.
   let proofReply = null;
+  let photo = null;
+  let photoError = null;
   if (media?.kind === 'image') {
+    let file; // both may need it; it is fetched once
+    const download = (maxBytes) => (file ??= (async () => media.download(maxBytes))());
+    if (!conversation.bot_paused && await billing.messagesLeft(tenant) > 0) {
+      try {
+        photo = await photoSearch.look({ tenant, contactPhone, caption: unsupported ? '' : body, download, settings: await botSettings.getSettings(tenant) });
+      } catch (error) {
+        photoError = error;
+        console.error(`❌ Picture from ${contactPhone} not looked at:`, error.message);
+      }
+    }
     try {
-      proofReply = await paymentService.receivePicture({ ...media, tenant, contactPhone, caption: unsupported ? '' : body, language: conversation.language });
+      if (photo?.kind !== 'product') proofReply = await paymentService.receivePicture({ download, tenant, contactPhone, caption: unsupported ? '' : body, language: conversation.language });
     } catch (error) {
       console.error(`❌ Picture from ${contactPhone} not checked for a payment:`, error.message);
     }
+    // The Inbox, and the AI with the next message, then know what it was about
+    if (photo?.kind === 'product' && unsupported && photo.description) await updateMessage(stored.id, { body: `[Picture: ${photo.description}]` });
   }
 
   if (conversation.bot_paused) {
@@ -258,6 +289,12 @@ const handleInbound = async (inbound) => {
     return { duplicate: false, paused: true };
   }
 
+  if (!await billing.use(tenant)) {
+    // The trial or plan is used up. The message waits in the Inbox, where staff can still answer it
+    console.log(`💳 ${tenant}: plan used up - message left for staff`);
+    return { duplicate: false, paused: true };
+  }
+
   if (provider === 'cloud_api' && externalId) {
     cloudApi
       .markAsRead(account, whatsappAccountService.getAccessToken(account), externalId)
@@ -268,14 +305,17 @@ const handleInbound = async (inbound) => {
   let buttons = [];
   let cards = [];
   let intent = null;
+  // Saying sorry isn't an answer, so it isn't counted
+  const unread = voiceError || (unsupported && photoError);
+  let failed = Boolean(unread) && !proofReply;
   // After the bot has answered, the conversation's language is the one of this message
   const say = () => textsFor(conversation.language);
   if (proofReply) {
     reply = proofReply;
     intent = 'payment_proof';
-  } else if (voiceError) {
-    reply = voiceError.isQuotaError || voiceError.isServiceError ? say().busy : say().voiceFailed;
-  } else if (unsupported) {
+  } else if (unread) {
+    reply = unread.isQuotaError || unread.isServiceError ? say().busy : voiceError ? say().voiceFailed : say().photoFailed;
+  } else if (unsupported && !photo) {
     reply = say().unsupported;
   } else {
     try {
@@ -285,7 +325,8 @@ const handleInbound = async (inbound) => {
         currentMessageId: stored.id,
         contactPhone,
         contactName,
-        body,
+        body: unsupported ? '' : body,
+        photo,
         buttonId
       });
       reply = outcome.text;
@@ -309,6 +350,7 @@ const handleInbound = async (inbound) => {
         console.error(`❌ Ticket handling failed for ${tenant}:`, error.message);
       }
     } catch (error) {
+      failed = true;
       console.error(`❌ Bot failed for ${tenant}:`, error.message);
       reply = error.isQuotaError || error.isServiceError ? say().busy : say().error;
     }
@@ -318,7 +360,7 @@ const handleInbound = async (inbound) => {
 
   try {
     const channel = { tenant, provider, account, conversationId: conversation.id, replyTo, intent };
-    await sendText({ ...channel, text: reply, buttons });
+    await sendText({ ...channel, text: reply, buttons }).catch((error) => { failed = true; throw error; });
     for (const card of cards) {
       // If the picture can't be sent, the customer still gets the details
       await sendText({ ...channel, text: card.text, imageUrl: card.image_url }).catch(() => sendText({ ...channel, text: card.text }));
@@ -326,6 +368,7 @@ const handleInbound = async (inbound) => {
   } catch {
     // Already logged and stored as 'failed' by sendText
   }
+  if (failed) await billing.giveBack(tenant);
 
   return { duplicate: false, reply };
 };

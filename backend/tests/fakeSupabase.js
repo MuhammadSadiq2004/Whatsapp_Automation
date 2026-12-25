@@ -46,7 +46,7 @@ const createFakeSupabase = (migrationFiles) => {
       return this;
     }
     insert(rows) { this.op = 'insert'; this.rows = Array.isArray(rows) ? rows : [rows]; return this; }
-    upsert(rows, opts = {}) { this.op = 'upsert'; this.rows = Array.isArray(rows) ? rows : [rows]; this.onConflict = opts.onConflict; return this; }
+    upsert(rows, opts = {}) { this.op = 'upsert'; this.rows = Array.isArray(rows) ? rows : [rows]; this.onConflict = opts.onConflict; this.keep = opts.ignoreDuplicates; return this; }
     update(patch) { this.op = 'update'; this.patch = patch; return this; }
     delete() { this.op = 'delete'; return this; }
     eq(col, val) { this.filters.push([col, val]); return this; }
@@ -94,7 +94,7 @@ const createFakeSupabase = (migrationFiles) => {
           if (this.op === 'upsert') {
             const conflict = this.onConflict.split(',').map((c) => c.trim());
             const updates = cols.filter((c) => !conflict.includes(c)).map((c) => `${ident(c)} = EXCLUDED.${ident(c)}`);
-            sql += ` ON CONFLICT (${conflict.map(ident).join(', ')}) DO ${updates.length ? 'UPDATE SET ' + updates.join(', ') : 'NOTHING'}`;
+            sql += ` ON CONFLICT (${conflict.map(ident).join(', ')}) DO ${updates.length && !this.keep ? 'UPDATE SET ' + updates.join(', ') : 'NOTHING'}`;
           }
           return [sql + ret, params];
         }
@@ -150,7 +150,20 @@ const createFakeSupabase = (migrationFiles) => {
     })
   };
 
-  return { client: { from: (table) => new Query(table), storage }, db, ready, files };
+  const rpc = async (name, args) => {
+    await ready;
+    const names = Object.keys(args);
+    try {
+      const { rows } = await db.query(`SELECT * FROM ${ident(name)}(${names.map((n, i) => `${ident(n)} => $${i + 1}`).join(', ')})`, Object.values(args));
+      // Like Supabase: a function that returns one value gives that value, one that returns a table gives rows
+      const scalar = rows.length === 1 && Object.keys(rows[0]).join() === name;
+      return { data: scalar ? rows[0][name] : rows, error: null };
+    } catch (e) {
+      return { data: null, error: { code: e.code, message: e.message } };
+    }
+  };
+
+  return { client: { from: (table) => new Query(table), storage, rpc }, db, ready, files };
 };
 
 module.exports = { createFakeSupabase };

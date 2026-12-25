@@ -5,7 +5,7 @@ import { getUserEmail } from '@/lib/auth'
 import { getSupportAnalytics, type SupportAnalytics } from '@/lib/analyticsApi'
 import Link from 'next/link'
 import { CheckCircle, Clock, RefreshCw } from '@/components/Icons'
-import { Alert, Badge, Button, ButtonLink, EmptyState, LoadingRows, PageHeader, Segmented, Stat, StatRow, cn, type Tone } from '@/components/ui'
+import { Alert, Badge, Button, ButtonLink, EmptyState, LoadingRows, PageHeader, Segmented, Stat, StatRow, cn, plural, type Tone } from '@/components/ui'
 
 // Chart colors: checked for contrast and color blindness on the light and dark card backgrounds
 const SERIES = { opened: '#338ced', resolved: '#e76624' }
@@ -149,7 +149,7 @@ function MoodBar({ mood }: { mood: SupportAnalytics['activity']['mood'] }) {
     { key: 'negative', label: 'Unhappy', value: mood.negative, color: MOOD.negative },
   ]
   const total = parts.reduce((s, p) => s + p.value, 0)
-  if (!total) return <p className="text-sm text-muted">No customer messages in this period.</p>
+  if (!total) return <p className="text-sm text-muted">No mood to show yet.</p>
   return (
     <div className="space-y-3">
       <div className="flex h-4 w-full gap-[2px] rounded overflow-hidden">
@@ -375,7 +375,7 @@ export default function SupportAnalyticsPage() {
             <section>
                 <h2 className="font-semibold text-ink mb-1">Customer mood</h2>
                 <p className="text-sm text-muted mb-4">
-                  {data.activity.customer_messages} customer messages in {data.activity.conversations} {data.activity.conversations === 1 ? 'chat' : 'chats'}
+                  {plural(data.activity.customer_messages, 'customer message')} in {plural(data.activity.conversations, 'chat')}
                 </p>
                 <MoodBar mood={data.activity.mood} />
             </section>

@@ -10,13 +10,13 @@ import { SHOPIFY_SOON } from '@/lib/release';
 export const metadata: Metadata = { title: 'About' };
 
 const SPLIT = [
-  { paper: 'white', title: 'The bot handles', stamp: 'Any time', items: ['Questions about price, stock and delivery', 'Writing down each order'] },
-  { paper: 'pink', title: 'You handle', stamp: 'Needs you', items: ['Refunds', 'Payment problems', 'Anyone who asks for a person'] },
+  { paper: 'white', title: 'The bot handles', stamp: 'Any time', items: ['Questions about price, stock and delivery', 'Voice messages', 'Writing down each order'] },
+  { paper: 'pink', title: 'You handle', stamp: 'Needs you', items: ['Refunds', 'Checking payments', 'Anyone who asks for a person'] },
 ] as const;
 
 const DATA = [
   { title: 'Who can see them', text: 'Your dashboard needs a login, and each business can only see its own data.' },
-  { title: 'How replies are written', text: 'The bot sends customer messages, along with relevant product and policy text, to Google’s Gemini AI service.' },
+  { title: 'How replies are written', text: 'The bot sends customer messages and voice recordings, along with relevant product and policy text, to Google’s Gemini AI service. Pictures are sent there only if the business switched on finding products by picture. The bot then also looks at a picture to tell a payment screenshot from a product photo.' },
   { title: 'How they travel', text: 'Messages travel through WhatsApp, which is run by Meta.' },
   { title: 'Your WhatsApp access token', text: 'It is stored encrypted and never shown again.' },
 ];
@@ -28,7 +28,7 @@ const FAQS = [
   },
   {
     q: 'Can I connect other tools?',
-    a: `Yes, with webhooks. The app can send events such as new orders, complaints and opt-outs to any web address you choose. ${SHOPIFY_SOON ? 'A ready-made Shopify connection is coming soon.' : 'Shopify has a ready-made connection.'} There are none for other shop systems or CRMs.`,
+    a: `Yes, with webhooks. The app can send events such as new orders, complaints and unsubscribes to any web address you choose. ${SHOPIFY_SOON ? 'A ready-made Shopify connection is coming soon.' : 'Shopify has a ready-made connection.'} There are none for other shop systems or CRMs.`,
   },
 ];
 

@@ -1,87 +1,59 @@
-# Backend Setup with Supabase
+# Karoobaat backend
 
-## Prerequisites
+Express server between the dashboard, WhatsApp, Shopify and the Supabase database.
 
-1. A Supabase account and project
-2. Node.js installed
+## Start it
 
-## Supabase Setup
+1. Node.js 20 or newer, and a Supabase project.
+2. In Supabase's SQL Editor, run every file in `migrations/` in order, starting with `001_initial_schema.sql`.
+   Each one can be run again safely.
+3. `cp .env.example .env` and fill it in. The file explains every setting. Use Supabase's **secret** key; the public
+   one has no access to the tables.
+4. `npm install`, then `npm run dev` (restarts when code changes) or `npm start`.
 
-1. Create a new project in Supabase (https://supabase.com)
-2. Go to Project Settings > API
-3. Copy your:
-   - Project URL (SUPABASE_URL)
-   - Anon/Public Key (SUPABASE_ANON_KEY)
+It runs on `http://localhost:3001`; `GET /health` answers when it is up.
 
-## Database Schema
+## Tests
 
-Make sure you have created the `users` table in your Supabase database:
+`npm test` takes about two minutes. The tests use a temporary in-memory database and a fake WhatsApp API, so they need
+no `.env`, never touch real data and send no real messages.
 
-```sql
-CREATE TABLE users (
-  id BIGSERIAL PRIMARY KEY,
-  email TEXT UNIQUE NOT NULL,
-  password_hash TEXT NOT NULL,
-  display_name TEXT,
-  role TEXT DEFAULT 'owner', -- owner | admin | staff
-  created_at TIMESTAMPTZ DEFAULT now(),
-  updated_at TIMESTAMPTZ DEFAULT now()
-);
-```
+## Plans and payments
 
-## Environment Variables
+Works after `migrations/015_billing.sql` has run. Before that, nothing is limited. The Growth plan also needs
+`migrations/017_growth_plan.sql`.
 
-1. Copy `.env.example` to `.env`:
-```bash
-cp .env.example .env
-```
+- Prices, messages per plan and the size of the free trial: `config/plans.json`. The website has its own copy in `frontend/src/lib/plans.json`; change both (a test checks they are equal).
+- Put your own login email in `ADMIN_EMAILS` in `.env`. That account then gets a "Billing admin" page, to approve payments, make promo codes, change a shop's plan, and write down how shops pay you.
+- One bot answer or one campaign message counts as one. When the time or the messages run out, the bot and campaigns pause; the Inbox keeps working.
+- There is no payment gateway yet. When you add one, it should save the payment and then call the database function `billing_approve`, as the admin page does.
 
-2. Update `.env` with your Supabase credentials:
-```
-SUPABASE_URL=your_supabase_project_url
-SUPABASE_ANON_KEY=your_supabase_anon_key
-PORT=3001
-```
+## Finding products by picture
 
-## Installation
+Works after `migrations/016_photo_search.sql` has run, for shops that switch it on under Products > Settings.
 
-```bash
-npm install
-```
+- The server reads new and changed product photos in the background, about 60 a minute, with Google's
+  `gemini-embedding-2`. Only JPEG and PNG up to 5 MB. A photo that fails is tried five times.
+- A customer's picture is compared with that shop's photos only. The AI then looks at the closest five and decides
+  which are the same, similar or neither. It also tells a payment screenshot from a product photo.
+- A customer's picture counts as one message, like text. The dashboard's test chat isn't counted, so it takes
+  50 pictures a day per shop. A restart of the server starts that count again.
+- Use a paid Gemini key for real customers: Google may use what is sent with a free one to improve its products.
 
-## Running the Server
+## On a public server
 
-**Development mode (with auto-reload):**
-```bash
-npm run dev
-```
+The server refuses to start when the first four are wrong.
 
-**Production mode:**
-```bash
-npm start
-```
-
-The server will run on `http://localhost:3001`
-
-**Note:** Use `npm run dev` during development as it uses nodemon to automatically restart the server when you make code changes.
-
-## Running the Tests
-
-```bash
-npm test
-```
-
-Takes about a minute. The tests use a temporary in-memory database and a fake WhatsApp API,
-so they need no `.env`, never touch your real data and send no real messages.
-
-## API Endpoints
-
-### POST /api/register
-Register a new user. Passwords are automatically hashed using bcrypt.
-
-### POST /api/login
-Authenticate user and return user data.
-
-### GET /api/register
-Get all registered users (for testing/admin).
-
+- `NODE_ENV=production`
+- `FRONTEND_URL` is the website's `https://` address. Only that site may call this server from a browser.
+- `TRUST_PROXY` is the number of proxies in front of this server (usually 1, or 0 for none). With a wrong number,
+  the limits on login attempts count the wrong visitor.
+- `WEBHOOK_ALLOW_PRIVATE_URLS` is not `true`.
+- Put it behind https (nginx, Caddy or your host does this).
+- Run **one** copy of it. WhatsApp logins, limits and the campaign sender live in this one process. A second copy
+  would take over the WhatsApp connection.
+- Keep `auth_states/` on a disk that survives a restart. It holds the logins of WhatsApp numbers linked by QR code:
+  anyone who has these files can read and send as that number.
+- Use something that starts it again when it stops (systemd, pm2, or your host). It stops cleanly on SIGTERM.
+- Keep `TOKEN_ENCRYPTION_KEY` safe and unchanged. Without it, every shop must enter its access tokens again.
+- Build the frontend with `NEXT_PUBLIC_API_URL` set to this server's public address ending in `/api`.

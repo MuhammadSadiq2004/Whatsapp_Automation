@@ -2,7 +2,9 @@
 
 import { useState, useRef, useEffect } from 'react';
 import { authFetch } from '@/lib/auth';
-import { RefreshCw, Send, X } from '@/components/Icons';
+import { Image as ImageIcon, RefreshCw, Send, X } from '@/components/Icons';
+import { smallJpeg } from '@/lib/picture';
+import { testPictures } from '@/lib/plans.json';
 import { Badge, Button, Input, cn } from '@/components/ui';
 
 interface Understood {
@@ -18,6 +20,8 @@ interface Message {
   timestamp: Date;
   understood?: Understood;
   image?: string;
+  /** What the bot saw in the customer's picture, for the next messages */
+  saw?: string;
   failed?: boolean;
 }
 
@@ -30,12 +34,12 @@ interface ChatbotInterfaceProps {
 const GREETING_ID = 'greeting';
 const greeting = (): Message => ({
   id: GREETING_ID,
-  text: 'Write as if you were a customer. Nothing here is sent on WhatsApp, and no orders are saved.',
+  text: `Write as if you were a customer. Nothing here is sent on WhatsApp or counted in your plan, and no orders are saved. You can try up to ${testPictures} pictures a day.`,
   sender: 'bot',
   timestamp: new Date(),
 });
 
-const SUGGESTIONS = ['What do you sell?', 'How long does delivery take?', 'I want to order 2 of your best seller', 'My parcel arrived damaged'];
+const SUGGESTIONS = ['What do you sell?', 'How long does delivery take?', 'I want to order 2 of your best seller', 'Aap ke paas kya hai?', 'My parcel arrived damaged'];
 
 // Matches botService INTENTS
 const INTENT_LABEL: Record<string, string> = {
@@ -63,33 +67,36 @@ export default function ChatbotInterface({ userUuid, onClose }: ChatbotInterface
   // The order waiting for an address or a YES. Test orders are never saved, so it lives here.
   const [draft, setDraft] = useState<unknown>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: 'smooth' });
   }, [messages, isLoading]);
 
-  const send = async (text: string) => {
+  const send = async (text: string, file?: File) => {
     const message = text.trim();
-    if (!message || isLoading) return;
+    if ((!message && !file) || isLoading) return;
 
-    const userMessage: Message = { id: `u${Date.now()}`, text: message, sender: 'user', timestamp: new Date() };
-    setMessages((prev) => [...prev, userMessage]);
-    setInputMessage('');
     setIsLoading(true);
+    const id = `u${Date.now()}`;
 
     try {
+      const picture = file && await smallJpeg(file);
+      setMessages((prev) => [...prev, { id, text: message, image: picture, sender: 'user', timestamp: new Date() }]);
+      setInputMessage('');
       const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api';
       const response = await authFetch(`${apiUrl}/chat/${encodeURIComponent(userUuid)}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           message,
+          picture: picture?.split(',')[1],
           draft,
           // Recent chat so the bot can follow the conversation (e.g. a YES to confirm an order)
           history: messages
             .filter((m) => m.id !== GREETING_ID && !m.failed)
             .slice(-10)
-            .map((m) => ({ role: m.sender === 'user' ? 'customer' : 'assistant', text: m.text })),
+            .map((m) => ({ role: m.sender === 'user' ? 'customer' : 'assistant', text: [m.saw && `[Picture: ${m.saw}]`, m.text].filter(Boolean).join(' ') })),
         }),
       });
       const data = await response.json().catch(() => null);
@@ -98,7 +105,7 @@ export default function ChatbotInterface({ userUuid, onClose }: ChatbotInterface
       setDraft(data.data.draft ?? null);
       const cards: { image_url: string; text: string }[] = data.data.cards || [];
       setMessages((prev) => [
-        ...prev,
+        ...prev.map((m) => (m.id === id && data.data.picture ? { ...m, saw: data.data.picture } : m)),
         {
           id: `b${Date.now()}`,
           text: data.data.message,
@@ -160,7 +167,7 @@ export default function ChatbotInterface({ userUuid, onClose }: ChatbotInterface
                   )}
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  {m.image && <img src={m.image} alt="" className="block w-full h-44 object-cover rounded-lg mt-1 mb-2 bg-subtle" />}
+                  {m.image && <img src={m.image} alt={m.sender === 'user' ? 'Your picture' : ''} className="block w-full h-44 object-cover rounded-lg mt-1 mb-2 bg-subtle" />}
                   {formatted(m.text)}
                   <span className="block text-right text-xs text-muted mt-0.5">
                     {m.timestamp.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
@@ -222,6 +229,18 @@ export default function ChatbotInterface({ userUuid, onClose }: ChatbotInterface
           send(inputMessage);
         }}
       >
+        <input
+          ref={fileRef}
+          type="file"
+          accept="image/*"
+          hidden
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            e.target.value = ''; // so the same picture can be chosen again
+            if (file) send(inputMessage, file);
+          }}
+        />
+        <Button variant="ghost" size="icon" icon={ImageIcon} className="h-10 w-10 shrink-0" disabled={isLoading} onClick={() => fileRef.current?.click()} aria-label="Send a picture" title="Send a picture" />
         <label htmlFor="test-chat-input" className="sr-only">Message</label>
         <Input
           id="test-chat-input"

@@ -11,7 +11,7 @@ const send = (res, fn) =>
   fn().catch((error) => {
     const status = error.status || (error.badRequest ? 400 : 500);
     if (status >= 500 && status !== 502) console.error('Campaign API error:', error);
-    res.status(status).json({ success: false, message: status === 500 ? 'Something went wrong' : error.message, ...(status === 500 ? { error: error.message } : {}) });
+    res.status(status).json({ success: false, message: status === 500 ? 'Something went wrong' : error.message });
   });
 
 // ---------------- contacts ----------------

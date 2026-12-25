@@ -1,15 +1,22 @@
-const chatbotService = require('../services/chatbotService');
+const documentService = require('../services/documentService');
 const fileProcessingService = require('../services/fileProcessingService');
 const embeddingService = require('../services/embeddingService');
 const whatsappService = require('../services/whatsappService');
 const orderService = require('../services/orderService');
 const paymentService = require('../services/paymentService');
+const photoSearch = require('../services/photoSearchService');
 const { asLine } = require('../services/promptSafety');
 const categoryService = require('../services/categoryService');
 const botService = require('../services/botService');
 const botSettings = require('../services/botSettingsService');
 const messagingService = require('../services/messagingService');
 const catalogImportService = require('../services/catalogImportService');
+const billing = require('../services/billingService');
+const { createLimiter } = require('../middleware/security');
+
+// The test chat isn't counted in the plan, and a picture costs us more than words
+const { testPictures: TEST_PICTURES } = require('../config/plans.json');
+const testPictures = createLimiter({ max: TEST_PICTURES, windowMs: 24 * 60 * 60 * 1000 });
 
 // Every route below runs behind requireAuth. req.tenant is the logged-in
 // owner's email; routes with :user_uuid have already been checked against it.
@@ -20,7 +27,7 @@ const catalogImportService = require('../services/catalogImportService');
 const uploadFile = async (req, res) => {
   try {
     const user_uuid = req.tenant;
-    const file = req.files?.file || req.file;
+    const file = req.files?.file;
 
     if (!file) {
       return res.status(400).json({
@@ -29,45 +36,24 @@ const uploadFile = async (req, res) => {
       });
     }
 
-    // Determine file type
-    const fileName = file.name;
+    const fileName = file.name.slice(0, 255);
     const fileType = fileName.split('.').pop().toLowerCase();
+    const { chunks } = await fileProcessingService.processFile(file.data, fileName, fileType);
 
-    // Process file
-    const fileBuffer = file.data || file.buffer || Buffer.from(file);
-    const { chunks } = await fileProcessingService.processFile(
-      fileBuffer,
-      fileName,
-      fileType
-    );
-
-    // Save document
-    const document = await fileProcessingService.saveDocument(
-      user_uuid,
-      fileName,
-      fileType,
-      fileBuffer.length
-    );
-
-    // Generate embeddings
-    console.log(`Generating embeddings for ${chunks.length} chunks...`);
-    const embeddings = await embeddingService.generateEmbeddings(chunks);
-
-    // Save embeddings
-    await embeddingService.saveEmbeddings(
-      user_uuid,
-      document.id,
-      chunks,
-      embeddings
-    );
-
-    // Update document status
-    await fileProcessingService.updateDocumentStatus(document.id, 'completed');
+    const document = await fileProcessingService.saveDocument(user_uuid, fileName, fileType, file.data.length);
+    try {
+      await embeddingService.saveEmbeddings(user_uuid, document.id, chunks, await embeddingService.generateEmbeddings(chunks));
+      await fileProcessingService.updateDocumentStatus(document.id, 'completed');
+    } catch (error) {
+      // Not left behind half learned
+      await documentService.deleteDocument(user_uuid, document.id).catch(() => {});
+      throw error;
+    }
 
     // JSON/CSV catalogs also fill the products table, which prices orders
     let products = { imported: 0, updated: 0, skipped: 0 };
     try {
-      products = await catalogImportService.importFromFile(user_uuid, fileType, fileBuffer, fileName);
+      products = await catalogImportService.importFromFile(user_uuid, fileType, file.data, fileName);
     } catch (error) {
       console.error('Catalog import failed:', error.message);
     }
@@ -78,17 +64,17 @@ const uploadFile = async (req, res) => {
       data: {
         document_id: document.id,
         chunks_count: chunks.length,
-        embeddings_count: embeddings.length,
+        embeddings_count: chunks.length,
         products_imported: products.imported,
         products_updated: products.updated
       }
     });
   } catch (error) {
+    if (error.status === 400) return res.status(400).json({ success: false, message: error.message });
     console.error('Error uploading file:', error);
     res.status(500).json({
       success: false,
-      message: 'Failed to process file',
-      error: error.message
+      message: 'Failed to process file'
     });
   }
 };
@@ -124,8 +110,7 @@ const getQRCode = async (req, res) => {
     console.error('Error getting QR code:', error);
     res.status(500).json({
       success: false,
-      message: 'Failed to get QR code',
-      error: error.message
+      message: 'Failed to get QR code'
     });
   }
 };
@@ -147,8 +132,7 @@ const initializeWhatsApp = async (req, res) => {
     console.error('Error initializing WhatsApp:', error);
     res.status(500).json({
       success: false,
-      message: 'Failed to initialize WhatsApp',
-      error: error.message
+      message: 'Failed to initialize WhatsApp'
     });
   }
 };
@@ -177,8 +161,7 @@ const getSessionStatus = async (req, res) => {
     console.error('Error getting session status:', error);
     res.status(500).json({
       success: false,
-      message: 'Failed to get session status',
-      error: error.message
+      message: 'Failed to get session status'
     });
   }
 };
@@ -212,8 +195,7 @@ const getProducts = async (req, res) => {
     console.error('Error fetching products:', error);
     res.status(500).json({
       success: false,
-      message: 'Failed to fetch products',
-      error: error.message
+      message: 'Failed to fetch products'
     });
   }
 };
@@ -296,8 +278,7 @@ const getOrders = async (req, res) => {
     console.error(`❌ Error fetching orders for ${req.params.user_uuid}:`, error);
     res.status(500).json({
       success: false,
-      message: 'Failed to fetch orders',
-      error: error.message
+      message: 'Failed to fetch orders'
     });
   }
 };
@@ -319,7 +300,7 @@ const cleanDetail = (value, what) => {
 const updateOrderStatus = async (req, res) => {
   try {
     const { order_id } = req.params;
-    const { status, notify } = req.body;
+    const { status, notify } = req.body || {};
 
     if (!status) {
       return res.status(400).json({
@@ -363,8 +344,7 @@ const updateOrderStatus = async (req, res) => {
     console.error('Error updating order status:', error);
     res.status(error.status || 500).json({
       success: false,
-      message: error.status ? error.message : 'Failed to update order status',
-      error: error.message
+      message: error.status ? error.message : 'Failed to update order status'
     });
   }
 };
@@ -417,13 +397,23 @@ const cleanTestDraft = (draft) => {
 const sendMessage = async (req, res) => {
   try {
     const { user_uuid } = req.params;
-    const { message, history, draft } = req.body;
+    const { history, draft, picture } = req.body || {};
+    const message = typeof req.body?.message === 'string' ? req.body.message.trim().slice(0, 4000) : '';
+    const file = typeof picture === 'string' && picture ? Buffer.from(picture, 'base64') : null;
 
-    if (!message || typeof message !== 'string' || !message.trim()) {
+    if (file && !photoSearch.isPhoto(paymentService.pictureType(file))) {
+      return res.status(400).json({ success: false, message: 'Choose a JPEG or PNG picture.' });
+    }
+    if (!message && !file) {
       return res.status(400).json({
         success: false,
         message: 'Message is required'
       });
+    }
+
+    // Trying the bot isn't counted, but it stops when the plan does
+    if (await billing.messagesLeft(user_uuid) <= 0) {
+      return res.status(402).json({ success: false, message: 'Your plan has no messages left, so the bot is paused. Choose a plan under Plan and billing.' });
     }
 
     const cleanHistory = (Array.isArray(history) ? history : [])
@@ -431,10 +421,22 @@ const sendMessage = async (req, res) => {
       .slice(-10)
       .map((m) => ({ role: m.role, text: m.text.slice(0, 2000) }));
 
+    let photo = null;
+    if (file) {
+      const settings = await botSettings.getSettings(user_uuid);
+      if (!settings.match_photos) return res.status(400).json({ success: false, message: 'Turn on “Find products by picture” first, on the Products page under Settings.' });
+      if (!testPictures.take(req.tenant)) {
+        const hours = Math.ceil(testPictures.secondsLeft(req.tenant) / 3600);
+        return res.status(429).json({ success: false, message: `You can try ${TEST_PICTURES} test pictures a day. Try the next one in ${hours === 1 ? 'an hour' : `${hours} hours`}, or test with words until then.` });
+      }
+      photo = await photoSearch.compare({ tenant: user_uuid, picture: file, caption: message, settings });
+    }
+
     const outcome = await botService.generateReply({
       tenant: user_uuid,
       contactPhone: 'dashboard-test',
-      body: message.slice(0, 4000),
+      body: message,
+      photo,
       history: cleanHistory,
       testDraft: cleanTestDraft(draft),
       dryRun: true
@@ -445,6 +447,7 @@ const sendMessage = async (req, res) => {
       data: {
         message: outcome.text,
         cards: outcome.cards,
+        picture: photo?.description || null,
         draft: outcome.draft,
         intent: outcome.intent,
         sentiment: outcome.sentiment,
@@ -456,8 +459,7 @@ const sendMessage = async (req, res) => {
     const busy = error.isQuotaError || error.isServiceError;
     res.status(error.isQuotaError ? 429 : busy ? 503 : 500).json({
       success: false,
-      message: busy ? 'The AI service is busy right now. Please try again in a minute.' : 'The bot could not reply. Check the backend log for details.',
-      error: error.message
+      message: busy ? 'The AI service is busy right now. Please try again in a minute.' : 'The bot could not reply. Check the backend log for details.'
     });
   }
 };
@@ -469,7 +471,7 @@ const getDocuments = async (req, res) => {
   try {
     const { user_uuid } = req.params;
 
-    const documents = await chatbotService.getDocuments(user_uuid);
+    const documents = await documentService.getDocuments(user_uuid);
 
     res.status(200).json({
       success: true,
@@ -480,15 +482,14 @@ const getDocuments = async (req, res) => {
     console.error('Error fetching documents:', error);
     res.status(500).json({
       success: false,
-      message: 'Failed to fetch documents',
-      error: error.message
+      message: 'Failed to fetch documents'
     });
   }
 };
 
 const deleteDocument = async (req, res) => {
   try {
-    const deleted = await chatbotService.deleteDocument(req.tenant, req.params.document_id);
+    const deleted = await documentService.deleteDocument(req.tenant, req.params.document_id);
     if (!deleted) return res.status(404).json({ success: false, message: 'Document not found' });
     res.status(200).json({ success: true });
   } catch (error) {
@@ -517,7 +518,13 @@ const saveBotSettings = async (req, res) => {
   }
 };
 
+/** How many product photos are ready to be compared with customers' pictures. */
+const getPhotoSearch = async (req, res) => {
+  res.status(200).json({ success: true, data: await photoSearch.getStatus(req.tenant) });
+};
+
 module.exports = {
+  getPhotoSearch,
   getBotSettings,
   saveBotSettings,
   deleteDocument,

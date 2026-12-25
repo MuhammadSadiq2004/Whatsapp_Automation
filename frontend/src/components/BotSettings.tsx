@@ -144,7 +144,7 @@ export default function BotSettings({ userUuid }: { userUuid: string }) {
   const saveStyle = async (style: SavedStyle) => {
     const list = form!.saved_styles
     await saveStyles(isNew ? [...list, style] : list.map((s) => (s.id === style.id ? style : s)), isNew ? { style: 'custom', custom_style_id: style.id } : {})
-    toast.success('Style saved', isNew ? 'Click Save below to start using it.' : undefined)
+    toast.success('Style saved', isNew ? 'Click Save to start using it.' : undefined)
   }
 
   const removeStyle = async (style: SavedStyle) => {
@@ -286,7 +286,12 @@ export default function BotSettings({ userUuid }: { userUuid: string }) {
             )}
           </div>
 
-          <Button type="submit" variant="primary" className="mt-4" loading={saving} disabled={!changedKeys.length || missingDetails || !form.available || (form.style === 'custom' && !form.custom_style_id)}>Save</Button>
+          {/* Follows the page while something is unsaved, so a style picked at the top can be saved right there */}
+          <div className={cn('mt-4 flex flex-wrap items-center gap-2', changedKeys.length > 0 && 'sticky bottom-0 z-10 border-t border-line bg-surface py-3')}>
+            {changedKeys.length > 0 && <p role="status" className="mr-auto text-sm font-medium text-ink">Not saved yet</p>}
+            {changedKeys.length > 0 && <Button onClick={() => setForm(saved)} disabled={saving}>Undo changes</Button>}
+            <Button type="submit" variant="primary" loading={saving} disabled={!changedKeys.length || missingDetails || !form.available || (form.style === 'custom' && !form.custom_style_id)}>Save</Button>
+          </div>
         </form>
       )}
       {/* Outside the form above: a form can't sit inside another */}

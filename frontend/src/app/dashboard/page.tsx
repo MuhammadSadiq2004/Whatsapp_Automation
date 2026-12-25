@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState, type ComponentType } from 'react'
 import Link from 'next/link'
 import { getStoredUser } from '@/lib/auth'
 import { getOverview, type ActivityItem, type Overview } from '@/lib/overviewApi'
-import { ArrowRight, Check, Megaphone, MessageCircle, RefreshCw, ShoppingBag } from '@/components/Icons'
+import { Check, Megaphone, MessageCircle, RefreshCw, ShoppingBag } from '@/components/Icons'
 import TaskSlips, { type Task } from '@/components/TaskSlips'
 import { Alert, Badge, Button, ButtonLink, EmptyState, LoadingRows, PageHeader, Stat, StatRow, cn, plural, timeAgo, type Tone } from '@/components/ui'
 
@@ -132,7 +132,7 @@ export default function DashboardPage() {
           <ol className="mt-3 divide-y divide-line">
             {data.setup.map((step, i) => (
               <li key={step.key}>
-                <Link href={step.key === 'whatsapp' ? '/dashboard/chatbot?view=number' : step.href} className={cn('tap flex items-center gap-3 py-2.5 text-sm', step.done ? 'text-muted' : 'text-ink hover:text-brand-ink')}>
+                <Link href={step.key === 'whatsapp' ? '/dashboard/chatbot?view=number' : step.href} className={cn('tap flex items-center gap-3 text-sm', step === nextStep ? 'my-2 -mx-3 px-3 py-2.5 rounded-lg bg-surface ring-1 ring-line hover:ring-line-strong' : 'py-2.5', step.done ? 'text-muted' : 'text-ink hover:text-brand-ink')}>
                   <span
                     className={cn(
                       'w-6 h-6 shrink-0 rounded-full flex items-center justify-center text-xs font-semibold tabular-nums border',
@@ -143,7 +143,7 @@ export default function DashboardPage() {
                     {step.done ? <Check className="w-4 h-4" /> : i + 1}
                   </span>
                   <span className={cn('flex-1', step === nextStep && 'font-semibold')}>{step.label}{step.done && <span className="sr-only"> (done)</span>}</span>
-                  {step === nextStep && <span className="inline-flex items-center gap-1 font-medium text-brand-ink">Next <ArrowRight className="w-4 h-4" /></span>}
+                  {step === nextStep && <span className="inline-flex items-center h-8 px-3 rounded-lg bg-brand text-on-brand text-[13px] font-medium" aria-hidden>Start</span>}
                 </Link>
               </li>
             ))}
@@ -154,7 +154,7 @@ export default function DashboardPage() {
       <section aria-labelledby="numbers">
         <h2 id="numbers" className="text-lg font-semibold text-ink mb-3">Last {data?.days ?? 30} days</h2>
         <StatRow label="Numbers">
-          <Stat label="Customers" value={n ? number(n.customers) : '–'} hint={n ? `${number(n.incoming)} messages, ${number(n.replies)} replies` : undefined} href="/dashboard/inbox" loading={loading} />
+          <Stat label="Customers" value={n ? number(n.customers) : '–'} hint={n ? `${plural(n.incoming, 'message')}, ${plural(n.replies, 'reply', 'replies')}` : undefined} href="/dashboard/inbox" loading={loading} />
           <Stat label="Orders" value={n ? number(n.orders) : '–'} hint={n ? (n.pending_orders ? `${number(n.pending_orders)} to confirm` : 'None to confirm') : undefined} href="/dashboard/orders" loading={loading} />
           <Stat label="Order value" value={n ? money(n.revenue, n.currency) : '–'} hint="Without cancelled orders" href="/dashboard/orders" loading={loading} />
           <Stat label="Open complaints" value={n ? number(n.open_tickets) : '–'} hint={n ? `${number(n.resolved_tickets)} resolved` : undefined} href="/dashboard/analytics" loading={loading} />

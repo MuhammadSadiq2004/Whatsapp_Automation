@@ -14,7 +14,7 @@ export interface Task {
 /** What is waiting for the shop owner, one slip each. Also used, without links, in the home page preview. */
 export default function TaskSlips({ tasks, preview }: { tasks: Task[]; preview?: boolean }) {
   return (
-    <ul className={`grid gap-5 ${tasks.length > 1 ? 'sm:grid-cols-2' : ''}`}>
+    <ul className={`grid gap-5 ${tasks.length > 1 ? 'sm:grid-cols-2' : ''} ${tasks.length === 3 ? 'xl:grid-cols-3' : ''}`}>
       {tasks.map((task) => (
         <li key={task.href} className="flex flex-col [&>*]:flex-1 [&>*]:flex [&>*]:flex-col">
           <Slip paper={task.paper} className="flex-1 flex flex-col">

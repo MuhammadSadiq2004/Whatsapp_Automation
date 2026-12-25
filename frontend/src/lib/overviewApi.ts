@@ -2,6 +2,7 @@
  * Dashboard home page and menu badges.
  */
 import { authFetch } from './auth'
+import type { Subscription } from './billingApi'
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api'
 
@@ -63,6 +64,10 @@ export function getOverview(userUuid: string) {
 export interface Badges {
   needs_human: number
   whatsapp?: Overview['whatsapp']
+  /** null while billing isn't switched on */
+  plan?: Subscription | null
+  /** Only a number for Karoobaat admins */
+  payments_to_approve?: number | null
 }
 
 export function getBadges(userUuid: string) {

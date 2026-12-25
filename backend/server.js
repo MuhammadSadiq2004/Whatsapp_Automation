@@ -1,9 +1,6 @@
 require('dotenv').config({ quiet: true });
 const express = require('express');
 const cors = require('cors');
-const bodyParser = require('body-parser');
-const fs = require('fs');
-const path = require('path');
 const registerRoutes = require('./routes/registerRoutes');
 const loginRoutes = require('./routes/loginRoutes');
 const chatbotRoutes = require('./routes/chatbotRoutes');
@@ -14,48 +11,49 @@ const webhookSettingsRoutes = require('./routes/webhookSettingsRoutes');
 const ticketService = require('./services/ticketService');
 const campaignService = require('./services/campaignService');
 const reminderService = require('./services/reminderService');
+const photoSearch = require('./services/photoSearchService');
 const webhookService = require('./services/webhookService');
 const whatsappService = require('./services/whatsappService');
 const shopifyRoutes = require('./routes/shopifyRoutes');
+const billingRoutes = require('./routes/billingRoutes');
 const shopifySync = require('./services/shopifySyncService');
 const shopifyOrders = require('./services/shopifyOrderService');
+const { securityHeaders, notFound, errorHandler } = require('./middleware/security');
+
+const PRODUCTION = process.env.NODE_ENV === 'production';
+const PORT = process.env.PORT || 3001;
+const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:3000';
+
+// Settings that are fine on your own computer but dangerous on a public server
+if (PRODUCTION) {
+  const problems = [];
+  if (!/^https:\/\//.test(FRONTEND_URL)) problems.push('FRONTEND_URL must be the public https:// address of the website');
+  if (process.env.WEBHOOK_ALLOW_PRIVATE_URLS === 'true') problems.push('WEBHOOK_ALLOW_PRIVATE_URLS must not be true');
+  if (!/^\d+$/.test(process.env.TRUST_PROXY || '')) problems.push('TRUST_PROXY must be the number of proxies in front of this server (usually 1, or 0 for none)');
+  if (problems.length) {
+    console.error(`❌ Not started. Fix these settings:\n- ${problems.join('\n- ')}`);
+    process.exit(1);
+  }
+}
 
 const app = express();
-const PORT = process.env.PORT || 3001;
+app.disable('x-powered-by');
+// Behind a proxy, req.ip is only the real visitor when Express knows how many proxies there are
+app.set('trust proxy', Number(process.env.TRUST_PROXY) || 0);
 
-// Global error handlers to prevent crashes
-process.on('uncaughtException', (error) => {
-  console.error('❌ Uncaught Exception:', error.message);
-  if (error.message === 'Timed Out' || error.output?.statusCode === 408) {
-    console.warn('⚠️ WhatsApp timeout error caught - continuing...');
-  } else {
-    console.error('Stack:', error.stack);
-  }
-  // Don't exit process, just log the error
-});
-
-process.on('unhandledRejection', (reason, promise) => {
-  console.error('❌ Unhandled Rejection at:', promise);
-  console.error('Reason:', reason);
-  if (reason?.message === 'Timed Out' || reason?.output?.statusCode === 408) {
-    console.warn('⚠️ WhatsApp timeout promise rejection caught - continuing...');
-  }
-  // Don't exit process, just log the error
-});
-
-// Middleware
-app.use(cors({
-  origin: process.env.FRONTEND_URL || 'http://localhost:3000', // Next.js frontend
-  credentials: true
-}));
-app.use(bodyParser.json({
-  limit: '1mb',
-  // Keep the exact bytes: the WhatsApp webhook signature is computed over them
+app.use(securityHeaders);
+app.use(cors({ origin: FRONTEND_URL.replace(/\/+$/, '') }));
+app.use(express.json({
+  limit: '3mb', // the largest webhook Meta sends
+  // Keep the exact bytes: webhook signatures are computed over them
   verify: (req, res, buf) => {
     req.rawBody = buf;
   }
 }));
-app.use(bodyParser.urlencoded({ extended: true }));
+app.use((req, res, next) => {
+  req.body ??= {}; // Express leaves it out when nothing was sent
+  next();
+});
 
 // Routes
 app.use('/api', registerRoutes);
@@ -66,89 +64,19 @@ app.use('/api', campaignRoutes);
 app.use('/api', webhookSettingsRoutes);
 app.use('/api', whatsappWebhookRoutes);
 app.use('/api', shopifyRoutes);
+app.use('/api', billingRoutes);
 
 // Health check endpoint
 app.get('/health', (req, res) => {
   res.json({ status: 'OK', message: 'Server is running' });
 });
 
-/**
- * Auto-initialize WhatsApp connections for users with existing auth_states
- */
-const autoInitializeWhatsApp = async () => {
-  try {
-    console.log('\n🔍 Checking for existing WhatsApp connections...');
-    
-    const authStatesDir = process.env.WHATSAPP_AUTH_DIR || path.join(__dirname, 'auth_states');
-    
-    if (!fs.existsSync(authStatesDir)) {
-      console.log('✅ No auth_states directory found - this is normal on first startup');
-      return;
-    }
-
-    const userDirs = fs.readdirSync(authStatesDir);
-    
-    if (userDirs.length === 0) {
-      console.log('✅ No existing auth_states found');
-      return;
-    }
-
-    console.log(`📱 Found ${userDirs.length} existing auth_state(s). Attempting to reconnect...`);
-
-    for (const userUuid of userDirs) {
-      try {
-        const authDir = path.join(authStatesDir, userUuid);
-        const authFiles = fs.readdirSync(authDir);
-        
-        if (authFiles.length === 0) {
-          console.log(`⚠️ User ${userUuid}: Auth directory is empty, skipping...`);
-          continue;
-        }
-
-        console.log(`🔄 User ${userUuid}: Attempting to reconnect with existing auth...`);
-        
-        // Try to initialize with existing auth_state
-        try {
-          // Set a timeout for connection - if it takes too long, delete auth and require new QR
-          const connectionTimeout = new Promise((_, reject) => 
-            setTimeout(() => reject(new Error('Connection timeout')), 15000)
-          );
-          
-          const initPromise = whatsappService.initializeWhatsAppClient(userUuid, false);
-          
-          await Promise.race([initPromise, connectionTimeout]);
-          
-          console.log(`✅ User ${userUuid}: Successfully reconnected!`);
-        } catch (error) {
-          console.warn(`⚠️ User ${userUuid}: Failed to reconnect - ${error.message}`);
-          console.log(`🗑️ User ${userUuid}: Deleting old auth_state, will require new QR code on next connection`);
-          
-          // Delete the old auth state
-          try {
-            whatsappService.deleteAuthState(userUuid);
-            console.log(`✅ User ${userUuid}: Old auth_state deleted. New QR will be generated on request.`);
-          } catch (deleteError) {
-            console.error(`❌ User ${userUuid}: Failed to delete auth_state:`, deleteError.message);
-          }
-        }
-      } catch (error) {
-        console.error(`❌ Error processing user ${userUuid}:`, error.message);
-      }
-    }
-
-    console.log('\n✅ Auto-initialization complete\n');
-  } catch (error) {
-    console.error('❌ Error during auto-initialization:', error.message);
-  }
-};
+app.use(notFound);
+app.use(errorHandler);
 
 // Start server
-app.listen(PORT, async () => {
+const server = app.listen(PORT, async () => {
   console.log(`🚀 Backend server running on http://localhost:${PORT}`);
-  console.log(`📝 Register endpoint: http://localhost:${PORT}/api/register`);
-  console.log(`🔐 Login endpoint: http://localhost:${PORT}/api/login`);
-  console.log(`🤖 Chatbot endpoints: http://localhost:${PORT}/api/chatbots`);
-  console.log(`📱 WhatsApp webhook: http://localhost:${PORT}/api/webhook/whatsapp`);
 
   // Send queued campaign messages
   await campaignService.startWorker();
@@ -170,6 +98,15 @@ app.listen(PORT, async () => {
     remindersBusy = false;
   }, 5 * 60 * 1000).unref();
 
+  // Read new and changed product photos, for finding products by picture (every minute, one round at a time)
+  let photosBusy = false;
+  setInterval(async () => {
+    if (photosBusy) return;
+    photosBusy = true;
+    await photoSearch.indexDue().catch((error) => console.error('❌ Product photos:', error.message));
+    photosBusy = false;
+  }, 60 * 1000).unref();
+
   // Shopify: read shops again at intervals, and finish orders that are still waiting (every minute, one round at a time)
   let shopifyBusy = false;
   setInterval(async () => {
@@ -180,7 +117,34 @@ app.listen(PORT, async () => {
     shopifyBusy = false;
   }, 60 * 1000).unref();
 
-  // Auto-initialize WhatsApp connections after server starts
-  await autoInitializeWhatsApp();
+  // Connect the WhatsApp numbers that were linked before
+  await whatsappService.connectSaved().catch((error) => console.error('❌ WhatsApp:', error.message));
 });
 
+/** Finish what is being answered, start nothing new, keep the WhatsApp logins. */
+let stopping = false;
+const stop = (exitCode) => {
+  if (stopping) return;
+  stopping = true;
+  console.log('👋 Stopping');
+  campaignService.stopWorker();
+  webhookService.stopWorker();
+  whatsappService.closeAll();
+  server.close(() => process.exit(exitCode));
+  setTimeout(() => process.exit(exitCode), 10000).unref();
+};
+process.on('SIGTERM', () => stop(0));
+process.on('SIGINT', () => stop(0));
+
+// Baileys lets its own timeouts escape; those are harmless
+const isWhatsAppTimeout = (error) => error?.message === 'Timed Out' || error?.output?.statusCode === 408;
+process.on('unhandledRejection', (reason) => {
+  if (isWhatsAppTimeout(reason)) return console.warn('⚠️ WhatsApp did not answer in time');
+  console.error('❌ Unhandled rejection:', reason);
+});
+process.on('uncaughtException', (error) => {
+  if (isWhatsAppTimeout(error)) return console.warn('⚠️ WhatsApp did not answer in time');
+  console.error('❌ Uncaught exception:', error);
+  // The program may now be in a bad state: stop, and let the host start it again
+  if (PRODUCTION || error.code === 'EADDRINUSE') stop(1);
+});

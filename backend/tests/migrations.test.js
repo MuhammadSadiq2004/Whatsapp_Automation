@@ -51,6 +51,9 @@ const check = (name, cond, detail = '') => {
     AND (NOT rowsecurity OR has_table_privilege('anon', 'public.' || quote_ident(tablename), 'SELECT')
          OR has_table_privilege('authenticated', 'public.' || quote_ident(tablename), 'SELECT'))`)).rows;
   check('no table can be read with the public Supabase key', open.length === 0, JSON.stringify(open));
+  const callable = (await db.query(`SELECT proname FROM pg_proc p WHERE pronamespace = 'public'::regnamespace AND (proname LIKE 'billing\\_%' OR proname = 'match_embeddings' OR proname LIKE '%product\\_images%')
+    AND (has_function_privilege('anon', p.oid, 'EXECUTE') OR has_function_privilege('authenticated', p.oid, 'EXECUTE') OR NOT has_function_privilege('service_role', p.oid, 'EXECUTE'))`)).rows;
+  check('no database function can be called with the public Supabase key', callable.length === 0, JSON.stringify(callable));
 
 
   const t = 'owner@example.com';

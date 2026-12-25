@@ -1,4 +1,5 @@
 const whatsappAccountService = require('../services/whatsappAccountService');
+const billing = require('../services/billingService');
 const cloudApi = require('../services/transports/cloudApi');
 const { isEncryptionConfigured } = require('../config/crypto');
 
@@ -29,7 +30,7 @@ const getCloudAccount = async (req, res) => {
     });
   } catch (error) {
     console.error('Error loading Cloud API account:', error);
-    res.status(500).json({ success: false, message: 'Failed to load WhatsApp account', error: error.message });
+    res.status(500).json({ success: false, message: 'Failed to load WhatsApp account' });
   }
 };
 
@@ -76,6 +77,7 @@ const saveCloudAccount = async (req, res) => {
       access_token: accessToken,
       ...details
     });
+    await billing.claimNumber(req.tenant, details.display_phone_number);
     console.log(`✅ Cloud API number ${details.display_phone_number || phoneNumberId} connected for ${req.tenant}`);
     res.status(200).json({
       success: true,
@@ -87,7 +89,7 @@ const saveCloudAccount = async (req, res) => {
       return res.status(409).json({ success: false, message: error.message });
     }
     console.error('Error saving Cloud API account:', error);
-    res.status(500).json({ success: false, message: 'Failed to save WhatsApp account', error: error.message });
+    res.status(500).json({ success: false, message: 'Failed to save WhatsApp account' });
   }
 };
 
@@ -101,7 +103,7 @@ const deleteCloudAccount = async (req, res) => {
     res.status(200).json({ success: true, message: 'WhatsApp number disconnected' });
   } catch (error) {
     console.error('Error removing Cloud API account:', error);
-    res.status(500).json({ success: false, message: 'Failed to remove WhatsApp account', error: error.message });
+    res.status(500).json({ success: false, message: 'Failed to remove WhatsApp account' });
   }
 };
 

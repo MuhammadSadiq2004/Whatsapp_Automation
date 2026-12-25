@@ -51,6 +51,9 @@ const displayName = (c: { contact_name: string | null; contact_phone: string }) 
 const wordless = (body?: string | null) =>
   body === '[audio message]' ? 'Voice message the bot couldn’t understand' : body === '[image message]' ? 'Picture' : body === '[document message]' ? 'File' : null
 
+/** What the bot saw in a picture without words, when finding products by picture is on */
+const seenInPicture = (body?: string | null) => /^\[Picture: (.+)\]$/.exec(body || '')?.[1]
+
 const dayLabel = (iso: string) => {
   const d = new Date(iso)
   const today = new Date()
@@ -241,7 +244,9 @@ export default function InboxPage() {
             {listLoading ? (
               <LoadingRows rows={5} />
             ) : shown.length === 0 ? (
-              <EmptyState icon={InboxIcon} title={search ? 'No matches' : filter === 'all' ? 'No chats yet' : 'All clear'} compact>
+              <EmptyState icon={InboxIcon} title={search ? 'No matches' : filter === 'all' ? 'No chats yet' : 'All clear'} compact
+                action={!search && filter !== 'all' && counts.all > 0 && <Button size="sm" onClick={() => setFilter('all')}>See all chats</Button>}
+              >
                 {search ? `Nothing matches “${search}”.` : emptyText}
               </EmptyState>
             ) : (
@@ -269,7 +274,7 @@ export default function InboxPage() {
                           </span>
                           <span className="block text-[13px] text-muted truncate mt-0.5">
                             {c.last_message?.direction === 'outgoing' ? (c.last_message.sender?.startsWith('agent:') ? 'You: ' : 'Bot: ') : ''}
-                            {wordless(c.last_message?.body) || c.last_message?.body || 'No messages'}
+                            {wordless(c.last_message?.body) || c.last_message?.body?.replace(/^\[(Picture: .+)\]$/, '$1') || 'No messages'}
                           </span>
                           {(c.ticket || c.bot_paused) && (
                             <span className="flex gap-1.5 mt-1.5 flex-wrap">
@@ -376,9 +381,9 @@ export default function InboxPage() {
                               {agent ? `You${m.sender && m.sender.length > 6 ? ` (${m.sender.slice(6)})` : ''}` : 'Bot'}
                             </p>
                           )}
-                          {m.message_type === 'image' && !wordless(m.body) && <p className="text-[13px] text-muted">Photo sent with this caption:</p>}
+                          {m.message_type === 'image' && !wordless(m.body) && <p className="text-[13px] text-muted">{seenInPicture(m.body) ? 'Picture, described by AI:' : 'Photo sent with this caption:'}</p>}
                           {m.message_type === 'audio' && !wordless(m.body) && <p className="text-[13px] text-muted">Voice message, written down by AI:</p>}
-                          <p dir="auto" className="text-sm whitespace-pre-wrap break-words leading-relaxed">{wordless(m.body) || m.body}</p>
+                          <p dir="auto" className="text-sm whitespace-pre-wrap break-words leading-relaxed">{wordless(m.body) || (m.message_type === 'image' && seenInPicture(m.body)) || m.body}</p>
                           <div className="flex gap-1.5 justify-end items-center mt-0.5 text-xs text-muted">
                             {!outgoing && m.sentiment === 'negative' && <span className="text-danger-ink font-medium">Unhappy</span>}
                             {!outgoing && m.intent && INTENT_LABEL[m.intent] && <span>{INTENT_LABEL[m.intent]}</span>}

@@ -5,7 +5,7 @@ const path = require('path');
 // dotenv reads .env from the current folder, so tests must not run in backend/
 process.chdir(__dirname);
 for (const name of Object.keys(process.env)) {
-  if (/^(SUPABASE|GEMINI|WHATSAPP|WEBHOOK|CAMPAIGN|DEFAULT|JWT|TOKEN_ENCRYPTION)_/.test(name)) delete process.env[name];
+  if (/^(SUPABASE|GEMINI|WHATSAPP|WEBHOOK|CAMPAIGN|DEFAULT|JWT|ADMIN|TOKEN_ENCRYPTION)_/.test(name)) delete process.env[name];
 }
 // Without this the server would reconnect the real numbers saved in auth_states/
 process.env.WHATSAPP_AUTH_DIR = path.join(os.tmpdir(), `whatsapp-test-auth-${process.pid}`);

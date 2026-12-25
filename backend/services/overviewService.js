@@ -2,6 +2,7 @@ const supabase = require('../config/supabase');
 const { fetchAll } = require('./dbUtil');
 const whatsappAccountService = require('./whatsappAccountService');
 const whatsappService = require('./whatsappService');
+const billing = require('./billingService');
 
 /**
  * Everything the dashboard home page shows for one brand: headline numbers for
@@ -158,14 +159,15 @@ const getOverview = async (tenant) => {
   };
 };
 
-/** Just the badge counts for the menu, polled often. */
-/** Menu badge counts plus the WhatsApp connection, for the app shell. */
+/** Menu badge counts, the WhatsApp connection and the plan, for the app shell. Polled often. */
 const getBadges = async (tenant) => {
-  const [needsHuman, whatsapp] = await Promise.all([
+  const [needsHuman, whatsapp, plan, paymentsToApprove] = await Promise.all([
     count('tickets', (q) => q.eq('user_uuid', tenant).neq('status', 'resolved').eq('needs_human', true)),
     whatsappState(tenant).catch(() => ({ connected: false, via: null, number: null })),
+    billing.getSubscription(tenant).catch(() => null),
+    billing.isAdmin(tenant) ? billing.countPending() : null // null: not an admin
   ]);
-  return { needs_human: needsHuman, whatsapp };
+  return { needs_human: needsHuman, whatsapp, plan, payments_to_approve: paymentsToApprove };
 };
 
 module.exports = { getOverview, getBadges };

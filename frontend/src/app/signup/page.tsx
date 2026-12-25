@@ -6,12 +6,11 @@ import { useRouter } from 'next/navigation'
 import axios from 'axios'
 import AuthShell, { focusFirst } from '@/components/AuthShell'
 import PasswordInput from '@/components/PasswordInput'
-import { Alert, Button, Field, Input, Segmented, Select, cn } from '@/components/ui'
+import { Alert, Button, Field, Input, Select, cn } from '@/components/ui'
+import { trial } from '@/lib/plans.json'
 
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api'
 const PHONE = /^[\+]?[(]?[0-9]{1,4}[)]?[-\s\.]?[(]?[0-9]{1,4}[)]?[-\s\.]?[0-9]{1,9}$/
-
-type Plan = 'Free' | 'Pro' | 'Enterprise'
 
 interface Form {
   name: string
@@ -19,7 +18,6 @@ interface Form {
   company: string
   phone: string
   userType: string
-  accountType: Plan
   password: string
   confirmPassword: string
   agreeToTerms: boolean
@@ -39,7 +37,7 @@ function strength(pw: string) {
 export default function SignUpPage() {
   const router = useRouter()
   const [form, setForm] = useState<Form>({
-    name: '', email: '', company: '', phone: '', userType: 'Business Owner', accountType: 'Free',
+    name: '', email: '', company: '', phone: '', userType: 'Business Owner',
     password: '', confirmPassword: '', agreeToTerms: false,
   })
   const [errors, setErrors] = useState<Errors>({})
@@ -79,7 +77,7 @@ export default function SignUpPage() {
         phone: form.phone.trim() || null,
         company: form.company.trim() || null,
         userType: form.userType,
-        accountType: form.accountType,
+        accountType: 'Free', // every account starts with the trial
         description: null,
         agreeToTerms: form.agreeToTerms,
       })
@@ -106,7 +104,7 @@ export default function SignUpPage() {
   return (
     <AuthShell
       title="Create your account"
-      subtitle="Free to start. Connect your WhatsApp number when you’re ready."
+      subtitle={`Free for ${trial.days} days or ${trial.messages} messages. You don’t need a card.`}
       footer={<>Already have an account? <Link href="/login" className="link">Log in</Link></>}
     >
       <form onSubmit={submit} noValidate className="space-y-5">
@@ -138,15 +136,6 @@ export default function SignUpPage() {
             </Select>
           </Field>
         </div>
-
-        <Field label="Plan" hint="Every plan has the same features for now, and nothing is charged.">
-          <Segmented<Plan>
-            label="Plan"
-            value={form.accountType}
-            onChange={(v) => set('accountType', v)}
-            items={[{ value: 'Free', label: 'Free' }, { value: 'Pro', label: 'Pro' }, { value: 'Enterprise', label: 'Enterprise' }]}
-          />
-        </Field>
 
         <div className="grid sm:grid-cols-2 gap-4">
           <Field label="Password" htmlFor="password" error={errors.password}>

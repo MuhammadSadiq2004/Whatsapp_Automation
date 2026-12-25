@@ -7,15 +7,16 @@ const file = require.resolve('@whiskeysockets/baileys');
 const fs = require('fs');
 const path = require('path');
 const ev = new EventEmitter();
-let sockets = 0, ended = 0, logout = async () => {};
+let sockets = 0, ended = 0, logout = async () => {}, send = async () => ({ key: { id: 'S1' } });
+const creds = {}; // `me` is there once a phone has scanned the code
 const fake = new Module(file);
 fake.filename = file;
 fake.loaded = true;
 fake.exports = {
-  default: () => { sockets++; return { ev, user: { id: '923000000001:7@s.whatsapp.net' }, logout: () => logout(), end: () => { ended++; }, sendPresenceUpdate: async () => {} }; },
-  useMultiFileAuthState: async () => ({ state: {}, saveCreds: async () => {} }),
+  default: () => { sockets++; return { ev, user: { id: '923000000001:7@s.whatsapp.net' }, logout: () => logout(), end: () => { ended++; }, sendMessage: (...a) => send(...a) }; },
+  useMultiFileAuthState: async () => ({ state: { creds }, saveCreds: async () => {} }),
   fetchLatestBaileysVersion: async () => ({ version: [2, 3000, 1] }),
-  DisconnectReason: { loggedOut: 401, restartRequired: 515 },
+  DisconnectReason: { loggedOut: 401, restartRequired: 515, connectionReplaced: 440, connectionLost: 408 },
   normalizeMessageContent: (m) => m?.ephemeralMessage?.message || m,
   downloadMediaMessage: async (m) => Buffer.from(`file of ${m.key.id}`),
 };
@@ -28,7 +29,7 @@ for (const [rel, value] of [['../config/supabase', {}], ['../services/botService
   require.cache[at] = m;
 }
 
-const { getQRCode, disconnectWhatsApp, getConnectionStatus, getUserUuidByWhatsAppNumber } = require('../services/whatsappService');
+const { getQRCode, disconnectWhatsApp, getConnectionStatus, connectSaved, sendMessage, initializeWhatsAppClient } = require('../services/whatsappService');
 
 let failures = 0;
 const check = (name, cond) => {
@@ -77,6 +78,7 @@ const within = (promise, ms) => Promise.race([promise.catch(() => 'error'), slee
   // ---------- disconnecting ----------
   const saved = path.join(process.env.WHATSAPP_AUTH_DIR, user);
   const link = async () => {
+    creds.me = { id: '923000000001:7@s.whatsapp.net' };
     await within(getQRCode(user), 300); // starts a socket
     fs.mkdirSync(saved, { recursive: true });
     fs.writeFileSync(path.join(saved, 'creds.json'), '{}');
@@ -90,7 +92,7 @@ const within = (promise, ms) => Promise.race([promise.catch(() => 'error'), slee
   logout = async () => { told++; ev.emit('connection.update', { connection: 'close', lastDisconnect: { error: { output: { statusCode: 401 } } } }); };
   let result = await disconnectWhatsApp(user);
   check('disconnecting removes the device from the phone', result.removedFromPhone === true && told === 1);
-  check('and forgets the link here', !fs.existsSync(saved) && !getConnectionStatus(user).isConnected && getUserUuidByWhatsAppNumber('923000000001') === undefined);
+  check('and forgets the link here', !fs.existsSync(saved) && !getConnectionStatus(user).isConnected);
 
   // WhatsApp unreachable, and a reconnect is already planned because the connection just dropped
   ev.removeAllListeners();
@@ -107,6 +109,48 @@ const within = (promise, ms) => Promise.race([promise.catch(() => 'error'), slee
   await link();
   result = await disconnectWhatsApp(user);
   check('a refused logout closes the socket', result.removedFromPhone === false && ended === 1 && !fs.existsSync(saved));
+
+  // ---------- keeping the login ----------
+  const close = (statusCode) => ev.emit('connection.update', { connection: 'close', lastDisconnect: { error: { output: { statusCode } } } });
+  ev.removeAllListeners();
+  await link();
+  for (let i = 0; i < 12; i++) { // far more often than the old limit
+    close(408);
+    ev.removeAllListeners();
+    await initializeWhatsAppClient(user);
+  }
+  check('a long outage never deletes the login', fs.existsSync(saved) && sockets > 14, sockets);
+  close(440);
+  const replacedAt = sockets;
+  await sleep(2500);
+  check('taken over by another copy: the login stays, and it does not fight back', fs.existsSync(saved) && sockets === replacedAt);
+  await connectSaved();
+  check('a login without a phone is not started after a restart', sockets === replacedAt);
+  fs.writeFileSync(path.join(saved, 'creds.json'), JSON.stringify({ me: { id: '1' } }));
+  ev.removeAllListeners();
+  await connectSaved();
+  check('a linked phone is', sockets === replacedAt + 1);
+
+  // ---------- sending ----------
+  ev.emit('connection.update', { connection: 'open' });
+  let sends = 0;
+  send = async () => { sends++; throw new Error('Timed Out'); };
+  await sendMessage(user, '923001234567', 'hi').catch(() => {});
+  check('a message that may have arrived is not sent again', sends === 1);
+
+  // ---------- one bad message ----------
+  const seen = [];
+  messagingService.handleInbound = async ({ externalId }) => { if (externalId === 'BAD') throw new Error('database away'); seen.push(externalId); };
+  const from = { remoteJid: '923001234567@s.whatsapp.net' };
+  ev.emit('messages.upsert', { messages: [{ key: { ...from, id: 'BAD' }, message: { conversation: 'a' } }, { key: { ...from, id: 'GOOD' }, message: { conversation: 'b' } }] });
+  await sleep(50);
+  check('one message that fails does not lose the next', seen.join() === 'GOOD');
+
+  close(401);
+  check('unlinked on the phone: the login is deleted', !fs.existsSync(saved));
+  for (const bad of ['../x', 'a/b@c.de', 'a\\b@c.de', '..', '']) {
+    check(`an account called "${bad}" gets no folder`, await disconnectWhatsApp(bad).then(() => false, (e) => /Invalid account/.test(e.message)));
+  }
 
   console.log(failures ? `\n${failures} FAILED` : '\nALL PASSED');
   finish(failures);

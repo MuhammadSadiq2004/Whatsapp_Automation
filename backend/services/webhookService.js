@@ -35,6 +35,7 @@ const EVENTS = [
 const RETRY_DELAYS_MS = [60e3, 5 * 60e3, 30 * 60e3, 2 * 3600e3, 12 * 3600e3]; // after attempts 1..5
 const MAX_ATTEMPTS = RETRY_DELAYS_MS.length + 1;
 const TIMEOUT_MS = 10000;
+const MAX_ANSWER = 500;
 const MAX_ENDPOINTS = 10;
 const DISABLE_AFTER_MS = 24 * 3600e3; // switched off when a delivery gives up and nothing succeeded for a day
 const TICK_MS = 2000;
@@ -52,19 +53,17 @@ const allowPrivate = () => process.env.WEBHOOK_ALLOW_PRIVATE_URLS === 'true'; //
 const blocked = new net.BlockList();
 for (const [addr, prefix] of [
   ['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16],
-  ['172.16.0.0', 12], ['192.0.0.0', 24], ['192.168.0.0', 16], ['198.18.0.0', 15], ['224.0.0.0', 4], ['240.0.0.0', 4]
+  ['172.16.0.0', 12], ['192.0.0.0', 24], ['192.0.2.0', 24], ['192.168.0.0', 16], ['198.18.0.0', 15], ['198.51.100.0', 24], ['203.0.113.0', 24], ['224.0.0.0', 4], ['240.0.0.0', 4]
 ]) blocked.addSubnet(addr, prefix, 'ipv4');
-for (const [addr, prefix] of [['::', 128], ['::1', 128], ['fc00::', 7], ['fe80::', 10], ['ff00::', 8], ['64:ff9b::', 96]]) {
+// Also ranges that carry an IPv4 address inside an IPv6 one (64:ff9b::, 2002::).
+// ::ffff:127.0.0.1 is checked against the IPv4 list by Node; adding that range here would block all of IPv4.
+for (const [addr, prefix] of [['::', 96], ['fc00::', 7], ['fe80::', 10], ['fec0::', 10], ['ff00::', 8], ['64:ff9b::', 32], ['2002::', 16], ['2001::', 32], ['2001:db8::', 32]]) {
   blocked.addSubnet(addr, prefix, 'ipv6');
 }
 
 const isPrivateAddress = (address) => {
   const family = net.isIP(address);
   if (!family) return true;
-  if (family === 6) {
-    const mapped = address.toLowerCase().match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
-    if (mapped) return blocked.check(mapped[1], 'ipv4');
-  }
   return blocked.check(address, family === 4 ? 'ipv4' : 'ipv6');
 };
 
@@ -117,7 +116,9 @@ const newSecret = () => `whsec_${crypto.randomBytes(24).toString('hex')}`;
 
 /** POST once. Resolves { status, body, durationMs } or rejects with a network error. Never follows redirects. */
 const post = (urlString, headers, body) =>
-  new Promise((resolve, reject) => {
+  new Promise((resolve, rejectWith) => {
+    const signal = AbortSignal.timeout(TIMEOUT_MS); // for the whole answer, however slowly it drips in
+    const reject = (error) => rejectWith(signal.aborted ? Object.assign(new Error(`No answer within ${TIMEOUT_MS / 1000}s`), { code: 'ETIMEDOUT' }) : error);
     const url = new URL(urlString);
     const client = url.protocol === 'https:' ? https : http;
     // Node skips the DNS lookup for IP literals, so check those here
@@ -132,19 +133,21 @@ const post = (urlString, headers, body) =>
         method: 'POST',
         lookup: safeLookup,
         headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body), 'User-Agent': USER_AGENT, ...headers },
-        timeout: TIMEOUT_MS
+        signal
       },
       (res) => {
         let text = '';
+        const done = () => resolve({ status: res.statusCode, body: text.slice(0, MAX_ANSWER), durationMs: Date.now() - started });
         res.setEncoding('utf8');
         res.on('data', (chunk) => {
-          if (text.length < 2000) text += chunk;
+          text += chunk;
+          // Only the start is kept, so the rest needn't arrive
+          if (text.length > MAX_ANSWER) { done(); res.destroy(); }
         });
-        res.on('end', () => resolve({ status: res.statusCode, body: text.slice(0, 500), durationMs: Date.now() - started }));
+        res.on('end', done);
         res.on('error', reject);
       }
     );
-    req.on('timeout', () => req.destroy(Object.assign(new Error(`No response within ${TIMEOUT_MS / 1000}s`), { code: 'ETIMEDOUT' })));
     req.on('error', reject);
     req.end(body);
   });

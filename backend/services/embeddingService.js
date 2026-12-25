@@ -67,53 +67,21 @@ const generateEmbeddings = async (chunks) => {
   }
 };
 
-/**
- * Save embeddings to database
- */
-const saveEmbeddings = async (userUuid, documentId, chunks, embeddings, metadata = {}) => {
-  try {
-    // Insert embeddings one by one to handle vector type properly
-    const savedEmbeddings = [];
-    
-    for (let index = 0; index < chunks.length; index++) {
-      const chunk = chunks[index];
-      const embedding = embeddings[index];
-      
-      // Use RPC call or direct insert with vector format
-      // Supabase expects vector as array string format: '[1,2,3]'
-      const embeddingString = `[${embedding.join(',')}]`;
-      
-      const { data, error } = await supabase
-        .from('embeddings')
-        .insert([
-          {
-            user_uuid: userUuid,
-            document_id: documentId,
-            content: chunk,
-            chunk_index: index,
-            embedding: embeddingString,
-            metadata: metadata[index] || {}
-          }
-        ])
-        .select()
-        .single();
+const SAVE_BATCH = 100;
 
-      if (error) {
-        console.error(`Error saving embedding ${index}:`, error);
-        // Continue with other embeddings even if one fails
-        continue;
-      }
-
-      if (data) {
-        savedEmbeddings.push(data);
-      }
-    }
-
-    console.log(`Saved ${savedEmbeddings.length} out of ${chunks.length} embeddings`);
-    return savedEmbeddings;
-  } catch (error) {
-    console.error('Error in saveEmbeddings:', error);
-    throw error;
+/** Save the passages of a document. Throws if any can't be saved, so a document is never half learned. */
+const saveEmbeddings = async (userUuid, documentId, chunks, embeddings) => {
+  const rows = chunks.map((content, index) => ({
+    user_uuid: userUuid,
+    document_id: documentId,
+    content,
+    chunk_index: index,
+    embedding: `[${embeddings[index].join(',')}]`, // how pgvector takes a vector
+    metadata: {}
+  }));
+  for (let i = 0; i < rows.length; i += SAVE_BATCH) {
+    const { error } = await supabase.from('embeddings').insert(rows.slice(i, i + SAVE_BATCH));
+    if (error) throw new Error(error.message || 'Failed to save what was read');
   }
 };
 

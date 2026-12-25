@@ -282,6 +282,41 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const recovered = (await q(`SELECT status, error FROM campaign_recipients WHERE campaign_id=$1 AND phone=$2`, [held, C1]))[0];
     check('after a restart, messages caught mid-send are marked failed, not resent', recovered.status === 'failed' && /restart/.test(recovered.error), recovered);
 
+    // ---------- a slow database while a campaign is prepared ----------
+    const realFrom = fake.client.from;
+    let failInsert = false;
+    fake.client.from = (table) => {
+      const query = realFrom(table);
+      if (table === 'campaign_recipients') {
+        const insert = query.insert.bind(query);
+        query.insert = (rows) => {
+          const run = insert(rows).exec.bind(query);
+          query.exec = async () => { await sleep(1500); return failInsert ? { data: null, error: { message: 'gone' } } : run(); };
+          return query;
+        };
+      }
+      return query;
+    };
+    const slowBefore = templates.length;
+    r = await api('POST', `/api/campaigns/${A}`, { body: { ...base, name: 'Slow' } });
+    check('a campaign that takes long to prepare still reaches everyone', r.status === 201 && (await waitCampaign(r.json.data.id)) && templates.length > slowBefore, `${r.status} ${templates.length - slowBefore}`);
+    failInsert = true;
+    r = await api('POST', `/api/campaigns/${A}`, { body: { ...base, name: 'Broken' } });
+    const brokenCampaign = (await q(`SELECT status FROM campaigns WHERE name = 'Broken'`))[0];
+    check('one that cannot be prepared is cancelled, not half sent', r.status === 500 && brokenCampaign.status === 'cancelled', `${r.status} ${brokenCampaign?.status}`);
+    fake.client.from = realFrom;
+
+    // ---------- a long list ----------
+    const LONG = 'long-list@example.com';
+    await q(`INSERT INTO contacts (user_uuid, phone, opted_in, opted_out_at) VALUES ($1, '923300000001', false, now())`, [LONG]);
+    const form4 = new FormData();
+    form4.append('consent', 'true');
+    form4.append('file', new Blob(['phone,name\n' + Array.from({ length: 3000 }, (_, i) => `${923300000001 + i},Person ${i}`).join('\n')]), 'long.csv');
+    const importStart = Date.now();
+    r = await api('POST', `/api/contacts/${LONG}/import`, { token: tokenFor(LONG), form: form4 });
+    const longRows = (await q(`SELECT count(*)::int AS n, count(*) FILTER (WHERE opted_in)::int AS on FROM contacts WHERE user_uuid = $1`, [LONG]))[0];
+    check('3,000 contacts are imported in seconds, and STOP is kept', r.status === 200 && longRows.n === 3000 && longRows.on === 2999 && Date.now() - importStart < 10000, `${r.status} ${JSON.stringify(longRows)} ${Date.now() - importStart} ms`);
+
     // ---------- more than Supabase's 1000-row page ----------
     const BIG = 'big-brand@example.com';
     await q(`INSERT INTO contacts (user_uuid, phone, opted_in) SELECT $1, (923100000000 + g)::text, true FROM generate_series(1, 1205) g`, [BIG]);

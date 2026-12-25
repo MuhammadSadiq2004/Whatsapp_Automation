@@ -1,0 +1,10 @@
+{
+  "currency": "Rs.",
+  "trial": { "days": 14, "messages": 200 },
+  "testPictures": 50,
+  "plans": [
+    { "id": "starter", "name": "Starter", "price": 3000, "messages": 1000 },
+    { "id": "growth", "name": "Growth", "price": 7500, "messages": 4000 },
+    { "id": "professional", "name": "Professional", "price": 14000, "messages": 10000 }
+  ]
+}

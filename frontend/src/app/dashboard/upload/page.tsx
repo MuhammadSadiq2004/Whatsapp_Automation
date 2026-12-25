@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import FileUploader from '@/components/FileUploader';
 import { getUserEmail } from '@/lib/auth';
+import { shortDate } from '@/lib/billingApi';
 import { deleteDocument, getDocuments, type Document } from '@/lib/whatsappApi';
 import { Book, Trash2 as Trash } from '@/components/Icons';
 import { Alert, Badge, Button, EmptyState, LoadingRows, PageHeader, type Tone } from '@/components/ui'
@@ -17,8 +18,8 @@ const formatFileSize = (bytes: number): string => {
 
 const STATUS: Record<string, { label: string; tone: Tone }> = {
   completed: { label: 'In use', tone: 'ok' },
-  processing: { label: 'Processing', tone: 'warn' },
-  failed: { label: 'Failed', tone: 'danger' },
+  processing: { label: 'Reading', tone: 'warn' },
+  failed: { label: 'Couldn’t read', tone: 'danger' },
 };
 
 export default function KnowledgeBasePage() {
@@ -45,6 +46,14 @@ export default function KnowledgeBasePage() {
   useEffect(() => {
     load();
   }, [load]);
+
+  // A big file takes a while to read: show when it's done without a reload
+  const reading = documents.some((d) => d.status === 'processing');
+  useEffect(() => {
+    if (!reading) return;
+    const timer = setInterval(load, 5000);
+    return () => clearInterval(timer);
+  }, [reading, load]);
 
   const remove = async (doc: Document) => {
     if (!(await confirm({ title: `Delete “${doc.file_name}”?`, description: 'The bot will stop using what it learned from this file.', confirmLabel: 'Delete file', danger: true }))) return;
@@ -118,10 +127,11 @@ Hoodie,3900,12,Fleece lined hoodie`}</pre>
                       <td className="pr-3 py-3">
                         <span className="text-ink break-words">{doc.file_name}</span>
                         <span className="ml-2 px-1.5 py-0.5 rounded bg-subtle text-muted text-xs uppercase">{doc.file_type}</span>
+                        {status === STATUS.failed && <span className="block mt-0.5 text-[13px] text-muted">Delete it and try again. A scan is only a picture: use a file with text you can select.</span>}
                       </td>
                       <td className="px-3 py-3 text-muted whitespace-nowrap hidden sm:table-cell tabular-nums">{formatFileSize(doc.file_size)}</td>
                       <td className="px-3 py-3"><Badge tone={status.tone} dot>{status.label}</Badge></td>
-                      <td className="px-3 py-3 text-muted whitespace-nowrap hidden sm:table-cell">{new Date(doc.created_at).toLocaleDateString()}</td>
+                      <td className="px-3 py-3 text-muted whitespace-nowrap hidden sm:table-cell">{shortDate(doc.created_at)}</td>
                       <td className="px-3 py-3 text-right">
                         <Button size="icon-sm" variant="ghost" loading={deleting === doc.id} onClick={() => remove(doc)} aria-label={`Delete ${doc.file_name}`} className="hover:text-danger-ink">
                           {deleting !== doc.id && <Trash className="w-4 h-4" />}

@@ -133,6 +133,7 @@ const req = async (method, url, { token, body } = {}) => {
     server.kill();
   }
 
+  Object.assign(process.env, { SUPABASE_URL: env.SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY: 'unused' }); // needed to load it
   const { numberFromJid } = require(path.join(backend, 'services', 'whatsappService.js'));
   check('numberFromJid strips device suffix', numberFromJid('923001234567:12@s.whatsapp.net') === '923001234567', numberFromJid('923001234567:12@s.whatsapp.net'));
   check('numberFromJid plain jid', numberFromJid('923001234567@s.whatsapp.net') === '923001234567', '');

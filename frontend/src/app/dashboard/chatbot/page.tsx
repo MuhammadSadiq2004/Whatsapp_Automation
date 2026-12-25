@@ -14,9 +14,12 @@ import { Badge, Card, PageHeader, Segmented, cn } from '@/components/ui'
 
 const BEHAVIOUR = [
   { title: 'Answers questions', text: 'From your products and knowledge base. If the answer isn’t there, it says so.' },
+  { title: 'Understands voice', text: 'Voice messages are written down by AI and answered like typed ones. You can read them in the Inbox.' },
   { title: 'Takes orders', text: 'Asks where to deliver, then sends a priced summary. When the customer confirms, the order appears in Orders.' },
   { title: 'Shows products', text: 'Sends the photo, price and description of what a customer asks about, if the product has a picture link.' },
-  { title: 'Follows up on orders', text: 'Customers can ask where their order is. The bot answers from the status you set.' },
+  { title: 'Speaks their language', text: 'Order messages are in English, Urdu or Roman Urdu, like the customer writes.' },
+  { title: 'Collects screenshots', text: 'If you switch on payment details, the bot sends them after an order. The customer’s screenshot waits in Orders for you to check.' },
+  { title: 'Follows up on orders', text: 'Customers can ask where their order is. The bot answers from the status and tracking number you set.' },
   { title: 'Records complaints', text: 'Refunds and payment problems go straight to you.' },
   { title: 'Hands over to you', text: 'When a customer asks for a person, the bot stops replying and the chat waits in your Inbox.' },
   { title: 'Respects STOP', text: 'Customers who reply STOP get no more campaigns. START subscribes them again.' },

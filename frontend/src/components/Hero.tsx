@@ -2,6 +2,7 @@ import { ButtonLink } from './ui';
 import OrderSlip from './OrderSlip';
 import Phone from './Phone';
 import WhatsAppChat from './WhatsAppChat';
+import { trial } from '@/lib/plans.json';
 
 const Hero = () => (
   <section className="deep overflow-clip">
@@ -20,6 +21,7 @@ const Hero = () => (
           <ButtonLink href="/signup" variant="primary" size="xl">Create an account</ButtonLink>
           <ButtonLink href="#how-it-works" size="xl" className="!font-medium !bg-transparent hover:!bg-subtle !border-line-strong">See how it works</ButtonLink>
         </div>
+        <p className="mt-4 text-sm text-muted">Free for {trial.days} days or {trial.messages} messages. You don’t need a card.</p>
       </div>
 
       <figure className="w-full max-w-[308px] ml-auto sm:mx-auto lg:mr-6 xl:mr-14 sm:max-w-[324px] pb-11 sm:pb-8">

@@ -31,6 +31,5 @@ backend/.env
 backend/auth_states/
 backend/.wwebjs_auth/
 backend/node_modules/
-forntend/node_modules/
 frontend/.next/
 frontend/node_modules

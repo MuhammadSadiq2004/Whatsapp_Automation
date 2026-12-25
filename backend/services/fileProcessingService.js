@@ -1,34 +1,31 @@
-const fs = require('fs').promises;
 const path = require('path');
-const pdf = require('pdf-parse');
-const mammoth = require('mammoth');
+const { Worker } = require('worker_threads');
 const supabase = require('../config/supabase');
 
-/**
- * Extract text from PDF
- */
-const extractTextFromPDF = async (fileBuffer) => {
-  try {
-    const data = await pdf(fileBuffer);
-    return data.text;
-  } catch (error) {
-    console.error('Error extracting text from PDF:', error);
-    throw new Error('Failed to extract text from PDF');
-  }
-};
+const READ_TIMEOUT_MS = 60 * 1000;
+const READ_MEMORY_MB = 512;
+const MAX_CHUNKS = 5000; // about 2 MB of text
 
-/**
- * Extract text from DOCX
- */
-const extractTextFromDOCX = async (fileBuffer) => {
-  try {
-    const result = await mammoth.extractRawText({ buffer: fileBuffer });
-    return result.value;
-  } catch (error) {
-    console.error('Error extracting text from DOCX:', error);
-    throw new Error('Failed to extract text from DOCX');
-  }
-};
+const badFile = (message) => Object.assign(new Error(message), { status: 400 });
+
+/** Text of a PDF or DOCX, read in a separate thread (see documentWorker.js). */
+const extractInWorker = (type, bytes) =>
+  new Promise((resolve, reject) => {
+    const worker = new Worker(path.join(__dirname, 'documentWorker.js'), {
+      workerData: { type, bytes },
+      resourceLimits: { maxOldGenerationSizeMb: READ_MEMORY_MB }
+    });
+    const timer = setTimeout(() => finish(badFile('This file takes too long to read. Save it again as a simpler PDF, or as text.')), READ_TIMEOUT_MS);
+    const finish = (error, text) => {
+      clearTimeout(timer);
+      worker.terminate();
+      if (error) reject(error);
+      else resolve(text);
+    };
+    const unreadable = () => finish(badFile('This file could not be read. Check that it opens on your computer and has no password.'));
+    worker.once('message', ({ text, failed }) => (failed ? unreadable() : finish(null, text)));
+    worker.once('error', unreadable);
+  });
 
 /**
  * Extract text from TXT
@@ -170,7 +167,7 @@ const extractTextFromJSON = async (fileBuffer) => {
     return { text: fullText, chunks: chunks };
   } catch (error) {
     console.error('Error extracting text from JSON:', error);
-    throw new Error('Failed to extract text from JSON');
+    throw badFile('This is not a valid JSON file');
   }
 };
 
@@ -233,12 +230,11 @@ const processFile = async (fileBuffer, fileName, fileType) => {
 
     switch (fileType.toLowerCase()) {
       case 'pdf':
-        text = await extractTextFromPDF(fileBuffer);
+        text = await extractInWorker('pdf', fileBuffer);
         chunks = chunkText(text, 500, 100);
         break;
       case 'docx':
-      case 'doc':
-        text = await extractTextFromDOCX(fileBuffer);
+        text = await extractInWorker('docx', fileBuffer);
         chunks = chunkText(text, 500, 100);
         break;
       case 'txt':
@@ -257,7 +253,7 @@ const processFile = async (fileBuffer, fileName, fileType) => {
         chunks = jsonResult.chunks;
         break;
       default:
-        throw new Error(`Unsupported file type: ${fileType}`);
+        throw badFile('Upload a CSV, JSON, PDF, TXT or DOCX file');
     }
 
     // Clean text
@@ -268,13 +264,20 @@ const processFile = async (fileBuffer, fileName, fileType) => {
       chunks = chunkText(cleanedText, 500, 100);
     }
 
+    if (!chunks.length) throw badFile('There is no text in this file. A scanned PDF only has pictures of text, which can\'t be read.');
+    if (chunks.length > MAX_CHUNKS) {
+      if (!['csv', 'json'].includes(fileType.toLowerCase())) throw badFile('This file has too much text. Split it into smaller files.');
+      // A long product list: all of it still goes into the products table, which the bot takes orders from
+      chunks = chunks.slice(0, MAX_CHUNKS);
+    }
+
     return {
       text: cleanedText,
       chunks: chunks,
       chunkCount: chunks.length
     };
   } catch (error) {
-    console.error('Error processing file:', error);
+    if (error.status !== 400) console.error('Error processing file:', error);
     throw error;
   }
 };
@@ -335,15 +338,4 @@ const updateDocumentStatus = async (documentId, status) => {
   }
 };
 
-module.exports = {
-  processFile,
-  saveDocument,
-  updateDocumentStatus,
-  extractTextFromPDF,
-  extractTextFromDOCX,
-  extractTextFromTXT,
-  extractTextFromCSV,
-  extractTextFromJSON,
-  cleanText,
-  chunkText
-};
+module.exports = { processFile, saveDocument, updateDocumentStatus };

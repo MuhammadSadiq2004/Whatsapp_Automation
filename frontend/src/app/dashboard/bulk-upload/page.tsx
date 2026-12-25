@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { getUserEmail } from '@/lib/auth'
+import { shortDate } from '@/lib/billingApi'
 import {
   listContacts,
   importContacts,
@@ -11,7 +12,7 @@ import {
   type ImportSummary,
 } from '@/lib/campaignApi'
 import { Upload, Users } from '@/components/Icons'
-import { Alert, Badge, Button, Card, CardHeader, EmptyState, Field, Input, LoadingRows, PageHeader, SearchInput, Segmented, cn } from '@/components/ui'
+import { Alert, Avatar, Badge, Button, Card, CardHeader, EmptyState, Field, Input, LoadingRows, PageHeader, SearchInput, Segmented, cn } from '@/components/ui'
 import { useConfirm } from '@/components/ui/feedback'
 
 const FILTERS: { value: ContactFilter; label: string }[] = [
@@ -27,7 +28,7 @@ function lastSeen(iso: string | null) {
   if (days < 1) return 'Today'
   if (days === 1) return 'Yesterday'
   if (days < 60) return `${days} days ago`
-  return new Date(iso).toLocaleDateString()
+  return shortDate(iso)
 }
 
 function StatusBadge({ contact }: { contact: Contact }) {
@@ -153,7 +154,7 @@ export default function ContactsPage() {
               <table className="w-full text-sm">
                 <thead className="text-left text-[13px] text-muted border-b border-line">
                   <tr>
-                    <th className="pr-3 py-2.5 font-medium">Contact</th>
+                    <th className="pr-3 py-2.5 font-medium sm:min-w-[12.5rem]">Contact</th>
                     <th className="px-3 py-2.5 font-medium hidden md:table-cell">Tags</th>
                     <th className="px-3 py-2.5 font-medium hidden sm:table-cell">Last message</th>
                     <th className="px-3 py-2.5 font-medium hidden sm:table-cell">Status</th>
@@ -164,9 +165,14 @@ export default function ContactsPage() {
                   {contacts.map((c) => (
                     <tr key={c.id} className="text-ink">
                       <td className="pr-3 py-2.5">
-                        <p className="font-medium text-ink">{c.name || `+${c.phone}`}</p>
-                        {c.name && <p className="text-[13px] text-muted tabular-nums">+{c.phone}</p>}
-                        <div className="sm:hidden mt-1"><StatusBadge contact={c} /></div>
+                        <div className="flex items-center gap-3">
+                          <Avatar name={c.name || c.phone} className="hidden sm:flex" />
+                          <div className="min-w-0">
+                            <p className="font-medium text-ink break-words">{c.name || `+${c.phone}`}</p>
+                            {c.name && <p className="text-[13px] text-muted tabular-nums">+{c.phone}</p>}
+                            <div className="sm:hidden mt-1"><StatusBadge contact={c} /></div>
+                          </div>
+                        </div>
                       </td>
                       <td className="px-3 py-2.5 hidden md:table-cell">
                         <div className="flex gap-1 flex-wrap">
