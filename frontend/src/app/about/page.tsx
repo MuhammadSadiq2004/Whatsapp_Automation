@@ -5,7 +5,8 @@ import CopyButton from '../../components/CopyButton';
 import Faq from '../../components/Faq';
 import PublicPage, { PageIntro } from '../../components/PublicPage';
 import Slip, { SlipHead } from '../../components/Slip';
-import { INSTAGRAM, YOUTUBE } from '@/lib/contact';
+import SocialIcon from '../../components/SocialIcon';
+import { SOCIALS } from '@/lib/contact';
 import { SHOPIFY_SOON } from '@/lib/release';
 
 export const metadata: Metadata = { title: 'About' };
@@ -38,8 +39,6 @@ const CONTACT = [
   { label: 'Email', value: 'ijazabd41@gmail.com', link: 'mailto:ijazabd41@gmail.com' },
   { label: 'Phone', value: '+92 308 2952571', link: 'tel:+923082952571' },
   { label: 'WhatsApp', value: '+92 308 2952571', link: 'https://wa.me/923082952571' },
-  { label: 'Instagram', value: '@karoo_baat', link: INSTAGRAM },
-  { label: 'YouTube', value: '@karoobaat-z7y', link: YOUTUBE },
 ];
 
 const HEADING = 'display text-[1.75rem] md:text-[2rem] leading-[1.15]';
@@ -113,6 +112,27 @@ export default function AboutPage() {
               </div>
             ))}
           </dl>
+
+          <h2 className={`${HEADING} mt-12`}>Follow us</h2>
+          <ul className="mt-6 grid sm:grid-cols-2 gap-4">
+            {SOCIALS.map((s) => (
+              <li key={s.name}>
+                <a
+                  href={s.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex h-full items-start gap-3.5 rounded-lg border border-line-strong p-4 text-ink hover:bg-canvas transition-colors"
+                >
+                  <SocialIcon name={s.name} className="size-7 mt-0.5" />
+                  <span className="min-w-0">
+                    <span className="block font-semibold">{s.name}</span>
+                    <span className="block text-[15px] break-words">{s.handle}</span>
+                    <span className="mt-1 block text-[15px] text-muted">{s.about}</span>
+                  </span>
+                </a>
+              </li>
+            ))}
+          </ul>
         </section>
       </div>
       <CTABand />

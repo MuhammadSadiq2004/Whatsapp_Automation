@@ -1,6 +1,7 @@
 import Link from 'next/link';
-import { INSTAGRAM, YOUTUBE } from '@/lib/contact';
+import { SOCIALS } from '@/lib/contact';
 import { APP_NAME, Logo } from './Logo';
+import SocialIcon from './SocialIcon';
 
 // Only link to pages that exist.
 const LINKS = [
@@ -25,12 +26,22 @@ const Footer = () => (
             {LINKS.map((l) => (
               <li key={l.label}><Link href={l.href} className={LINK}>{l.label}</Link></li>
             ))}
-            <li><a href={INSTAGRAM} target="_blank" rel="noopener noreferrer" className={LINK}>Instagram</a></li>
-            <li><a href={YOUTUBE} target="_blank" rel="noopener noreferrer" className={LINK}>YouTube</a></li>
           </ul>
         </nav>
       </div>
-      <p className="mt-6 text-[13px] text-muted">
+      <section aria-labelledby="footer-social" className="mt-6 pt-5 border-t border-line flex flex-wrap items-center gap-x-7 gap-y-1">
+        <h2 id="footer-social" className="w-full sm:w-auto text-[15px] font-semibold text-ink">Follow us</h2>
+        <ul className="flex flex-wrap gap-x-7">
+          {SOCIALS.map((s) => (
+            <li key={s.name}>
+              <a href={s.href} target="_blank" rel="noopener noreferrer" className={`${LINK} gap-2.5`}>
+                <SocialIcon name={s.name} className="size-5" />{s.name}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </section>
+      <p className="mt-5 text-[13px] text-muted">
         © {new Date().getFullYear()} {APP_NAME}. Not affiliated with WhatsApp or Meta. WhatsApp™ is a trademark of its respective owner.
       </p>
     </div>
