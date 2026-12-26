@@ -106,7 +106,7 @@ export default function AboutPage() {
               <div key={c.label + c.value} className="grid sm:grid-cols-[6rem_minmax(0,1fr)] sm:items-center gap-x-4 min-h-[60px] py-2.5">
                 <dt className="text-muted">{c.label}</dt>
                 <dd className="flex items-center gap-x-1.5 min-w-0 text-ink">
-                  <a href={c.link} className="link min-w-0 break-words">{c.value}</a>
+                  <a href={c.link} {...(c.link.startsWith('https') && { target: '_blank', rel: 'noopener noreferrer' })} className="link min-w-0 break-words">{c.value}</a>
                   <CopyButton value={c.value} label={c.label.toLowerCase()} />
                 </dd>
               </div>
