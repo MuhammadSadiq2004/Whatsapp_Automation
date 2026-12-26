@@ -1,4 +1,4 @@
-import type { Metadata } from 'next'
+import { pageMeta } from '@/lib/seo'
 import type { ReactNode } from 'react'
 import Faq from '../../components/Faq'
 import OnThisPage from '../../components/OnThisPage'
@@ -9,7 +9,7 @@ import { CONTACT } from '@/lib/contact'
 import faq from '@/lib/faq.json'
 import { SHOPIFY_SOON } from '@/lib/release'
 
-export const metadata: Metadata = { title: 'Setup guide' }
+export const metadata = pageMeta('/help', 'How to Set Up a WhatsApp Bot for Your Shop', 'Set up a WhatsApp bot in six steps: connect your number, add products, teach it your policies, test it, handle chats and send a campaign.')
 
 const STEPS: { id: string; title: string; text: string; points: string[]; href: string; link: string; optional?: boolean; paper?: Paper; aside: ReactNode }[] = [
   {

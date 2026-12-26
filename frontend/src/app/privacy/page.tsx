@@ -1,12 +1,9 @@
-import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import PublicPage, { PageIntro } from '../../components/PublicPage';
+import { pageMeta } from '@/lib/seo';
 
-export const metadata: Metadata = {
-  title: 'Privacy policy',
-  description: 'What Karoobaat stores, who it is shared with, and how to have it deleted.',
-};
+export const metadata = pageMeta('/privacy', 'Privacy policy', 'What Karoobaat stores, who it is shared with, and how to have it deleted.');
 
 // Change this date whenever the text below changes.
 const UPDATED = '26 December 2026';

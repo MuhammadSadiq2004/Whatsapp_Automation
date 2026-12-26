@@ -85,12 +85,13 @@ const isActive = (pathname: string, href: string) => (href === '/dashboard' ? pa
 
 /** Is the shop's number online? Links to the page where it is set up. */
 function WhatsAppStatus({ whatsapp, className }: { whatsapp?: Badges['whatsapp']; className?: string }) {
-  if (!whatsapp) return null
+  // Keeps its place, so the menu doesn't jump when the answer comes
+  if (!whatsapp) return <span className={cn('block min-h-[32px]', className)} />
   const { connected, via, number } = whatsapp
   return (
     <Link
       href="/dashboard/chatbot?view=number"
-      className={cn('tap flex items-center gap-2 min-h-[32px] rounded-lg text-[13px] text-muted hover:text-ink transition-colors', className)}
+      className={cn('tap animate-in flex items-center gap-2 min-h-[32px] rounded-lg text-[13px] text-muted hover:text-ink transition-colors', className)}
       title={connected && number ? `Connected as ${number}` : undefined}
     >
       <span className={cn('w-2 h-2 shrink-0 rounded-full', connected ? 'bg-ok' : 'bg-warn')} aria-hidden />
@@ -104,7 +105,7 @@ function PlanStatus({ plan }: { plan?: Badges['plan'] }) {
   if (!plan) return null
   const left = plan.limit - plan.used
   return (
-    <Link href="/dashboard/billing" className="tap flex items-center gap-2.5 min-h-[36px] px-2 mb-1 rounded-lg text-[13px] text-muted hover:bg-subtle hover:text-ink transition-colors">
+    <Link href="/dashboard/billing" className="tap animate-in flex items-center gap-2.5 min-h-[36px] px-2 mb-1 rounded-lg text-[13px] text-muted hover:bg-subtle hover:text-ink transition-colors">
       <CreditCard className="w-[18px] h-[18px] shrink-0" />
       <span className="flex-1 min-w-0 truncate"><span className="font-medium text-ink">{plan.name}</span>, {plan.status === 'active' ? `${left.toLocaleString('en-US')} messages left` : 'paused'}</span>
     </Link>
@@ -116,9 +117,13 @@ function PlanBanner({ plan }: { plan?: Badges['plan'] }) {
   const notice = plan && planNotice(plan)
   if (!notice) return null
   return (
-    <div role="status" className={cn('shrink-0 flex flex-wrap items-center gap-x-4 gap-y-2 px-4 sm:px-6 py-2.5 text-sm', notice.tone === 'danger' ? 'bg-danger-soft text-danger-ink' : 'bg-warn-soft text-warn-ink')}>
-      <p className="flex-1 basis-48"><span className="font-semibold">{notice.title}.</span> <span className={notice.tone === 'warn' ? 'hidden sm:inline' : ''}>{notice.text}</span></p>
-      <ButtonLink href="/dashboard/billing" size="sm">Choose a plan</ButtonLink>
+    <div role="status" className={cn('unfold shrink-0 text-sm', notice.tone === 'danger' ? 'bg-danger-soft text-danger-ink' : 'bg-warn-soft text-warn-ink')}>
+      <div className="min-h-0 overflow-hidden">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 sm:px-6 py-2.5">
+          <p className="flex-1 basis-48"><span className="font-semibold">{notice.title}.</span> <span className={notice.tone === 'warn' ? 'hidden sm:inline' : ''}>{notice.text}</span></p>
+          <ButtonLink href="/dashboard/billing" size="sm">Choose a plan</ButtonLink>
+        </div>
+      </div>
     </div>
   )
 }

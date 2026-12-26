@@ -415,14 +415,12 @@ export function Stat({
   const body = (
     <>
       <p className="text-[13px] text-muted">{label}</p>
-      <Reveal quiet loading={!!loading} skeleton={<><Skeleton className="h-7 w-20 mt-1.5 mb-1.5" /><Skeleton className="h-3.5 w-28 max-w-full mt-1.5" /></>}>
-        {() => (
-          <>
-            <p className="display text-2xl sm:text-[1.75rem] leading-9 tabular-nums mt-0.5">{value}</p>
-            {hint && <p className={cn('text-[13px] mt-0.5', alert ? 'text-danger-ink font-medium' : 'text-muted')}>{hint}</p>}
-          </>
-        )}
-      </Reveal>
+      {loading ? <><Skeleton className="h-7 w-20 my-1.5" /><Skeleton className="h-3.5 w-28 max-w-full mt-2 mb-[3.5px]" /></> : (
+        <>
+          <p className="display text-2xl sm:text-[1.75rem] leading-9 tabular-nums mt-0.5">{value}</p>
+          {hint && <p className={cn('text-[13px] mt-0.5', alert ? 'text-danger-ink font-medium' : 'text-muted')}>{hint}</p>}
+        </>
+      )}
     </>
   )
   return href ? (
@@ -450,21 +448,20 @@ export function Skeleton({ className }: { className?: string }) {
 
 const NOTICED_MS = 200 // anything faster was never seen as loading
 const SLOW_MS = 8000
+const REVEAL_MS = 1200 // a little longer than .reveal-edge in index.css
 
 /**
- * Shows `skeleton` while loading. When the content is ready, a soft edge of light passes
- * over it and turns the skeleton into the content. With `failed` it shows neither: the error is on the page.
+ * Shows `skeleton` while loading. When the content is ready, a wide, soft edge passes over it
+ * and turns the skeleton into the content. Use one for a whole page, so it all appears in one movement. With `failed` it shows neither: the error is on the page.
  */
 export function Reveal({
-  loading, failed, skeleton, children, className, quiet, fill,
+  loading, failed, skeleton, children, className, fill,
 }: {
   loading: boolean
   failed?: boolean
   skeleton: ReactNode
   children: () => ReactNode
   className?: string
-  /** One of several on the page: another one tells screen readers that it's loading */
-  quiet?: boolean
   /** Takes the height that is left in a column, like an open chat */
   fill?: boolean
 }) {
@@ -488,9 +485,15 @@ export function Reveal({
     }
   }, [waiting])
 
+  // By the clock, not by the end of the animation: a browser that skips it must not leave the page covered
+  useEffect(() => {
+    if (phase !== 'reveal') return
+    const timer = setTimeout(() => setPhase('still'), REVEAL_MS)
+    return () => clearTimeout(timer)
+  }, [phase])
+
   if (loading) {
     if (failed) return null
-    if (quiet) return <div className={cn('skeleton', className)}>{skeleton}</div>
     return (
       <div role="status" className={cn(column)}>
         <span className="sr-only">Loading</span>
@@ -501,13 +504,14 @@ export function Reveal({
   }
   return (
     <div className={cn(column, phase === 'reveal' && 'reveal')}>
-      <div
-        className={cn(column, className, phase === 'reveal' && 'reveal-in')}
-        onAnimationEnd={(e) => { if (phase === 'reveal' && e.target === e.currentTarget) setPhase('still') }}
-      >
-        {children()}
-      </div>
-      {phase === 'reveal' && <div className={cn('reveal-out', className)} aria-hidden>{skeleton}</div>}
+      <div className={cn(column, className, phase === 'reveal' && 'reveal-in')}>{children()}</div>
+      {phase === 'reveal' && (
+        <div className={cn('reveal-cover', fill && 'h-full')} aria-hidden>
+          <div className="reveal-edge">
+            <div className="reveal-still"><div className={cn(fill && 'h-full', className)}>{skeleton}</div></div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

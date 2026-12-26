@@ -6,13 +6,14 @@ import { getStoredUser } from '@/lib/auth'
 import { getOverview, type ActivityItem, type Overview } from '@/lib/overviewApi'
 import { Check, Megaphone, MessageCircle, RefreshCw, ShoppingBag } from '@/components/Icons'
 import { MetaUsageAlert } from '@/components/MetaUsage'
-import { AlertsPrompt } from '@/components/OwnerAlerts'
+import { AlertsPrompt, mayShowPrompt, useAlertsSwitch } from '@/components/OwnerAlerts'
 import TaskSlips, { type Task } from '@/components/TaskSlips'
 import { Alert, Badge, Button, ButtonLink, EmptyState, ErrorAlert, Reveal, PageHeader, Stat, StatRow, cn, plural, timeAgo, type Tone } from '@/components/ui'
 import { problem, type Problem } from '@/lib/errors'
-import { RowsSkeleton, TasksSkeleton } from '@/components/ui/skeletons'
+import { HomeSkeleton } from '@/components/ui/skeletons'
 
 const REFRESH_MS = 60000
+const ALERTS_WAIT_MS = 1500 // the page doesn't wait longer than this to know if alerts are on
 
 const number = (n: number) => n.toLocaleString('en-US')
 const money = (n: number, currency: string | null) =>
@@ -76,6 +77,10 @@ export default function DashboardPage() {
   const [data, setData] = useState<Overview | null>(null)
   const [error, setError] = useState<Problem | null>(null)
   const [refreshing, setRefreshing] = useState(false)
+  const alerts = useAlertsSwitch(user?.email ?? '')
+  const [waited, setWaited] = useState(false)
+  // Settled once, when the page appears: a late answer must not push the page down
+  const [askAlerts, setAskAlerts] = useState<boolean | null>(null)
 
   const load = useCallback(async (): Promise<void> => {
     if (!user) return
@@ -96,8 +101,15 @@ export default function DashboardPage() {
     return () => clearInterval(timer)
   }, [load])
 
+  useEffect(() => {
+    const timer = setTimeout(() => setWaited(true), ALERTS_WAIT_MS)
+    return () => clearTimeout(timer)
+  }, [])
+
+  const alertsKnown = alerts.status !== 'loading'
+  if (data && askAlerts === null && (alertsKnown || waited)) setAskAlerts(alertsKnown)
+
   const n = data?.numbers
-  const loading = !data && !error
   const tasks = data ? getTasks(data) : []
   const stepsDone = data?.setup.filter((s) => s.done).length ?? 0
   const setupComplete = !!data && stepsDone === data.setup.length
@@ -105,27 +117,26 @@ export default function DashboardPage() {
   const title = !data ? 'Home' : tasks.length ? 'Needs your attention' : setupComplete ? 'All caught up' : 'Get your bot ready'
 
   return (
-    <div className="space-y-10">
-      <div>
+    <div>
         <PageHeader
-          title={title}
+          title={<span key={title} className="block animate-in">{title}</span>}
           description={data && !tasks.length && setupComplete ? 'No chats or new orders are waiting for you.' : undefined}
           actions={<Button variant="ghost" size="sm" icon={RefreshCw} onClick={load} loading={refreshing}>Refresh</Button>}
         />
 
         {error && <ErrorAlert problem={error} className="mb-6" />}
 
-        <Reveal loading={!data} failed={!!error} skeleton={<TasksSkeleton />}>
-          {() => (
-            <>
+      <Reveal className="space-y-10" loading={!data || askAlerts === null} failed={!!error} skeleton={<HomeSkeleton prompt={mayShowPrompt()} />}>
+        {() => data && n && (
+          <>
+            {(tasks.length > 0 || data.meta) && (
+            <div>
               {tasks.length > 0 && <TaskSlips tasks={tasks} />}
-              {data?.meta && <div className={cn(tasks.length > 0 && 'mt-6')}><MetaUsageAlert meta={data.meta} action /></div>}
-            </>
-          )}
-        </Reveal>
-      </div>
+              {data.meta && <div className={cn(tasks.length > 0 && 'mt-6')}><MetaUsageAlert meta={data.meta} action /></div>}
+            </div>
+            )}
 
-      {data && !setupComplete && (
+      {!setupComplete && (
         <section aria-labelledby="setup" className="rounded-2xl bg-canvas p-5 sm:p-6">
           <div className="flex flex-wrap items-baseline justify-between gap-x-4">
             <h2 id="setup" className="text-lg font-semibold text-ink">Finish setting up</h2>
@@ -157,28 +168,25 @@ export default function DashboardPage() {
       )}
 
       {/* One thing at a time: first the setup */}
-      {setupComplete && user && <AlertsPrompt user={user.email} />}
+      {setupComplete && askAlerts && <AlertsPrompt alerts={alerts} />}
 
       <section aria-labelledby="numbers">
-        <h2 id="numbers" className="text-lg font-semibold text-ink mb-3">Last {data?.days ?? 30} days</h2>
+        <h2 id="numbers" className="text-lg font-semibold text-ink mb-3">Last {data.days} days</h2>
         <StatRow label="Numbers">
-          <Stat label="Customers" value={n ? number(n.customers) : '–'} hint={n ? `${plural(n.incoming, 'message')}, ${plural(n.replies, 'reply', 'replies')}` : undefined} href="/dashboard/inbox" loading={loading} />
-          <Stat label="Orders" value={n ? number(n.orders) : '–'} hint={n ? (n.pending_orders ? `${number(n.pending_orders)} to confirm` : 'None to confirm') : undefined} href="/dashboard/orders" loading={loading} />
-          <Stat label="Order value" value={n ? money(n.revenue, n.currency) : '–'} hint="Without cancelled orders" href="/dashboard/orders" loading={loading} />
-          <Stat label="Open complaints" value={n ? number(n.open_tickets) : '–'} hint={n ? `${number(n.resolved_tickets)} resolved` : undefined} href="/dashboard/analytics" loading={loading} />
+          <Stat label="Customers" value={number(n.customers)} hint={`${plural(n.incoming, 'message')}, ${plural(n.replies, 'reply', 'replies')}`} href="/dashboard/inbox" />
+          <Stat label="Orders" value={number(n.orders)} hint={n.pending_orders ? `${number(n.pending_orders)} to confirm` : 'None to confirm'} href="/dashboard/orders" />
+          <Stat label="Order value" value={money(n.revenue, n.currency)} hint="Without cancelled orders" href="/dashboard/orders" />
+          <Stat label="Open complaints" value={number(n.open_tickets)} hint={`${number(n.resolved_tickets)} resolved`} href="/dashboard/analytics" />
         </StatRow>
-        {n && (
-          <p className="text-[13px] text-muted mt-3">
-            {plural(n.contacts, 'subscribed contact')}, {plural(n.products, 'product')}
-            {n.sending_campaigns ? `, ${plural(n.sending_campaigns, 'campaign')} sending` : ''}
-          </p>
-        )}
+        <p className="text-[13px] text-muted mt-3">
+          {plural(n.contacts, 'subscribed contact')}, {plural(n.products, 'product')}
+          {n.sending_campaigns ? `, ${plural(n.sending_campaigns, 'campaign')} sending` : ''}
+        </p>
       </section>
 
       <section aria-labelledby="activity">
         <h2 id="activity" className="text-lg font-semibold text-ink mb-3">Recent activity</h2>
-        <Reveal quiet loading={!data} failed={!!error} skeleton={<RowsSkeleton lead="icon" />}>
-          {() => !data?.activity.length ? (
+        {!data.activity.length ? (
           <EmptyState icon={ShoppingBag} title="Nothing yet" compact action={<ButtonLink href="/dashboard/chatbot" size="sm">Try the bot</ButtonLink>}>
             Orders, complaints and campaigns show up here.
           </EmptyState>
@@ -207,8 +215,10 @@ export default function DashboardPage() {
             })}
           </ul>
         )}
-        </Reveal>
       </section>
+          </>
+        )}
+      </Reveal>
     </div>
   )
 }

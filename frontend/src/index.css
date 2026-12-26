@@ -562,86 +562,113 @@
   }
 
   /*
-   * Loading. A bone is one placeholder block. The light is fixed to the window,
-   * so it crosses all of them together instead of each on its own.
+   * Loading. Everything here moves with transform and opacity only, which the graphics card
+   * does by itself: it stays smooth while the page is busy putting the content together.
    */
   .bone {
-    --sheen: var(--canvas);
-    background: linear-gradient(to right, rgb(var(--line)) 42%, rgb(var(--sheen)) 50%, rgb(var(--line)) 58%) fixed;
-    background-size: 250% 100%;
-    animation: shimmer 1.6s linear infinite;
+    background: rgb(var(--line));
   }
 
-  .dark .bone {
-    --sheen: var(--line-strong);
-  }
-
-  /* Paper slips stay light in the dark theme */
-  .dark .slip .bone {
-    --sheen: var(--surface);
-  }
-
-  /* A quick answer never flashes a skeleton */
+  /* One light crosses all bones together. A quick answer never flashes a skeleton. */
   .skeleton {
-    animation: skeleton 0.2s ease-out 0.12s both;
+    position: relative;
+    overflow: clip;
+    animation: fade-in 0.25s ease-out 0.12s both;
+  }
+
+  .skeleton::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(to right, transparent 20%, rgb(255 255 255 / 0.6) 50%, transparent 80%);
+    transform: translateX(-100%);
+    animation: shimmer 1.8s ease-in-out infinite;
+  }
+
+  .dark .skeleton::after {
+    background: linear-gradient(to right, transparent 20%, rgb(255 255 255 / 0.08) 50%, transparent 80%);
+  }
+
+  /* Its shadow would be cut off at the sides */
+  .skeleton .slip-shadow,
+  .reveal-cover .slip-shadow {
+    filter: drop-shadow(0 1px 1.5px rgb(19 29 24 / 0.28));
   }
 
   /*
-   * The skeleton turns into the content: both are cut along the same soft edge,
-   * which crosses from left to right with the light on it.
+   * The content is ready: it lies under the skeleton, which is drawn away to the right
+   * behind one wide, soft edge. The edge moves; what is on it moves back by as much and so stands still.
    */
   .reveal {
     position: relative;
   }
 
-  .reveal-in,
-  .reveal-out,
-  .reveal::after {
-    animation: reveal 0.75s cubic-bezier(0.45, 0.05, 0.35, 1) both;
-  }
-
-  /* Larger than the box and not clipped to it, so shadows are kept */
-  .reveal-in,
-  .reveal-out {
-    mask-size: 350% 300%;
-    mask-repeat: no-repeat;
-    mask-clip: no-clip;
-  }
-
   .reveal-in {
-    mask-image: linear-gradient(to right, #000 45%, #0000 60%);
+    animation: fade-in 0.6s ease-out both;
   }
 
-  .reveal-out {
+  .reveal-cover {
     position: absolute;
-    inset: 0;
-    overflow: clip;
-    overflow-clip-margin: 32px;
+    top: 0;
+    left: 0;
+    right: 0;
+    min-height: 100%;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    overflow-x: clip;
     pointer-events: none;
-    mask-image: linear-gradient(to right, #0000 45%, #000 60%);
   }
 
-  .reveal::after {
+  .reveal-edge {
+    grid-area: 1 / 1;
+    width: 160%;
+    margin-left: -60%;
+    background: rgb(var(--surface));
+    mask-image: linear-gradient(to right, #0000, rgb(0 0 0 / 0.1) 7.5%, rgb(0 0 0 / 0.5) 18.75%, rgb(0 0 0 / 0.9) 30%, #000 37.5%);
+    animation: reveal-edge 1.15s cubic-bezier(0.45, 0, 0.3, 1) both;
+    will-change: transform;
+  }
+
+  .reveal-still {
+    height: 100%;
+    margin-left: 37.5%;
+    animation: reveal-still 1.15s cubic-bezier(0.45, 0, 0.3, 1) both;
+    will-change: transform;
+  }
+
+  /* A little light on the edge */
+  .reveal-cover::after {
     content: '';
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    background: linear-gradient(to right, transparent 45%, rgb(var(--brand) / 0.12) 52.5%, transparent 60%) no-repeat;
-    background-size: 350% 100%;
+    grid-area: 1 / 1;
+    width: 60%;
+    margin-left: -60%;
+    background: linear-gradient(to right, transparent, rgb(var(--brand) / 0.015) 15%, rgb(var(--brand) / 0.05) 35%, rgb(var(--brand) / 0.065) 50%, rgb(var(--brand) / 0.05) 65%, rgb(var(--brand) / 0.015) 85%, transparent);
+    animation: reveal-light 1.15s cubic-bezier(0.45, 0, 0.3, 1) both;
+    will-change: transform;
   }
 
   @keyframes shimmer {
-    from { background-position: 100% 0; }
-    to { background-position: 0% 0; }
+    to { transform: translateX(100%); }
   }
 
-  @keyframes reveal {
-    from { mask-position: 88% 50%; background-position: 88% 0; }
-    to { mask-position: 20% 50%; background-position: 20% 0; }
-  }
-
-  @keyframes skeleton {
+  @keyframes fade-in {
     from { opacity: 0; }
+  }
+
+  @keyframes reveal-edge {
+    from { transform: translateX(0); }
+    to { transform: translateX(100%); }
+  }
+
+  @keyframes reveal-still {
+    from { transform: translateX(0); }
+    to { transform: translateX(-160%); }
+  }
+
+  @keyframes reveal-light {
+    from { transform: translateX(0); }
+    to { transform: translateX(266.667%); }
   }
 
   .checkbox {
@@ -682,6 +709,17 @@
 
   .animate-in {
     animation: enter 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  /* Opens to its full height, so what is below glides down instead of jumping */
+  .unfold {
+    display: grid;
+    grid-template-rows: 1fr;
+    animation: unfold 0.45s cubic-bezier(0.45, 0, 0.3, 1) both;
+  }
+
+  @keyframes unfold {
+    from { grid-template-rows: 0fr; opacity: 0; }
   }
 
   @keyframes enter {

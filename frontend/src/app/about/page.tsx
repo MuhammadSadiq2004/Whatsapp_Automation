@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import { pageMeta } from '@/lib/seo';
 import Link from 'next/link';
 import CTABand from '../../components/CTABand';
 import CopyButton from '../../components/CopyButton';
@@ -9,7 +9,7 @@ import SocialIcon from '../../components/SocialIcon';
 import { SOCIALS } from '@/lib/contact';
 import { SHOPIFY_SOON } from '@/lib/release';
 
-export const metadata: Metadata = { title: 'About' };
+export const metadata = pageMeta('/about', 'About and Contact', 'Karoobaat is a WhatsApp bot for shops whose customers ask, order and complain in the chat. See how it handles their messages and how to reach us.');
 
 const SPLIT = [
   { paper: 'white', title: 'The bot handles', stamp: 'Any time', items: ['Questions about price, stock and delivery', 'Voice messages', 'Writing down each order'] },

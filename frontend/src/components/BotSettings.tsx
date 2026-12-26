@@ -175,7 +175,7 @@ export default function BotSettings({ userUuid }: { userUuid: string }) {
       <p className="text-sm text-muted">Pick the voice that fits your shop. Customers are always answered in their own language.</p>
 
       {error && <ErrorAlert problem={error} className="mt-3" />}
-      <Reveal className="mt-4" loading={!form} failed={!!error} skeleton={<StylesSkeleton />}>
+      <Reveal className="pt-4" loading={!form} failed={!!error} skeleton={<StylesSkeleton />}>
         {() => form && (
         <form onSubmit={save}>
           {!form.available && (

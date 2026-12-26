@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import { pageMeta } from '@/lib/seo';
 import type { ReactNode } from 'react';
 import Bubble from '../../components/Bubble';
 import CTABand from '../../components/CTABand';
@@ -9,7 +9,7 @@ import PublicPage, { PageIntro } from '../../components/PublicPage';
 import Slip, { ExamplePanel, Sheet, SlipHead } from '../../components/Slip';
 import { SHOPIFY_SOON } from '@/lib/release';
 
-export const metadata: Metadata = { title: 'Features' };
+export const metadata = pageMeta('/features', 'WhatsApp Bot Features: Orders, Inbox, Shopify', 'What the Karoobaat WhatsApp bot does for your shop: answers customers, takes orders, sends payment details, syncs Shopify and sends offers.');
 
 // Only list what the app really does. Update this page when features change.
 // Everything in the examples is made up.

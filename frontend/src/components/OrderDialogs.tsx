@@ -102,7 +102,7 @@ export function PaymentDialog({ orderId, name, total, hasPicture, busy, onClose,
         First check in your own bank or wallet app that {total} arrived.{hasPicture && ' A screenshot can be edited.'} The customer is told on WhatsApp what you choose.
       </Alert>
       {error && <ErrorAlert problem={error} className="mt-3" />}
-      <Reveal className="mt-4" loading={!proofs} failed={!!error} skeleton={<PictureSkeleton />}>
+      <Reveal className="pt-4" loading={!proofs} failed={!!error} skeleton={<PictureSkeleton />}>
         {() => proofs && (proofs.length ? (
         <ul className="space-y-4">
           {proofs.map((p) => (

@@ -1,13 +1,15 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useAlerts, type AlertStatus } from '@/lib/alerts'
 import { Alert, Button, Modal, Skeleton } from './ui'
 import { useToast } from './ui/feedback'
 
 const HIDDEN_KEY = 'alerts-prompt-hidden'
 
-function useSwitch(user: string) {
+export type AlertsSwitch = ReturnType<typeof useAlertsSwitch>
+
+export function useAlertsSwitch(user: string) {
   const toast = useToast()
   const alerts = useAlerts(user)
 
@@ -43,7 +45,7 @@ const EXPLAIN: Partial<Record<AlertStatus, { title: string; text: string }>> = {
 
 /** Opened from the menu under the shop owner's name. */
 export function AlertsDialog({ user, onClose }: { user: string; onClose: () => void }) {
-  const { status, busy, turnOn, turnOff } = useSwitch(user)
+  const { status, busy, turnOn, turnOff } = useAlertsSwitch(user)
   const problem = EXPLAIN[status]
   return (
     <Modal
@@ -70,11 +72,16 @@ export function AlertsDialog({ user, onClose }: { user: string; onClose: () => v
   )
 }
 
-/** On the dashboard home page until alerts are on or the owner says no. */
-export function AlertsPrompt({ user }: { user: string }) {
-  const { status, busy, turnOn } = useSwitch(user)
-  const [hidden, setHidden] = useState(true)
-  useEffect(() => setHidden(localStorage.getItem(HIDDEN_KEY) === '1'), [])
+/** A guess without asking the server, so the loading page can keep a place for the prompt */
+export const mayShowPrompt = () =>
+  localStorage.getItem(HIDDEN_KEY) !== '1' && (typeof Notification === 'undefined' || Notification.permission === 'default')
+
+/**
+ * On the dashboard home page until alerts are on or the owner says no.
+ * The page checks the switch while it loads: checked in here, this would push the page down just after it appeared.
+ */
+export function AlertsPrompt({ alerts: { status, busy, turnOn } }: { alerts: AlertsSwitch }) {
+  const [hidden, setHidden] = useState(() => localStorage.getItem(HIDDEN_KEY) === '1')
 
   if (hidden || (status !== 'off' && status !== 'needs_home_screen')) return null
   const hide = () => {

@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import { pageMeta } from '@/lib/seo';
 import Link from 'next/link';
 import CTABand from '../../components/CTABand';
 import { Check } from '../../components/Icons';
@@ -9,9 +9,10 @@ import { ButtonLink } from '../../components/ui';
 import { SHOPIFY_SOON } from '@/lib/release';
 import { currency, plans, trial } from '@/lib/plans.json';
 
-export const metadata: Metadata = { title: 'Pricing' };
-
 const number = (n: number) => n.toLocaleString('en-US');
+
+export const metadata = pageMeta('/pricing', `WhatsApp Chatbot Price in Pakistan: from ${currency} ${number(plans[0].price)}`, `Karoobaat plans start at ${currency} ${number(plans[0].price)} a month for ${number(plans[0].messages)} messages. Every plan has every feature. Free for ${trial.days} days, no card needed.`);
+
 const FIT: Record<string, string> = { starter: 'Small businesses getting started', growth: 'Growing businesses with more chats', professional: 'Busy businesses with chats all day' };
 
 const PLANS = [

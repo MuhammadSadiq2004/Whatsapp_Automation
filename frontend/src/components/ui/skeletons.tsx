@@ -4,7 +4,7 @@
  */
 
 import Slip from '../Slip'
-import { Skeleton, cn } from './index'
+import { Skeleton, Stat, StatRow, cn } from './index'
 
 // Text never lines up at one length
 const WIDTHS = ['w-3/5', 'w-2/5', 'w-1/2', 'w-1/3', 'w-[45%]']
@@ -54,18 +54,48 @@ export function TableSkeleton({ rows = 6, columns = 3, lead }: { rows?: number; 
   )
 }
 
-/** What needs attention on the home page. */
-export function TasksSkeleton() {
+/** The home page: what needs attention, the numbers, and what happened last. */
+export function HomeSkeleton({ prompt }: { prompt?: boolean }) {
+  return (
+    <>
+      <TasksSkeleton />
+      {prompt && (
+        <div className="rounded-2xl bg-canvas p-5 sm:p-6 flex flex-wrap items-center gap-x-6 gap-y-4">
+          <div className="flex-1 basis-64 flex flex-col">
+            <Skeleton className="h-4 my-1 w-48" />
+            <Skeleton className="h-3.5 mt-[5px] mb-[3px] w-full max-w-lg" />
+            <Skeleton className="sm:hidden h-3.5 my-[3px] w-full" />
+            <Skeleton className="sm:hidden h-3.5 my-[3px] w-1/3" />
+          </div>
+          <Skeleton className="h-9 w-32 !rounded-lg" />
+        </div>
+      )}
+      <div>
+        <Skeleton className="h-5 w-32 mb-5" />
+        <StatRow label="Numbers">{['Customers', 'Orders', 'Order value', 'Open complaints'].map((label) => <Stat key={label} label={label} value="" loading />)}</StatRow>
+        <div className="pt-[15px] pb-[3px]"><Skeleton className="h-3.5 w-52" /></div>
+      </div>
+      <div>
+        <Skeleton className="h-5 w-36 mb-5" />
+        <RowsSkeleton lead="icon" />
+      </div>
+    </>
+  )
+}
+
+function TasksSkeleton() {
   return (
     <div className="grid gap-5 sm:grid-cols-2">
       {times(2, (i) => (
-        <Slip key={i} paper="white" className={cn(i > 0 && 'hidden sm:block')}>
-          <div className="flex items-start gap-4">
-            <Skeleton className="w-9 h-11" />
-            <div className="flex-1 space-y-2.5 pt-1"><Skeleton className="h-4 w-1/2" /><Skeleton className="h-3.5 w-4/5" /></div>
-          </div>
-          <Skeleton className="mt-5 h-9 w-28 !rounded-lg" />
-        </Slip>
+        <div key={i} className={cn(i > 0 && 'hidden sm:block')}>
+          <Slip paper="white">
+            <div className="flex items-start gap-4">
+              <Skeleton className="w-9 h-11" />
+              <div className="flex-1 space-y-2.5 pt-1"><Skeleton className="h-4 w-1/2" /><Skeleton className="h-3.5 w-4/5" /></div>
+            </div>
+            <Skeleton className="mt-5 h-9 w-28 !rounded-lg" />
+          </Slip>
+        </div>
       ))}
     </div>
   )

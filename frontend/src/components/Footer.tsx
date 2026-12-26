@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { SOCIALS } from '@/lib/contact';
 import { APP_NAME, Logo } from './Logo';
 import SocialIcon from './SocialIcon';
+import { TOPICS } from '@/lib/topics';
 
 // Only link to pages that exist.
 const LINKS = [
@@ -29,6 +30,12 @@ const Footer = () => (
           </ul>
         </nav>
       </div>
+      <section aria-labelledby="footer-topics" className="mt-6 pt-5 border-t border-line flex flex-wrap items-center gap-x-7 gap-y-1">
+        <h2 id="footer-topics" className="w-full sm:w-auto text-[15px] font-semibold text-ink">WhatsApp bot for</h2>
+        <ul className="flex flex-wrap gap-x-7">
+          {TOPICS.map((t) => <li key={t.slug}><Link href={`/whatsapp-bot/${t.slug}`} className={LINK}>{t.label}</Link></li>)}
+        </ul>
+      </section>
       <section aria-labelledby="footer-social" className="mt-6 pt-5 border-t border-line flex flex-wrap items-center gap-x-7 gap-y-1">
         <h2 id="footer-social" className="w-full sm:w-auto text-[15px] font-semibold text-ink">Follow us</h2>
         <ul className="flex flex-wrap gap-x-7">

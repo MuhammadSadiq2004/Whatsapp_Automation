@@ -15,7 +15,7 @@ const Hero = () => (
           <span className="block sm:inline lg:block">orders</span>
         </h1>
         <p className="mt-5 lg:mt-6 text-[17px] lg:text-lg leading-7 text-muted max-w-[480px] text-pretty">
-          A bot that answers product questions, takes the order, and calls you in when a customer needs a person.
+          A WhatsApp bot for shops in Pakistan. It answers product questions, takes the order, and calls you in when a customer needs a person.
         </p>
         <div className="flex flex-col sm:flex-row gap-3 mt-7 lg:mt-8">
           <ButtonLink href="/signup" variant="primary" size="xl">Create an account</ButtonLink>
