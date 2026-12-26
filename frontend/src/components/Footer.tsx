@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { INSTAGRAM } from '@/lib/contact';
 import { APP_NAME, Logo } from './Logo';
 
 // Only link to pages that exist.
@@ -12,6 +13,8 @@ const LINKS = [
   { label: 'Log in', href: '/login' },
 ];
 
+const LINK = 'inline-flex items-center min-h-11 sm:min-h-9 text-[15px] text-muted hover:text-ink transition-colors';
+
 const Footer = () => (
   <footer className="deep border-t border-line">
     <div className="page pt-10 pb-24 lg:pb-10">{/* Room for the support chat button on small screens */}
@@ -20,8 +23,9 @@ const Footer = () => (
         <nav aria-label="Footer">
           <ul className="grid grid-cols-2 sm:flex sm:flex-wrap gap-x-7">
             {LINKS.map((l) => (
-              <li key={l.label}><Link href={l.href} className="inline-flex items-center min-h-11 sm:min-h-9 text-[15px] text-muted hover:text-ink transition-colors">{l.label}</Link></li>
+              <li key={l.label}><Link href={l.href} className={LINK}>{l.label}</Link></li>
             ))}
+            <li><a href={INSTAGRAM} target="_blank" rel="noopener noreferrer" className={LINK}>Instagram</a></li>
           </ul>
         </nav>
       </div>

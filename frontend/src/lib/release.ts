@@ -1,7 +1,7 @@
 import faq from './faq.json'
 
 /**
- * Shopify is built, but shops can't connect until the Shopify app has its keys and Shopify has reviewed it.
- * Set shopifySoon to false in both faq.json files then, and "Coming soon" disappears from the public pages and the support chat.
+ * Whether the public pages and the support chat call Shopify "Coming soon". Shops can connect now, so it is false.
+ * To hide it again, set shopifySoon to true in both faq.json files.
  */
 export const SHOPIFY_SOON: boolean = faq.shopifySoon

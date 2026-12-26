@@ -5,6 +5,7 @@ import CopyButton from '../../components/CopyButton';
 import Faq from '../../components/Faq';
 import PublicPage, { PageIntro } from '../../components/PublicPage';
 import Slip, { SlipHead } from '../../components/Slip';
+import { INSTAGRAM } from '@/lib/contact';
 import { SHOPIFY_SOON } from '@/lib/release';
 
 export const metadata: Metadata = { title: 'About' };
@@ -33,12 +34,11 @@ const FAQS = [
 ];
 
 const CONTACT = [
-  { label: 'Email', value: 'mstariq.bese23seecs@seecs.edu.pk', link: 'mailto:mstariq.bese23seecs@seecs.edu.pk' },
   { label: 'Email', value: 'msfaisal.bese23seecs@seecs.edu.pk', link: 'mailto:msfaisal.bese23seecs@seecs.edu.pk' },
   { label: 'Email', value: 'ijazabd41@gmail.com', link: 'mailto:ijazabd41@gmail.com' },
   { label: 'Phone', value: '+92 308 2952571', link: 'tel:+923082952571' },
   { label: 'WhatsApp', value: '+92 308 2952571', link: 'https://wa.me/923082952571' },
-  { label: 'Address', value: 'SEECS, NUST, Islamabad', link: null },
+  { label: 'Instagram', value: '@karoo_baat', link: INSTAGRAM },
 ];
 
 const HEADING = 'display text-[1.75rem] md:text-[2rem] leading-[1.15]';
@@ -106,8 +106,8 @@ export default function AboutPage() {
               <div key={c.label + c.value} className="grid sm:grid-cols-[6rem_minmax(0,1fr)] sm:items-center gap-x-4 min-h-[60px] py-2.5">
                 <dt className="text-muted">{c.label}</dt>
                 <dd className="flex items-center gap-x-1.5 min-w-0 text-ink">
-                  {c.link ? <a href={c.link} className="link min-w-0 break-words">{c.value}</a> : c.value}
-                  {c.link && <CopyButton value={c.value} label={c.label.toLowerCase()} />}
+                  <a href={c.link} className="link min-w-0 break-words">{c.value}</a>
+                  <CopyButton value={c.value} label={c.label.toLowerCase()} />
                 </dd>
               </div>
             ))}
