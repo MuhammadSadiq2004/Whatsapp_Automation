@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { INSTAGRAM } from '@/lib/contact';
+import { INSTAGRAM, YOUTUBE } from '@/lib/contact';
 import { APP_NAME, Logo } from './Logo';
 
 // Only link to pages that exist.
@@ -26,6 +26,7 @@ const Footer = () => (
               <li key={l.label}><Link href={l.href} className={LINK}>{l.label}</Link></li>
             ))}
             <li><a href={INSTAGRAM} target="_blank" rel="noopener noreferrer" className={LINK}>Instagram</a></li>
+            <li><a href={YOUTUBE} target="_blank" rel="noopener noreferrer" className={LINK}>YouTube</a></li>
           </ul>
         </nav>
       </div>

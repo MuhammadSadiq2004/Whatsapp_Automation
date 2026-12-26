@@ -5,7 +5,7 @@ import CopyButton from '../../components/CopyButton';
 import Faq from '../../components/Faq';
 import PublicPage, { PageIntro } from '../../components/PublicPage';
 import Slip, { SlipHead } from '../../components/Slip';
-import { INSTAGRAM } from '@/lib/contact';
+import { INSTAGRAM, YOUTUBE } from '@/lib/contact';
 import { SHOPIFY_SOON } from '@/lib/release';
 
 export const metadata: Metadata = { title: 'About' };
@@ -39,6 +39,7 @@ const CONTACT = [
   { label: 'Phone', value: '+92 308 2952571', link: 'tel:+923082952571' },
   { label: 'WhatsApp', value: '+92 308 2952571', link: 'https://wa.me/923082952571' },
   { label: 'Instagram', value: '@karoo_baat', link: INSTAGRAM },
+  { label: 'YouTube', value: '@karoobaat-z7y', link: YOUTUBE },
 ];
 
 const HEADING = 'display text-[1.75rem] md:text-[2rem] leading-[1.15]';
