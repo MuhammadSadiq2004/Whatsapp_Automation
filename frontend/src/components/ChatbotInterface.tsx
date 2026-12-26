@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useRef, useEffect } from 'react';
-import { authFetch } from '@/lib/auth';
+import { requestData } from '@/lib/request';
 import { Image as ImageIcon, RefreshCw, Send, X } from '@/components/Icons';
 import { smallJpeg } from '@/lib/picture';
 import { testPictures } from '@/lib/plans.json';
@@ -84,11 +84,11 @@ export default function ChatbotInterface({ userUuid, onClose }: ChatbotInterface
       const picture = file && await smallJpeg(file);
       setMessages((prev) => [...prev, { id, text: message, image: picture, sender: 'user', timestamp: new Date() }]);
       setInputMessage('');
-      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api';
-      const response = await authFetch(`${apiUrl}/chat/${encodeURIComponent(userUuid)}`, {
+      const answer = await requestData<any>(`/chat/${encodeURIComponent(userUuid)}`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+        timeout: 90_000,
+        repeatable: true, // a test chat reaches nobody
+        body: {
           message,
           picture: picture?.split(',')[1],
           draft,
@@ -97,21 +97,19 @@ export default function ChatbotInterface({ userUuid, onClose }: ChatbotInterface
             .filter((m) => m.id !== GREETING_ID && !m.failed)
             .slice(-10)
             .map((m) => ({ role: m.sender === 'user' ? 'customer' : 'assistant', text: [m.saw && `[Picture: ${m.saw}]`, m.text].filter(Boolean).join(' ') })),
-        }),
+        },
       });
-      const data = await response.json().catch(() => null);
-      if (!response.ok || !data?.success) throw new Error(data?.message || `Request failed (${response.status})`);
 
-      setDraft(data.data.draft ?? null);
-      const cards: { image_url: string; text: string }[] = data.data.cards || [];
+      setDraft(answer.draft ?? null);
+      const cards: { image_url: string; text: string }[] = answer.cards || [];
       setMessages((prev) => [
-        ...prev.map((m) => (m.id === id && data.data.picture ? { ...m, saw: data.data.picture } : m)),
+        ...prev.map((m) => (m.id === id && answer.picture ? { ...m, saw: answer.picture } : m)),
         {
           id: `b${Date.now()}`,
-          text: data.data.message,
+          text: answer.message,
           sender: 'bot',
           timestamp: new Date(),
-          understood: { intent: data.data.intent, sentiment: data.data.sentiment, complaint: data.data.complaint },
+          understood: { intent: answer.intent, sentiment: answer.sentiment, complaint: answer.complaint },
         },
         ...cards.map((card, i) => ({ id: `p${Date.now()}-${i}`, text: card.text, image: card.image_url, sender: 'bot' as const, timestamp: new Date() })),
       ]);

@@ -3,14 +3,14 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import axios from 'axios'
+import { request } from '@/lib/request'
 import AuthShell, { focusFirst } from '@/components/AuthShell'
 import PasswordInput from '@/components/PasswordInput'
 import GoogleButton from '@/components/GoogleButton'
-import { Alert, Button, Field, Input, Select, cn } from '@/components/ui'
+import { ErrorAlert, Button, Field, Input, Select, cn } from '@/components/ui'
+import { problem, type Problem } from '@/lib/errors'
 import { trial } from '@/lib/plans.json'
 
-const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api'
 const PHONE = /^[\+]?[(]?[0-9]{1,4}[)]?[-\s\.]?[(]?[0-9]{1,4}[)]?[-\s\.]?[0-9]{1,9}$/
 
 interface Form {
@@ -42,7 +42,7 @@ export default function SignUpPage() {
     password: '', confirmPassword: '', agreeToTerms: false,
   })
   const [errors, setErrors] = useState<Errors>({})
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<Problem | null>(null)
   const [loading, setLoading] = useState(false)
 
   const set = <K extends keyof Form>(key: K, value: Form[K]) => {
@@ -70,7 +70,7 @@ export default function SignUpPage() {
     setLoading(true)
     setError(null)
     try {
-      const response = await axios.post(`${API}/register`, {
+      await request('/register', { method: 'POST', repeatable: true, session: false, body: {
         name: form.name.trim(),
         email: form.email.trim(),
         password: form.password,
@@ -81,20 +81,10 @@ export default function SignUpPage() {
         accountType: 'Free', // every account starts with the trial
         description: null,
         agreeToTerms: form.agreeToTerms,
-      })
-      if (!response.data.success) throw new Error(response.data.message || 'Sign-up failed')
+      } })
       router.push(`/login?registered=1&email=${encodeURIComponent(form.email.trim())}`)
     } catch (err: any) {
-      const data = err.response?.data
-      setError(
-        data?.message && data.message !== 'Internal server error'
-          ? data.message
-          : Array.isArray(data?.errors)
-          ? data.errors.join(', ')
-          : err.code === 'ERR_NETWORK'
-          ? 'Cannot reach the server. Is the backend running?'
-          : 'Couldn’t create your account. Please try again.'
-      )
+      setError(problem(err, 'Couldn’t create your account'))
       setLoading(false)
     }
   }
@@ -110,7 +100,7 @@ export default function SignUpPage() {
     >
       <GoogleButton />
       <form onSubmit={submit} noValidate className="space-y-5">
-        {error && <Alert tone="danger">{error}</Alert>}
+        {error && <ErrorAlert problem={error} />}
 
         <div className="grid sm:grid-cols-2 gap-4">
           <Field label="Your name" htmlFor="name" error={errors.name}>

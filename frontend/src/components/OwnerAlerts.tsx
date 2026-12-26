@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { useAlerts, type AlertStatus } from '@/lib/alerts'
-import { Alert, Button, Modal } from './ui'
+import { Alert, Button, Modal, Skeleton } from './ui'
 import { useToast } from './ui/feedback'
 
 const HIDDEN_KEY = 'alerts-prompt-hidden'
@@ -38,7 +38,7 @@ const EXPLAIN: Partial<Record<AlertStatus, { title: string; text: string }>> = {
   blocked: { title: 'Notifications are blocked', text: 'Allow them for this site in your browser’s settings, then open this again.' },
   needs_home_screen: { title: 'Add Karoobaat to your Home Screen first', text: 'In Safari, tap Share, then “Add to Home Screen”. Open Karoobaat from there and turn on alerts.' },
   unsupported: { title: 'This browser can’t show alerts', text: 'Try Chrome, Edge, Firefox or Safari.' },
-  unavailable: { title: 'Alerts aren’t available right now', text: 'Try again later.' },
+  unavailable: { title: 'Alerts aren’t available right now', text: 'We couldn’t check them. Your internet may have dropped, or our server is busy. Close this and open it again in a minute.' },
 }
 
 /** Opened from the menu under the shop owner's name. */
@@ -61,7 +61,7 @@ export function AlertsDialog({ user, onClose }: { user: string; onClose: () => v
       }
     >
       <div className="space-y-3 text-sm">
-        {status === 'loading' ? <p className="text-muted">Checking this device…</p>
+        {status === 'loading' ? <Skeleton className="h-4 w-28" />
           : problem ? <Alert tone="warn" title={problem.title}>{problem.text}</Alert>
           : <p role="status" className="font-medium">{status === 'on' ? 'Alerts are on.' : 'Alerts are off.'}</p>}
         <p className="text-muted">Turn them on separately on each phone or computer. Logging out turns them off on that device.</p>

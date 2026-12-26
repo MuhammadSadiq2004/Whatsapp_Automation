@@ -1,10 +1,11 @@
 'use client'
 
 import { useEffect, useState, type FormEvent } from 'react'
-import { authFetch } from '@/lib/auth'
-import { Alert, Button, Field, Input, LoadingRows, Modal } from '@/components/ui'
+import { requestData } from '@/lib/request'
+import { Alert, Button, Field, Input, ErrorAlert, Reveal, Modal } from '@/components/ui'
+import { problem, type Problem } from '@/lib/errors'
+import { PictureSkeleton } from '@/components/ui/skeletons'
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api'
 
 const COURIERS = ['TCS', 'Leopards', 'M&P', 'PostEx', 'Trax', 'BlueEX', 'Pakistan Post', 'Own rider']
 
@@ -71,19 +72,16 @@ export function PaymentDialog({ orderId, name, total, hasPicture, busy, onClose,
   onDecide: (paid: boolean) => void
 }) {
   const [proofs, setProofs] = useState<Proof[] | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<Problem | null>(null)
 
+  const [again, setAgain] = useState(0)
   useEffect(() => {
     let gone = false
-    authFetch(`${API_BASE_URL}/orders/${orderId}/payment-proofs`)
-      .then(async (response) => {
-        const data = await response.json().catch(() => null)
-        if (!response.ok || !data?.success) throw new Error(data?.message || 'Could not load the pictures')
-        if (!gone) setProofs(data.data)
-      })
-      .catch((e) => { if (!gone) setError(e.message) })
+    requestData<Proof[]>(`/orders/${orderId}/payment-proofs`)
+      .then((list) => { if (!gone) { setProofs(list); setError(null) } })
+      .catch((e) => { if (!gone) setError(problem(e, 'Couldn’t load the screenshot', () => setAgain((n) => n + 1))) })
     return () => { gone = true }
-  }, [orderId])
+  }, [orderId, again])
 
   return (
     <Modal
@@ -103,10 +101,10 @@ export function PaymentDialog({ orderId, name, total, hasPicture, busy, onClose,
       <Alert tone="warn">
         First check in your own bank or wallet app that {total} arrived.{hasPicture && ' A screenshot can be edited.'} The customer is told on WhatsApp what you choose.
       </Alert>
-      {error && <Alert tone="danger" className="mt-3">{error}</Alert>}
-      {!proofs && !error && <div className="mt-4"><LoadingRows rows={2} /></div>}
-      {proofs && (proofs.length ? (
-        <ul className="mt-4 space-y-4">
+      {error && <ErrorAlert problem={error} className="mt-3" />}
+      <Reveal className="mt-4" loading={!proofs} failed={!!error} skeleton={<PictureSkeleton />}>
+        {() => proofs && (proofs.length ? (
+        <ul className="space-y-4">
           {proofs.map((p) => (
             <li key={p.id}>
               <p className="mb-1.5 text-[13px] text-muted">Sent {new Date(p.created_at).toLocaleString()}</p>
@@ -117,7 +115,8 @@ export function PaymentDialog({ orderId, name, total, hasPicture, busy, onClose,
             </li>
           ))}
         </ul>
-      ) : <p className="mt-4 text-sm text-muted">The customer hasn’t sent a screenshot yet.</p>)}
+      ) : <p className="text-sm text-muted">The customer hasn’t sent a screenshot yet.</p>)}
+      </Reveal>
     </Modal>
   )
 }

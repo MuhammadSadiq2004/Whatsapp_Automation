@@ -19,8 +19,10 @@ import ShopifyConnection, { shopifySummary } from '@/components/ShopifyConnectio
 import WebsiteImport from '@/components/WebsiteImport'
 import { Edit, Image as ImageIcon, Package, Plus, Settings, ShoppingBag, Trash2, Upload } from '@/components/Icons'
 import {
-  Alert, Badge, Button, EmptyState, Field, Input, LoadingRows, Modal, PageHeader, SearchInput, Segmented, Select, Textarea, cn,
+  Alert, Badge, Button, EmptyState, Field, Input, ErrorAlert, Reveal, Modal, PageHeader, SearchInput, Segmented, Select, Textarea, cn,
 } from '@/components/ui'
+import { problem, type Problem } from '@/lib/errors'
+import { ProductsSkeleton } from '@/components/ui/skeletons'
 import { useConfirm, useToast } from '@/components/ui/feedback'
 
 const PAGE = 100
@@ -67,7 +69,7 @@ function ProductDialog({ open, initial, title, tracksStock, linked, categories, 
 }) {
   const [form, setForm] = useState(initial)
   const [saving, setSaving] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<Problem | null>(null)
 
   useEffect(() => {
     if (open) {
@@ -95,7 +97,7 @@ function ProductDialog({ open, initial, title, tracksStock, linked, categories, 
         image_url: form.image_url.trim(),
       })
     } catch (err: any) {
-      setError(err.message)
+      setError(problem(err, 'Couldn’t save the product'))
       setSaving(false)
     }
   }
@@ -143,7 +145,7 @@ function ProductDialog({ open, initial, title, tracksStock, linked, categories, 
             <Input id="p-img" value={form.image_url} onChange={set('image_url')} type="url" placeholder="https://…" />
           </Field>
         </>}
-        {error && <Alert tone="danger">{error}</Alert>}
+        {error && <ErrorAlert problem={error} />}
         {/* Enter in a field submits */}
         <button type="submit" className="hidden" aria-hidden tabIndex={-1} />
       </form>
@@ -157,7 +159,7 @@ export default function ProductsPage() {
   const [userUuid] = useState(() => getUserEmail())
   const [products, setProducts] = useState<Product[]>([])
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<Problem | null>(null)
   const [search, setSearch] = useState('')
   const [view, setView] = useState<'grid' | 'table'>('table')
   const [editing, setEditing] = useState<Product | 'new' | null>(null)
@@ -171,16 +173,15 @@ export default function ProductsPage() {
   const [shopify, setShopify] = useState<ShopifyStatus | null>(null)
   const [shopifyFor, setShopifyFor] = useState<string | null>(null) // open when not null: the address to start with
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (): Promise<void> => {
     if (!userUuid) return
     try {
       const response = await getProducts(userUuid)
-      if (response.success) setProducts(response.data)
+      setProducts(response.data)
+      setLoading(false)
       setError(null)
     } catch (err: any) {
-      setError(err.message)
-    } finally {
-      setLoading(false)
+      setError(problem(err, 'Couldn’t load your products', load))
     }
   }, [userUuid])
 
@@ -336,7 +337,7 @@ export default function ProductsPage() {
         }
       />
 
-      {error && <Alert tone="danger" className="mb-4" onDismiss={() => setError(null)}>{error}</Alert>}
+      {error && <ErrorAlert problem={error} className="mb-4" />}
 
       {shopify?.store?.status === 'needs_reconnect' ? (
         <Alert tone="warn" className="mb-4" title="Your Shopify shop needs to be connected again" action={<Button size="sm" onClick={() => openShopify()}>Connect again</Button>}>
@@ -346,6 +347,9 @@ export default function ProductsPage() {
         <p className="mb-4 text-sm text-muted" role="status">{shopifySummary(shopify)}</p>
       ) : null}
 
+      <Reveal loading={loading} failed={!!error} skeleton={<ProductsSkeleton cards={view === 'grid'} />}>
+        {() => (
+          <>
       {products.length > 0 && (
         <div className="flex flex-wrap items-center gap-3 mb-4">
           <SearchInput value={search} onChange={setSearch} placeholder={`Search ${products.length} products`} className="w-full sm:w-72" />
@@ -376,9 +380,7 @@ export default function ProductsPage() {
         </div>
       )}
 
-      {loading ? (
-        <LoadingRows rows={4} />
-      ) : products.length === 0 ? (
+      {products.length === 0 ? (
         <EmptyState
           icon={Package}
           title="No products yet"
@@ -465,6 +467,9 @@ export default function ProductsPage() {
           })}
         </ul>
       )}
+          </>
+        )}
+      </Reveal>
 
       {!loading && shown.length > visible && (
         <div className="mt-4 text-center">

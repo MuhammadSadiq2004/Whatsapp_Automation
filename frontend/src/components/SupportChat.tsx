@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { CONTACT } from '@/lib/contact';
 import { MessageCircle, RefreshCw, Send, X } from './Icons';
 import { Button, Input, buttonClass, cn } from './ui';
+import { request } from '@/lib/request';
 
 type Page = 'none' | 'features' | 'pricing' | 'setup_guide' | 'sign_up' | 'log_in' | 'forgot_password';
 
@@ -94,18 +95,15 @@ export default function SupportChat() {
     setBusy(true);
     let answer: Message;
     try {
-      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api';
-      const response = await fetch(`${apiUrl}/support-chat`, {
+      const { data } = await request('/support-chat', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ messages: asked.filter((m) => !m.failed).slice(-SENT_ALONG).map((m) => ({ from: m.from, text: m.text })) }),
+        repeatable: true,
+        session: false,
+        body: { messages: asked.filter((m) => !m.failed).slice(-SENT_ALONG).map((m) => ({ from: m.from, text: m.text })) },
       });
-      const result = await response.json().catch(() => null);
-      answer = response.ok && result?.success
-        ? { from: 'assistant', text: result.data.reply, page: result.data.page, needsPerson: result.data.needsPerson }
-        : { from: 'assistant', text: result?.message || 'The assistant can’t answer right now. Try again, or contact us.', failed: true, needsPerson: true };
-    } catch {
-      answer = { from: 'assistant', text: 'No connection. Check your internet and try again, or contact us.', failed: true, needsPerson: true };
+      answer = { from: 'assistant', text: data.reply, page: data.page, needsPerson: data.needsPerson };
+    } catch (error) {
+      answer = { from: 'assistant', text: error instanceof Error ? error.message : 'The assistant can’t answer right now.', failed: true, needsPerson: true };
     }
     if (current !== chat.current) return;
     change([...asked, answer]);

@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState, type ComponentType, type MouseEvent, type ReactNode } from 'react'
+import { useSyncExternalStore, useEffect, useRef, useState, type ComponentType, type MouseEvent, type ReactNode } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { clearSession, getStoredUser, type StoredUser } from '@/lib/auth'
@@ -202,6 +202,29 @@ function UserMenu({ user, onLogout, onAlerts }: { user: StoredUser; onLogout: ()
   )
 }
 
+const watchConnection = (changed: () => void) => {
+  window.addEventListener('online', changed)
+  window.addEventListener('offline', changed)
+  return () => {
+    window.removeEventListener('online', changed)
+    window.removeEventListener('offline', changed)
+  }
+}
+
+/** Without this, an open page looks up to date while nothing new arrives. */
+function OfflineNotice() {
+  const online = useSyncExternalStore(watchConnection, () => navigator.onLine, () => true)
+  return (
+    <div role="status">
+      {!online && (
+        <p className="px-4 sm:px-6 py-2.5 text-sm bg-warn-soft text-warn-ink animate-in">
+          <strong className="font-semibold">You’re offline.</strong> New chats and orders show up once you’re connected again. Check your Wi-Fi or mobile data.
+        </p>
+      )}
+    </div>
+  )
+}
+
 export default function DashboardLayout({ children }: { children: ReactNode }) {
   const pathname = usePathname()
   const router = useRouter()
@@ -363,6 +386,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
             <WhatsAppStatus whatsapp={badges.whatsapp} className="ml-auto" />
           </header>
 
+          <OfflineNotice />
           {pathname !== '/dashboard/billing' && <PlanBanner plan={badges.plan} />}
           <main id="main" className={cn('flex-1 min-h-0 overflow-y-auto', !fullArea && '[scrollbar-gutter:stable]')}>
             {fullArea ? children : (

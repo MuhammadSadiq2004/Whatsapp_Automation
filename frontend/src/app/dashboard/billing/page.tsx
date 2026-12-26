@@ -10,7 +10,9 @@ import MessageCounting from '@/components/MessageCounting'
 import MetaUsage from '@/components/MetaUsage'
 import { UsageBar } from '@/components/PlanUsage'
 import Slip, { SlipHead } from '@/components/Slip'
-import { Alert, Badge, Button, ButtonLink, EmptyState, Field, Input, LoadingRows, Modal, PageHeader, type Tone } from '@/components/ui'
+import { Alert, Badge, Button, ButtonLink, EmptyState, Field, Input, ErrorAlert, Reveal, Modal, PageHeader, type Tone } from '@/components/ui'
+import { problem, type Problem } from '@/lib/errors'
+import { PlanSkeleton } from '@/components/ui/skeletons'
 import { useConfirm, useToast } from '@/components/ui/feedback'
 
 type Open = Extract<Billing, { enabled: true }>
@@ -31,7 +33,7 @@ function Checkout({ plan, billing, user, onClose, onDone }: { plan: Plan; billin
   const [proof, setProof] = useState<File | null>(null)
   const [proofError, setProofError] = useState<string | null>(null)
   const [reference, setReference] = useState('')
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<Problem | null>(null)
   const [busy, setBusy] = useState(false)
 
   const toPay = money(quote.amount, quote.currency)
@@ -61,7 +63,7 @@ function Checkout({ plan, billing, user, onClose, onDone }: { plan: Plan; billin
     try {
       onDone(await submitPayment(user, { plan: plan.id, code: quote.code, amount: quote.amount, reference, proof }))
     } catch (err: any) {
-      setError(err.message)
+      setError(problem(err, quote.amount ? 'Couldn’t send your payment' : 'Couldn’t start the plan'))
       setBusy(false)
     }
   }
@@ -126,7 +128,7 @@ function Checkout({ plan, billing, user, onClose, onDone }: { plan: Plan; billin
           </Alert>
         ))}
         {quote.amount === 0 && <p className="text-sm text-muted">Nothing to pay. Your plan starts at once.</p>}
-        {error && <Alert tone="danger">{error}</Alert>}
+        {error && <ErrorAlert problem={error} />}
       </form>
     </Modal>
   )
@@ -135,33 +137,39 @@ function Checkout({ plan, billing, user, onClose, onDone }: { plan: Plan; billin
 export default function BillingPage() {
   const [user] = useState(() => getUserEmail())
   const [billing, setBilling] = useState<Billing | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [choice, setChoice] = useState<Plan | null>(null)
-  const toast = useToast()
-  const confirm = useConfirm()
+  const [error, setError] = useState<Problem | null>(null)
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (): Promise<void> => {
     if (!user) return
     try {
       setBilling(await getBilling(user))
       setError(null)
     } catch (err: any) {
-      setError(err.message)
+      setError(problem(err, 'Couldn’t load your plan', load))
     }
   }, [user])
   useEffect(() => { load() }, [load])
 
-  if (error || !billing || !billing.enabled) {
-    return (
-      <div>
-        <PageHeader title="Plan and billing" />
-        {error ? <Alert tone="danger" title="Couldn’t load your plan" action={<Button size="sm" onClick={load}>Try again</Button>}>{error}</Alert>
-          : !billing ? <LoadingRows rows={3} />
-          : <><EmptyState icon={CreditCard} title="Nothing to pay yet">Everything is free for now, without a message limit.</EmptyState><div className="mt-10"><MetaUsage user={user} /></div></>}
-      </div>
-    )
-  }
+  return (
+    <div>
+      <PageHeader title="Plan and billing" />
+      {error && <ErrorAlert problem={error} className="mb-6" />}
+      <Reveal loading={!billing} failed={!!error} skeleton={<PlanSkeleton />}>
+        {() => !billing ? null : billing.enabled ? <Account billing={billing} user={user} reload={load} /> : (
+          <>
+            <EmptyState icon={CreditCard} title="Nothing to pay yet">Everything is free for now, without a message limit.</EmptyState>
+            <div className="mt-10"><MetaUsage user={user} /></div>
+          </>
+        )}
+      </Reveal>
+    </div>
+  )
+}
 
+function Account({ billing, user, reload }: { billing: Open; user: string; reload: () => void }) {
+  const [choice, setChoice] = useState<Plan | null>(null)
+  const toast = useToast()
+  const confirm = useConfirm()
   const { subscription: plan, payments, plans, currency } = billing
   const pending = payments.find((p) => p.status === 'pending')
   // Only while it is the last thing that happened
@@ -177,13 +185,12 @@ export default function BillingPage() {
     } catch (err: any) {
       toast.error('Couldn’t take it back', err.message)
     }
-    load()
+    reload()
   }
 
   return (
     <div className="space-y-10">
       <div>
-        <PageHeader title="Plan and billing" />
         <div className="space-y-4">
           {pending && (
             <Alert tone="info" title="We’re checking your payment" action={<Button size="sm" onClick={takeBack}>Take it back</Button>}>
@@ -266,7 +273,7 @@ export default function BillingPage() {
             setChoice(null)
             if (p.status === 'approved') toast.success(`${nameOf(p.plan)} has started`)
             else toast.success('Payment sent', 'We’ll check it and start your plan.')
-            load()
+            reload()
           }}
         />
       )}

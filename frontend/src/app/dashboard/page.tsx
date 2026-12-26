@@ -8,7 +8,9 @@ import { Check, Megaphone, MessageCircle, RefreshCw, ShoppingBag } from '@/compo
 import { MetaUsageAlert } from '@/components/MetaUsage'
 import { AlertsPrompt } from '@/components/OwnerAlerts'
 import TaskSlips, { type Task } from '@/components/TaskSlips'
-import { Alert, Badge, Button, ButtonLink, EmptyState, LoadingRows, PageHeader, Stat, StatRow, cn, plural, timeAgo, type Tone } from '@/components/ui'
+import { Alert, Badge, Button, ButtonLink, EmptyState, ErrorAlert, Reveal, PageHeader, Stat, StatRow, cn, plural, timeAgo, type Tone } from '@/components/ui'
+import { problem, type Problem } from '@/lib/errors'
+import { RowsSkeleton, TasksSkeleton } from '@/components/ui/skeletons'
 
 const REFRESH_MS = 60000
 
@@ -72,17 +74,17 @@ function getTasks(data: Overview) {
 export default function DashboardPage() {
   const [user] = useState(() => getStoredUser())
   const [data, setData] = useState<Overview | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<Problem | null>(null)
   const [refreshing, setRefreshing] = useState(false)
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (): Promise<void> => {
     if (!user) return
     setRefreshing(true)
     try {
       setData(await getOverview(user.email))
       setError(null)
     } catch (err: any) {
-      setError(err.message)
+      setError(problem(err, 'Couldn’t load your dashboard', load))
     } finally {
       setRefreshing(false)
     }
@@ -111,16 +113,16 @@ export default function DashboardPage() {
           actions={<Button variant="ghost" size="sm" icon={RefreshCw} onClick={load} loading={refreshing}>Refresh</Button>}
         />
 
-        {error && (
-          <Alert tone="danger" title="Couldn't load your dashboard" action={<Button size="sm" onClick={load}>Try again</Button>}>
-            {error}
-          </Alert>
-        )}
+        {error && <ErrorAlert problem={error} className="mb-6" />}
 
-        {loading && <LoadingRows rows={2} />}
-
-        {tasks.length > 0 && <TaskSlips tasks={tasks} />}
-        {data?.meta && <div className={cn(tasks.length > 0 && 'mt-6')}><MetaUsageAlert meta={data.meta} action /></div>}
+        <Reveal loading={!data} failed={!!error} skeleton={<TasksSkeleton />}>
+          {() => (
+            <>
+              {tasks.length > 0 && <TaskSlips tasks={tasks} />}
+              {data?.meta && <div className={cn(tasks.length > 0 && 'mt-6')}><MetaUsageAlert meta={data.meta} action /></div>}
+            </>
+          )}
+        </Reveal>
       </div>
 
       {data && !setupComplete && (
@@ -175,9 +177,8 @@ export default function DashboardPage() {
 
       <section aria-labelledby="activity">
         <h2 id="activity" className="text-lg font-semibold text-ink mb-3">Recent activity</h2>
-        {loading ? (
-          <LoadingRows rows={3} />
-        ) : !data?.activity.length ? (
+        <Reveal quiet loading={!data} failed={!!error} skeleton={<RowsSkeleton lead="icon" />}>
+          {() => !data?.activity.length ? (
           <EmptyState icon={ShoppingBag} title="Nothing yet" compact action={<ButtonLink href="/dashboard/chatbot" size="sm">Try the bot</ButtonLink>}>
             Orders, complaints and campaigns show up here.
           </EmptyState>
@@ -206,6 +207,7 @@ export default function DashboardPage() {
             })}
           </ul>
         )}
+        </Reveal>
       </section>
     </div>
   )

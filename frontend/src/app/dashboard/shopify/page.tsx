@@ -4,7 +4,8 @@ import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { getUserEmail } from '@/lib/auth'
 import { finishShopify } from '@/lib/shopifyApi'
-import { Alert, ButtonLink, PageHeader, Spinner } from '@/components/ui'
+import { ErrorAlert, ButtonLink, PageHeader, Spinner } from '@/components/ui'
+import { problem, type Problem } from '@/lib/errors'
 import { useToast } from '@/components/ui/feedback'
 
 // Shopify's code works once, and React runs effects twice while developing
@@ -14,7 +15,7 @@ let handled = ''
 export default function ShopifyReturnPage() {
   const router = useRouter()
   const toast = useToast()
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<Problem | null>(null)
 
   useEffect(() => {
     const query = window.location.search
@@ -26,7 +27,7 @@ export default function ShopifyReturnPage() {
       // Opened from inside Shopify, or not approved
       const shop = params.get('shop')
       if (shop && !params.get('error')) router.replace(`/dashboard/products?shopify=${encodeURIComponent(shop)}`)
-      else setError('Shopify didn’t approve the connection. Nothing was changed.')
+      else setError({ title: 'Your shop isn’t connected', why: 'The connection wasn’t approved in Shopify, so nothing was changed.', fix: 'Try again, and choose Install when Shopify asks.' })
       return
     }
     finishShopify(user, query)
@@ -34,16 +35,17 @@ export default function ShopifyReturnPage() {
         toast.success(`${store?.shop_name || 'Your shop'} is connected`, 'We’re copying your products now.')
         router.replace('/dashboard/products')
       })
-      .catch((err) => setError(err.message))
+      .catch((err) => setError(problem(err, 'Your shop isn’t connected')))
   }, [router, toast])
 
   return (
     <div>
       <PageHeader title="Shopify" />
       {error ? (
-        <Alert tone="danger" title="Your shop isn’t connected" action={<ButtonLink href="/dashboard/products?shopify" variant="secondary">Try again</ButtonLink>}>
-          {error}
-        </Alert>
+        <>
+          <ErrorAlert problem={error} />
+          <div className="mt-4"><ButtonLink href="/dashboard/products?shopify" variant="secondary">Try again</ButtonLink></div>
+        </>
       ) : (
         <p className="flex items-center gap-3 text-muted" role="status"><Spinner className="w-5 h-5" label="" />Connecting your shop…</p>
       )}

@@ -1,9 +1,8 @@
 /**
  * Contacts, WhatsApp templates and campaigns API.
  */
-import { authFetch } from './auth'
+import { request } from './request'
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api'
 
 export interface Contact {
   id: string
@@ -77,28 +76,13 @@ export interface Audience {
   last_seen_days?: number
 }
 
-async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const isForm = init.body instanceof FormData
-  const response = await authFetch(`${API_BASE_URL}${path}`, {
-    ...init,
-    headers: { ...(init.body && !isForm ? { 'Content-Type': 'application/json' } : {}), ...(init.headers || {}) },
-  })
-  let data: any = null
-  try {
-    data = await response.json()
-  } catch {
-    // non-JSON error
-  }
-  if (!response.ok || !data?.success) throw new Error(data?.message || `Request failed (${response.status})`)
-  return data as T
-}
 
 const u = (userUuid: string) => encodeURIComponent(userUuid)
 
 // Contacts
 export function listContacts(userUuid: string, filter: ContactFilter, search: string) {
   const params = new URLSearchParams({ filter, search })
-  return call<{ counts: Record<ContactFilter, number>; tags: string[]; total: number; data: Contact[] }>(`/contacts/${u(userUuid)}?${params}`)
+  return request<{ counts: Record<ContactFilter, number>; tags: string[]; total: number; data: Contact[] }>(`/contacts/${u(userUuid)}?${params}`)
 }
 
 export function importContacts(userUuid: string, file: File, consent: boolean, tags: string) {
@@ -106,45 +90,46 @@ export function importContacts(userUuid: string, file: File, consent: boolean, t
   form.append('file', file)
   form.append('consent', String(consent))
   form.append('tags', tags)
-  return call<{ data: ImportSummary }>(`/contacts/${u(userUuid)}/import`, { method: 'POST', body: form })
+  return request<{ data: ImportSummary }>(`/contacts/${u(userUuid)}/import`, { method: 'POST', body: form, repeatable: true })
 }
 
 export function setSubscription(userUuid: string, phone: string, subscribed: boolean) {
-  return call<{ data: Contact }>(`/contacts/${u(userUuid)}/${encodeURIComponent(phone)}/subscription`, {
+  return request<{ data: Contact }>(`/contacts/${u(userUuid)}/${encodeURIComponent(phone)}/subscription`, {
     method: 'POST',
-    body: JSON.stringify({ subscribed }),
+    body: { subscribed },
+    repeatable: true,
   })
 }
 
 // Templates
 export function listTemplates(userUuid: string) {
-  return call<{ data: WhatsAppTemplate[] }>(`/templates/${u(userUuid)}`)
+  return request<{ data: WhatsAppTemplate[] }>(`/templates/${u(userUuid)}`)
 }
 
 export function syncTemplates(userUuid: string) {
-  return call<{ data: WhatsAppTemplate[] }>(`/templates/${u(userUuid)}/sync`, { method: 'POST' })
+  return request<{ data: WhatsAppTemplate[] }>(`/templates/${u(userUuid)}/sync`, { method: 'POST', timeout: 90_000, repeatable: true })
 }
 
 // Campaigns
 export function listCampaigns(userUuid: string) {
-  return call<{ data: Campaign[]; send_rate: number }>(`/campaigns/${u(userUuid)}`)
+  return request<{ data: Campaign[]; send_rate: number }>(`/campaigns/${u(userUuid)}`)
 }
 
 export function getCampaign(userUuid: string, id: string) {
-  return call<{ data: Campaign }>(`/campaigns/${u(userUuid)}/${id}`)
+  return request<{ data: Campaign }>(`/campaigns/${u(userUuid)}/${id}`)
 }
 
 export function previewAudience(userUuid: string, audience: Audience) {
-  return call<{ data: { count: number } }>(`/campaigns/${u(userUuid)}/preview`, { method: 'POST', body: JSON.stringify({ audience }) })
+  return request<{ data: { count: number } }>(`/campaigns/${u(userUuid)}/preview`, { method: 'POST', body: { audience }, repeatable: true })
 }
 
 export function createCampaign(
   userUuid: string,
   input: { name: string; template_name: string; template_language: string; body_params: string[]; audience: Audience }
 ) {
-  return call<{ data: Campaign }>(`/campaigns/${u(userUuid)}`, { method: 'POST', body: JSON.stringify(input) })
+  return request<{ data: Campaign }>(`/campaigns/${u(userUuid)}`, { method: 'POST', body: input })
 }
 
 export function campaignAction(userUuid: string, id: string, action: 'pause' | 'resume' | 'cancel') {
-  return call<{ data: Campaign }>(`/campaigns/${u(userUuid)}/${id}/${action}`, { method: 'POST' })
+  return request<{ data: Campaign }>(`/campaigns/${u(userUuid)}/${id}/${action}`, { method: 'POST', repeatable: true })
 }

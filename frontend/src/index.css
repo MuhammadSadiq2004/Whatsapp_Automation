@@ -561,6 +561,89 @@
     }
   }
 
+  /*
+   * Loading. A bone is one placeholder block. The light is fixed to the window,
+   * so it crosses all of them together instead of each on its own.
+   */
+  .bone {
+    --sheen: var(--canvas);
+    background: linear-gradient(to right, rgb(var(--line)) 42%, rgb(var(--sheen)) 50%, rgb(var(--line)) 58%) fixed;
+    background-size: 250% 100%;
+    animation: shimmer 1.6s linear infinite;
+  }
+
+  .dark .bone {
+    --sheen: var(--line-strong);
+  }
+
+  /* Paper slips stay light in the dark theme */
+  .dark .slip .bone {
+    --sheen: var(--surface);
+  }
+
+  /* A quick answer never flashes a skeleton */
+  .skeleton {
+    animation: skeleton 0.2s ease-out 0.12s both;
+  }
+
+  /*
+   * The skeleton turns into the content: both are cut along the same soft edge,
+   * which crosses from left to right with the light on it.
+   */
+  .reveal {
+    position: relative;
+  }
+
+  .reveal-in,
+  .reveal-out,
+  .reveal::after {
+    animation: reveal 0.75s cubic-bezier(0.45, 0.05, 0.35, 1) both;
+  }
+
+  /* Larger than the box and not clipped to it, so shadows are kept */
+  .reveal-in,
+  .reveal-out {
+    mask-size: 350% 300%;
+    mask-repeat: no-repeat;
+    mask-clip: no-clip;
+  }
+
+  .reveal-in {
+    mask-image: linear-gradient(to right, #000 45%, #0000 60%);
+  }
+
+  .reveal-out {
+    position: absolute;
+    inset: 0;
+    overflow: clip;
+    overflow-clip-margin: 32px;
+    pointer-events: none;
+    mask-image: linear-gradient(to right, #0000 45%, #000 60%);
+  }
+
+  .reveal::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(to right, transparent 45%, rgb(var(--brand) / 0.12) 52.5%, transparent 60%) no-repeat;
+    background-size: 350% 100%;
+  }
+
+  @keyframes shimmer {
+    from { background-position: 100% 0; }
+    to { background-position: 0% 0; }
+  }
+
+  @keyframes reveal {
+    from { mask-position: 88% 50%; background-position: 88% 0; }
+    to { mask-position: 20% 50%; background-position: 20% 0; }
+  }
+
+  @keyframes skeleton {
+    from { opacity: 0; }
+  }
+
   .checkbox {
     @apply h-[18px] w-[18px] shrink-0 cursor-pointer;
     accent-color: rgb(var(--brand));

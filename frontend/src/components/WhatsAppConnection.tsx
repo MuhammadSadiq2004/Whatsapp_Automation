@@ -9,7 +9,8 @@ import {
   type WhatsAppSession 
 } from '@/lib/whatsappApi'
 import { CheckCircle, Loader, QrCode, RefreshCw } from './Icons'
-import { Alert, Badge, Button, Skeleton } from './ui'
+import { Alert, ErrorAlert, Badge, Button, Skeleton } from './ui'
+import { problem, type Problem } from '@/lib/errors'
 import { useConfirm, useToast } from './ui/feedback'
 
 interface WhatsAppConnectionProps {
@@ -30,7 +31,7 @@ export default function WhatsAppConnection({
   const [status, setStatus] = useState<ConnectionStatus>('disconnected')
   const [disconnecting, setDisconnecting] = useState(false)
   const [qrCode, setQrCode] = useState<string | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<Problem | null>(null)
   const [session, setSession] = useState<WhatsAppSession | null>(null)
   const pollingIntervalRef = useRef<NodeJS.Timeout | null>(null)
   const statusCheckIntervalRef = useRef<NodeJS.Timeout | null>(null)
@@ -158,7 +159,7 @@ export default function WhatsAppConnection({
       statusCheckIntervalRef.current = setInterval(checkSessionStatus, 5000)
       
     } catch (err: any) {
-      setError(err.message || 'Failed to initialize WhatsApp')
+      setError(problem(err, 'Couldn’t start the WhatsApp connection'))
       setStatus('error')
     }
   }
@@ -328,7 +329,7 @@ export default function WhatsAppConnection({
 
       {status === 'error' && (
         <div className="space-y-3">
-          {error && <Alert tone="danger">{error}</Alert>}
+          {error && <ErrorAlert problem={error} />}
           <Button variant="primary" icon={RefreshCw} onClick={handleInitialize}>Try again</Button>
         </div>
       )}

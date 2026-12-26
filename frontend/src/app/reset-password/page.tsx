@@ -2,13 +2,12 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import axios from 'axios'
+import { request } from '@/lib/request'
 import AuthShell, { focusFirst } from '@/components/AuthShell'
 import PasswordInput from '@/components/PasswordInput'
-import { Alert, Button, Field } from '@/components/ui'
+import { Alert, ErrorAlert, Button, Field } from '@/components/ui'
+import { problem, type Problem } from '@/lib/errors'
 import { clearSession } from '@/lib/auth'
-
-const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api'
 
 export default function ResetPasswordPage() {
   // null until the address has been read
@@ -16,7 +15,7 @@ export default function ResetPasswordPage() {
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
   const [errors, setErrors] = useState<{ password?: string; confirm?: string }>({})
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<Problem | null>(null)
   const [done, setDone] = useState(false)
   const [loading, setLoading] = useState(false)
 
@@ -34,12 +33,11 @@ export default function ResetPasswordPage() {
     setLoading(true)
     setError(null)
     try {
-      await axios.post(`${API}/reset-password`, { token, password })
+      await request('/reset-password', { method: 'POST', body: { token, password }, repeatable: true, session: false })
       clearSession()
       setDone(true)
     } catch (err: any) {
-      const data = err.response?.data
-      setError(data?.message || data?.errors?.join(', ') || 'Couldn’t change the password. Please try again.')
+      setError(problem(err, 'Couldn’t change the password'))
     }
     setLoading(false)
   }
@@ -57,9 +55,10 @@ export default function ResetPasswordPage() {
       ) : (
         <form onSubmit={submit} noValidate className="space-y-5">
           {error && (
-            <Alert tone="danger">
-              {error} <Link href="/forgot-password" className="link">Get a new link</Link>
-            </Alert>
+            <div className="space-y-2 text-sm">
+              <ErrorAlert problem={error} />
+              <p>If the link is old, <Link href="/forgot-password" className="link">ask for a new one</Link>.</p>
+            </div>
           )}
           <Field label="New password" htmlFor="password" error={errors.password}>
             <PasswordInput id="password" autoComplete="new-password" autoFocus value={password} onChange={(e) => setPassword(e.target.value)} className="h-11" />

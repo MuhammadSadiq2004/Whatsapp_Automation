@@ -78,8 +78,8 @@ export default function FileUploader({ userUuid, onUploadSuccess, onUploadError 
       onUploadSuccess?.(d);
       reset();
     } catch (error) {
-      const text = error instanceof Error ? error.message : 'Failed to upload file';
-      setMessage({ ok: false, text: `Upload failed: ${text}` });
+      const text = error instanceof Error ? error.message : 'Something unexpected happened. Reload the page and try again.';
+      setMessage({ ok: false, text: `We couldn’t add “${selectedFile.name}”. ${text}` });
       onUploadError?.(text);
     } finally {
       setUploading(false);

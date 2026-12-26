@@ -15,7 +15,9 @@ import {
   type WebhookEndpoint,
 } from '@/lib/webhookApi'
 import { CheckCircle, Copy, Plus, Webhook, XCircle } from '@/components/Icons'
-import { Alert, Badge, Button, EmptyState, Field, Input, LoadingRows, Modal, PageHeader, cn } from '@/components/ui'
+import { Alert, Badge, Button, EmptyState, Field, Input, ErrorAlert, Reveal, Modal, PageHeader, cn } from '@/components/ui'
+import { problem, type Problem } from '@/lib/errors'
+import { PanelsSkeleton, TableSkeleton } from '@/components/ui/skeletons'
 import { useConfirm } from '@/components/ui/feedback'
 
 const EVENT_INFO: Record<string, { label: string; description: string }> = {
@@ -109,11 +111,11 @@ function SecretBox({ secret, onClose }: { secret: string; onClose: () => void })
 function Deliveries({ userUuid, endpointId }: { userUuid: string; endpointId: string }) {
   const [rows, setRows] = useState<WebhookDelivery[] | null>(null)
   const [open, setOpen] = useState<string | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<Problem | null>(null)
 
-  const load = useCallback(() => {
-    listDeliveries(userUuid, endpointId).then((r) => setRows(r.data)).catch((err) => setError(err.message))
-  }, [userUuid, endpointId])
+  const load = useCallback((): Promise<void> =>
+    listDeliveries(userUuid, endpointId).then((r) => { setRows(r.data); setError(null) }).catch((err) => setError(problem(err, 'Couldn’t load the deliveries', load)))
+  , [userUuid, endpointId])
 
   useEffect(() => {
     load()
@@ -121,8 +123,8 @@ function Deliveries({ userUuid, endpointId }: { userUuid: string; endpointId: st
     return () => clearInterval(timer)
   }, [load])
 
-  if (error) return <p className="text-xs text-danger-ink">{error}</p>
-  if (!rows) return <p className="text-xs text-muted">Loading…</p>
+  if (error) return <ErrorAlert problem={error} onDismiss={load} />
+  if (!rows) return <Reveal loading skeleton={<TableSkeleton rows={2} />}>{() => null}</Reveal>
   if (!rows.length) return <p className="text-xs text-muted">Nothing sent yet. Use “Send test”.</p>
 
   return (
@@ -159,7 +161,7 @@ function Deliveries({ userUuid, endpointId }: { userUuid: string; endpointId: st
                   {d.status === 'failed' && (
                     <button
                       onClick={() => {
-                        retryDelivery(userUuid, d.id).then(load).catch((err) => setError(err.message))
+                        retryDelivery(userUuid, d.id).then(load).catch((err) => setError(problem(err, 'Couldn’t send it again')))
                       }}
                       className="text-muted hover:text-ink underline"
                     >
@@ -310,7 +312,8 @@ export default function WebhooksPage() {
   const [endpoints, setEndpoints] = useState<WebhookEndpoint[]>([])
   const [events, setEvents] = useState<string[]>([])
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<Problem | null>(null)
+  const [addError, setAddError] = useState<Problem | null>(null)
   const [adding, setAdding] = useState(false)
   const [url, setUrl] = useState('')
   const [description, setDescription] = useState('')
@@ -318,17 +321,16 @@ export default function WebhooksPage() {
   const [saving, setSaving] = useState(false)
   const [secret, setSecret] = useState<string | null>(null)
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (): Promise<void> => {
     if (!userUuid) return
     try {
       const r = await listWebhooks(userUuid)
       setEndpoints(r.data)
       setEvents(r.events)
+      setLoading(false)
       setError(null)
     } catch (err: any) {
-      setError(err.message)
-    } finally {
-      setLoading(false)
+      setError(problem(err, 'Couldn’t load your webhooks', load))
     }
   }, [userUuid])
 
@@ -338,7 +340,7 @@ export default function WebhooksPage() {
 
   const add = async () => {
     setSaving(true)
-    setError(null)
+    setAddError(null)
     try {
       const created = (await createWebhook(userUuid, { url: url.trim(), events: selected, description: description.trim() || undefined })).data
       setSecret(created.secret || null)
@@ -347,7 +349,7 @@ export default function WebhooksPage() {
       setDescription('')
       await load()
     } catch (err: any) {
-      setError(err.message)
+      setAddError(problem(err, 'Couldn’t add this URL'))
     } finally {
       setSaving(false)
     }
@@ -361,23 +363,23 @@ export default function WebhooksPage() {
         actions={endpoints.length > 0 && endpoints.length < 10 && <Button variant="primary" icon={Plus} onClick={() => setAdding(true)}>Add URL</Button>}
       />
 
-      {error && !adding && <Alert tone="danger" onDismiss={() => setError(null)}>{error}</Alert>}
+      {error && <ErrorAlert problem={error} />}
 
       <Modal
         open={adding}
         size="lg"
         busy={saving}
-        onClose={() => { setAdding(false); setError(null) }}
+        onClose={() => { setAdding(false); setAddError(null) }}
         title="Add a webhook URL"
         footer={
           <>
-            <Button disabled={saving} onClick={() => { setAdding(false); setError(null) }}>Cancel</Button>
+            <Button disabled={saving} onClick={() => { setAdding(false); setAddError(null) }}>Cancel</Button>
             <Button variant="primary" loading={saving} disabled={!url.trim() || !selected.length} onClick={add}>Add URL</Button>
           </>
         }
       >
         <div className="space-y-4">
-          {error && <Alert tone="danger">{error}</Alert>}
+          {addError && <ErrorAlert problem={addError} />}
           <Field label="URL" htmlFor="wh-url">
             <Input id="wh-url" type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://your-system.com/webhooks/whatsapp" className="font-mono" />
           </Field>
@@ -391,9 +393,8 @@ export default function WebhooksPage() {
         </div>
       </Modal>
 
-      {loading ? (
-        <LoadingRows rows={3} />
-      ) : endpoints.length === 0 ? (
+      <Reveal loading={loading} failed={!!error} skeleton={<PanelsSkeleton />}>
+        {() => endpoints.length === 0 ? (
         <EmptyState icon={Webhook} title="No webhook URLs yet" action={<Button variant="primary" icon={Plus} onClick={() => setAdding(true)}>Add URL</Button>}>
           Get new orders, complaints and unsubscribes in your other tools as they happen.
         </EmptyState>
@@ -404,6 +405,7 @@ export default function WebhooksPage() {
           ))}
         </ul>
       )}
+      </Reveal>
 
       <section className="text-sm text-muted space-y-1.5 max-w-3xl">
         <h2 className="text-ink font-semibold">How delivery works</h2>

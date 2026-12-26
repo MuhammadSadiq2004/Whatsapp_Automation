@@ -1,10 +1,8 @@
 /**
  * Dashboard home page and menu badges.
  */
-import { authFetch } from './auth'
+import { requestData as get } from './request'
 import type { Subscription } from './billingApi'
-
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api'
 
 export interface SetupStep {
   key: string
@@ -48,18 +46,6 @@ export interface Overview {
   }
   setup: SetupStep[]
   activity: ActivityItem[]
-}
-
-async function get<T>(path: string): Promise<T> {
-  const response = await authFetch(`${API_BASE_URL}${path}`)
-  let body: any = null
-  try {
-    body = await response.json()
-  } catch {
-    // not JSON
-  }
-  if (!response.ok || !body?.success) throw new Error(body?.message || `Request failed (${response.status})`)
-  return body.data as T
 }
 
 export function getOverview(userUuid: string) {

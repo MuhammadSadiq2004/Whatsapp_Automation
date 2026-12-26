@@ -3,7 +3,8 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { connectShopify, disconnectShopify, syncShopify, type ShopifyStatus } from '@/lib/shopifyApi'
 import { Check } from '@/components/Icons'
-import { Alert, Button, Field, Input, Modal, Spinner, plural, timeAgo } from '@/components/ui'
+import { Alert, ErrorAlert, Button, Field, Input, Modal, Spinner, plural, timeAgo } from '@/components/ui'
+import { problem, type Problem } from '@/lib/errors'
 import { useConfirm, useToast } from '@/components/ui/feedback'
 
 const Point = ({ children }: { children: ReactNode }) => (
@@ -24,7 +25,7 @@ export default function ShopifyConnection({ userUuid, status, shop: suggested = 
   const { store, configured } = status
   const [shop, setShop] = useState(suggested)
   const [busy, setBusy] = useState<'connect' | 'sync' | 'disconnect' | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<Problem | null>(null)
   const lost = store?.status === 'needs_reconnect'
 
   const run = async (name: NonNullable<typeof busy>, action: () => Promise<unknown>) => {
@@ -34,7 +35,7 @@ export default function ShopifyConnection({ userUuid, status, shop: suggested = 
       await action()
       setBusy(null)
     } catch (err: any) {
-      setError(err.message)
+      setError(problem(err, { connect: 'Couldn’t connect your shop', sync: 'Couldn’t copy your products', disconnect: 'Couldn’t disconnect your shop' }[name]))
       setBusy(null)
     }
   }
@@ -87,7 +88,7 @@ export default function ShopifyConnection({ userUuid, status, shop: suggested = 
         )
       }
     >
-      {error && <Alert tone="danger" className="mb-4">{error}</Alert>}
+      {error && <ErrorAlert problem={error} className="mb-4" />}
 
       {store ? (
         <div className="space-y-4 text-sm">

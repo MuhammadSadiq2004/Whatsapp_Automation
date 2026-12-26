@@ -3,14 +3,13 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import axios from 'axios'
+import { request } from '@/lib/request'
 import { clearSession } from '@/lib/auth'
 import AuthShell, { focusFirst } from '@/components/AuthShell'
 import PasswordInput from '@/components/PasswordInput'
 import GoogleButton from '@/components/GoogleButton'
-import { Alert, Button, Field, Input } from '@/components/ui'
-
-const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api'
+import { Alert, ErrorAlert, Button, Field, Input } from '@/components/ui'
+import { problem, type Problem } from '@/lib/errors'
 
 export default function LoginPage() {
   const router = useRouter()
@@ -18,15 +17,16 @@ export default function LoginPage() {
   const [password, setPassword] = useState('')
   const [rememberMe, setRememberMe] = useState(true)
   const [errors, setErrors] = useState<{ email?: string; password?: string }>({})
-  const [error, setError] = useState<string | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
+  const [error, setError] = useState<Problem | null>(null)
+  const [notice, setNotice] = useState<{ tone: 'ok' | 'info'; text: string } | null>(null)
   const [loading, setLoading] = useState(false)
 
   // Arriving from sign-up: /login?registered=1&email=…
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
     if (params.get('email')) setEmail(params.get('email') || '')
-    if (params.get('registered')) setNotice('Your account is ready. Log in to get started.')
+    if (params.get('ended')) setNotice({ tone: 'info', text: 'You were logged out because your login ran out. Log in again to go on.' })
+    if (params.get('registered')) setNotice({ tone: 'ok', text: 'Your account is ready. Log in to get started.' })
   }, [])
 
   const submit = async (e: React.FormEvent) => {
@@ -41,20 +41,16 @@ export default function LoginPage() {
     setLoading(true)
     setError(null)
     try {
-      const response = await axios.post(`${API}/login`, { email: email.trim(), password })
-      if (!response.data.success) throw new Error(response.data.message || 'Login failed')
+      const { data: user } = await request('/login', { method: 'POST', body: { email: email.trim(), password }, repeatable: true, session: false })
       // Drop any older session first so it can't take priority
       clearSession()
       const store = rememberMe ? localStorage : sessionStorage
-      store.setItem('user', JSON.stringify({ ...response.data.data }))
+      store.setItem('user', JSON.stringify(user))
       router.push('/dashboard')
     } catch (err: any) {
-      const data = err.response?.data
-      setError(
-        data?.message ||
-          (Array.isArray(data?.errors) ? data.errors.join(', ') : null) ||
-          (err.code === 'ERR_NETWORK' ? 'Cannot reach the server. Is the backend running?' : 'Couldn’t log you in. Please try again.')
-      )
+      setError(err.status === 401
+        ? { title: 'Couldn’t log you in', why: 'The email or password isn’t right.', fix: 'Check both for typing mistakes, or choose “Forgot password?” to set a new one.' }
+        : problem(err, 'Couldn’t log you in'))
       setLoading(false)
     }
   }
@@ -67,8 +63,8 @@ export default function LoginPage() {
     >
       <GoogleButton />
       <form onSubmit={submit} noValidate className="space-y-5">
-        {notice && <Alert tone="ok">{notice}</Alert>}
-        {error && <Alert tone="danger">{error}</Alert>}
+        {notice && <Alert tone={notice.tone}>{notice.text}</Alert>}
+        {error && <ErrorAlert problem={error} />}
 
         <Field label="Email" htmlFor="email" error={errors.email}>
           <Input

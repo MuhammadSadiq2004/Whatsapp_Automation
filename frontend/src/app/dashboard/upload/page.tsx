@@ -6,7 +6,9 @@ import { getUserEmail } from '@/lib/auth';
 import { shortDate } from '@/lib/billingApi';
 import { deleteDocument, getDocuments, type Document } from '@/lib/whatsappApi';
 import { Book, Trash2 as Trash } from '@/components/Icons';
-import { Alert, Badge, Button, EmptyState, LoadingRows, PageHeader, type Tone } from '@/components/ui'
+import { Alert, Badge, Button, EmptyState, ErrorAlert, Reveal, PageHeader, type Tone } from '@/components/ui'
+import { problem, type Problem } from '@/lib/errors'
+import { TableSkeleton } from '@/components/ui/skeletons'
 import { useConfirm } from '@/components/ui/feedback'
 
 const formatFileSize = (bytes: number): string => {
@@ -27,19 +29,18 @@ export default function KnowledgeBasePage() {
   const [userUuid] = useState(() => getUserEmail());
   const [documents, setDocuments] = useState<Document[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<Problem | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (): Promise<void> => {
     if (!userUuid) return;
     try {
       const response = await getDocuments(userUuid);
-      if (response.success) setDocuments(response.data);
+      setDocuments(response.data);
+      setLoading(false);
       setError(null);
     } catch (err: any) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
+      setError(problem(err, 'Couldn’t load your files', load));
     }
   }, [userUuid]);
 
@@ -62,7 +63,7 @@ export default function KnowledgeBasePage() {
       await deleteDocument(userUuid, doc.id);
       setDocuments((list) => list.filter((d) => d.id !== doc.id));
     } catch (err: any) {
-      setError(err.message);
+      setError(problem(err, 'Couldn’t delete the file'));
     } finally {
       setDeleting(null);
     }
@@ -99,11 +100,10 @@ Hoodie,3900,12,Fleece lined hoodie`}</pre>
 
       <section aria-labelledby="docs-title">
         <h2 id="docs-title" className="font-semibold text-ink mb-3">Your files{documents.length ? ` (${documents.length})` : ''}</h2>
-        {error && <Alert tone="danger" className="mb-3">{error}</Alert>}
+        {error && <ErrorAlert problem={error} className="mb-3" onDismiss={() => setError(null)} />}
 
-        {loading ? (
-          <LoadingRows rows={2} />
-        ) : documents.length === 0 ? (
+        <Reveal loading={loading} failed={!!error} skeleton={<TableSkeleton rows={3} columns={4} />}>
+          {() => documents.length === 0 ? (
           <EmptyState icon={Book} title="No files yet" compact>
             Until you add some, the bot can only answer from your product list.
           </EmptyState>
@@ -144,6 +144,7 @@ Hoodie,3900,12,Fleece lined hoodie`}</pre>
             </table>
           </div>
         )}
+        </Reveal>
       </section>
     </div>
   );

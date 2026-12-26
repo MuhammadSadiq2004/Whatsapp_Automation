@@ -9,10 +9,12 @@ import Link from 'next/link'
 import {
   createContext,
   forwardRef,
+  useCallback,
   useContext,
   useEffect,
   useId,
   useRef,
+  useState,
   type ButtonHTMLAttributes,
   type ComponentType,
   type InputHTMLAttributes,
@@ -21,6 +23,7 @@ import {
   type TextareaHTMLAttributes,
 } from 'react'
 import { createPortal } from 'react-dom'
+import type { Problem } from '@/lib/errors'
 import { AlertTriangle, ArrowRight, CheckCircle, Info, Loader, X, XCircle } from '../Icons'
 
 export const cn = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(' ')
@@ -412,12 +415,14 @@ export function Stat({
   const body = (
     <>
       <p className="text-[13px] text-muted">{label}</p>
-      {loading ? (
-        <Skeleton className="h-7 w-20 my-1" />
-      ) : (
-        <p className="display text-2xl sm:text-[1.75rem] leading-9 tabular-nums mt-0.5">{value}</p>
-      )}
-      {hint && <p className={cn('text-[13px] mt-0.5', alert ? 'text-danger-ink font-medium' : 'text-muted')}>{hint}</p>}
+      <Reveal quiet loading={!!loading} skeleton={<><Skeleton className="h-7 w-20 mt-1.5 mb-1.5" /><Skeleton className="h-3.5 w-28 max-w-full mt-1.5" /></>}>
+        {() => (
+          <>
+            <p className="display text-2xl sm:text-[1.75rem] leading-9 tabular-nums mt-0.5">{value}</p>
+            {hint && <p className={cn('text-[13px] mt-0.5', alert ? 'text-danger-ink font-medium' : 'text-muted')}>{hint}</p>}
+          </>
+        )}
+      </Reveal>
     </>
   )
   return href ? (
@@ -438,22 +443,71 @@ export function Spinner({ className, label = 'Loading' }: { className?: string; 
   )
 }
 
+/** One placeholder block. Shapes that match real content are in ./skeletons. */
 export function Skeleton({ className }: { className?: string }) {
-  return <span className={cn('block rounded-md bg-subtle animate-pulse', className)} aria-hidden />
+  return <span className={cn('bone block rounded-md', className)} aria-hidden />
 }
 
-export function LoadingRows({ rows = 3 }: { rows?: number }) {
+const NOTICED_MS = 200 // anything faster was never seen as loading
+const SLOW_MS = 8000
+
+/**
+ * Shows `skeleton` while loading. When the content is ready, a soft edge of light passes
+ * over it and turns the skeleton into the content. With `failed` it shows neither: the error is on the page.
+ */
+export function Reveal({
+  loading, failed, skeleton, children, className, quiet, fill,
+}: {
+  loading: boolean
+  failed?: boolean
+  skeleton: ReactNode
+  children: () => ReactNode
+  className?: string
+  /** One of several on the page: another one tells screen readers that it's loading */
+  quiet?: boolean
+  /** Takes the height that is left in a column, like an open chat */
+  fill?: boolean
+}) {
+  const [phase, setPhase] = useState<'loading' | 'reveal' | 'still'>(loading ? 'loading' : 'still')
+  const [slow, setSlow] = useState(false)
+  const since = useRef(0)
+  const waiting = loading && !failed
+  const column = fill && 'flex-1 min-h-0 flex flex-col'
+
+  if (loading && phase !== 'loading') setPhase('loading')
+  if (!loading && phase === 'loading') setPhase(since.current && Date.now() - since.current > NOTICED_MS ? 'reveal' : 'still')
+
+  useEffect(() => {
+    if (!waiting) return
+    since.current = Date.now()
+    const timer = setTimeout(() => setSlow(true), SLOW_MS)
+    return () => {
+      since.current = 0
+      setSlow(false)
+      clearTimeout(timer)
+    }
+  }, [waiting])
+
+  if (loading) {
+    if (failed) return null
+    if (quiet) return <div className={cn('skeleton', className)}>{skeleton}</div>
+    return (
+      <div role="status" className={cn(column)}>
+        <span className="sr-only">Loading</span>
+        <div className={cn('skeleton', column, className)}>{skeleton}</div>
+        {slow && <p className="py-4 text-sm text-muted animate-in">Still loading. Your internet may be slow, so give it a few more seconds.</p>}
+      </div>
+    )
+  }
   return (
-    <div className="space-y-3 p-5" role="status" aria-label="Loading">
-      {Array.from({ length: rows }).map((_, i) => (
-        <div key={i} className="flex items-center gap-3">
-          <Skeleton className="w-9 h-9 rounded-full" />
-          <div className="flex-1 space-y-2">
-            <Skeleton className="h-3.5 w-1/3" />
-            <Skeleton className="h-3 w-2/3" />
-          </div>
-        </div>
-      ))}
+    <div className={cn(column, phase === 'reveal' && 'reveal')}>
+      <div
+        className={cn(column, className, phase === 'reveal' && 'reveal-in')}
+        onAnimationEnd={(e) => { if (phase === 'reveal' && e.target === e.currentTarget) setPhase('still') }}
+      >
+        {children()}
+      </div>
+      {phase === 'reveal' && <div className={cn('reveal-out', className)} aria-hidden>{skeleton}</div>}
     </div>
   )
 }
@@ -484,6 +538,36 @@ export function Alert({
         </button>
       )}
     </div>
+  )
+}
+
+/** What failed, why, and what to do about it. Loads again by itself when the internet is back. */
+export function ErrorAlert({ problem, onDismiss, className }: { problem: Problem; onDismiss?: () => void; className?: string }) {
+  const { title, why, fix, retry, connection } = problem
+  const [busy, setBusy] = useState(false)
+  const again = useCallback(async () => {
+    setBusy(true)
+    try { await retry?.() } finally { setBusy(false) }
+  }, [retry])
+
+  useEffect(() => {
+    if (!retry || !connection) return
+    window.addEventListener('online', again)
+    return () => window.removeEventListener('online', again)
+  }, [retry, connection, again])
+
+  return (
+    <Alert
+      tone="danger"
+      title={title}
+      className={className}
+      // Without the content there is nothing to go back to
+      onDismiss={retry ? undefined : onDismiss}
+      action={retry && <Button size="sm" loading={busy} onClick={again}>Try again</Button>}
+    >
+      <p className="break-words">{why}</p>
+      {fix && <p className="mt-1 font-medium">{fix}</p>}
+    </Alert>
   )
 }
 

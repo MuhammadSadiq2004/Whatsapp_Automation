@@ -15,7 +15,9 @@ import {
   type WhatsAppTemplate,
 } from '@/lib/campaignApi'
 import { Check, Megaphone, Plus } from '@/components/Icons'
-import { Alert, Badge, Button, ButtonLink, EmptyState, Field, Input, LoadingRows, Modal, PageHeader, Select, cn, type Tone } from '@/components/ui'
+import { Alert, Badge, Button, ButtonLink, EmptyState, Field, Input, ErrorAlert, Reveal, Modal, PageHeader, Select, cn, type Tone } from '@/components/ui'
+import { problem, type Problem } from '@/lib/errors'
+import { FormSkeleton, PanelsSkeleton } from '@/components/ui/skeletons'
 import { useConfirm } from '@/components/ui/feedback'
 
 const STATUS: Record<Campaign['status'], { label: string; tone: Tone }> = {
@@ -50,7 +52,7 @@ function CampaignRow({ campaign, userUuid, onChanged }: { campaign: Campaign; us
   const confirm = useConfirm()
   const [busy, setBusy] = useState(false)
   const [details, setDetails] = useState<Campaign | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<Problem | null>(null)
   const s = campaign.stats
   const done = s.total - s.pending
   const progress = s.total ? Math.round((done / s.total) * 100) : 0
@@ -63,7 +65,7 @@ function CampaignRow({ campaign, userUuid, onChanged }: { campaign: Campaign; us
       await campaignAction(userUuid, campaign.id, action)
       onChanged()
     } catch (err: any) {
-      setError(err.message)
+      setError(problem(err, { pause: 'Couldn’t pause the campaign', resume: 'Couldn’t resume the campaign', cancel: 'Couldn’t cancel the campaign' }[action]))
     } finally {
       setBusy(false)
     }
@@ -74,7 +76,7 @@ function CampaignRow({ campaign, userUuid, onChanged }: { campaign: Campaign; us
     try {
       setDetails((await getCampaign(userUuid, campaign.id)).data)
     } catch (err: any) {
-      setError(err.message)
+      setError(problem(err, 'Couldn’t load the failures'))
     }
   }
 
@@ -132,7 +134,7 @@ function CampaignRow({ campaign, userUuid, onChanged }: { campaign: Campaign; us
         ))}
       </dl>
 
-      {error && <Alert tone="danger">{error}</Alert>}
+      {error && <ErrorAlert problem={error} onDismiss={() => setError(null)} />}
 
       <div className="flex gap-2 flex-wrap items-center empty:hidden">
         {campaign.status === 'sending' && (
@@ -176,16 +178,18 @@ function CreateCampaign({ userUuid, onClose, onCreated }: { userUuid: string; on
   const [audienceCount, setAudienceCount] = useState<number | null>(null)
   const [countFailed, setCountFailed] = useState(false)
   const [sending, setSending] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<Problem | null>(null)
 
-  useEffect(() => {
+  const loadChoices = useCallback((): Promise<void> =>
     Promise.all([listTemplates(userUuid), listContacts(userUuid, 'subscribed', '')])
       .then(([t, c]) => {
         setTemplates(t.data.filter((x) => x.status === 'APPROVED' && x.category === 'MARKETING'))
         setAllTags(c.tags)
+        setError(null)
       })
-      .catch((err) => setError(err.message))
-  }, [userUuid])
+      .catch((err) => setError(problem(err, 'Couldn’t load your templates', loadChoices)))
+  , [userUuid])
+  useEffect(() => { loadChoices() }, [loadChoices])
 
   const template = useMemo(() => templates?.find((t) => `${t.name}|${t.language}` === templateKey) || null, [templates, templateKey])
   const audience: Audience = useMemo(() => ({ ...(tags.length ? { tags } : {}), ...(lastSeenDays ? { last_seen_days: lastSeenDays } : {}) }), [tags, lastSeenDays])
@@ -227,7 +231,7 @@ function CreateCampaign({ userUuid, onClose, onCreated }: { userUuid: string; on
       })
       onCreated()
     } catch (err: any) {
-      setError(err.message)
+      setError(problem(err, 'The campaign wasn’t started'))
       setSending(false)
     }
   }
@@ -250,10 +254,9 @@ function CreateCampaign({ userUuid, onClose, onCreated }: { userUuid: string; on
       }
     >
       <div className="space-y-5">
-        {error && <Alert tone="danger">{error}</Alert>}
-        {templates === null ? (
-          !error && <LoadingRows rows={3} />
-        ) : templates.length === 0 ? (
+        {error && <ErrorAlert problem={error} />}
+        <Reveal className="space-y-5" loading={templates === null} failed={!!error} skeleton={<FormSkeleton />}>
+          {() => !templates ? null : templates.length === 0 ? (
           <Alert tone="warn" title="You need an approved Marketing template first" action={<ButtonLink href="/dashboard/templates" size="sm">Go to Templates</ButtonLink>}>
             Create one in WhatsApp Manager, wait for Meta to approve it, then sync it here.
           </Alert>
@@ -334,6 +337,7 @@ function CreateCampaign({ userUuid, onClose, onCreated }: { userUuid: string; on
             </fieldset>
           </>
         )}
+        </Reveal>
       </div>
     </Modal>
   )
@@ -345,18 +349,17 @@ export default function CampaignsPage() {
   const [userUuid] = useState(() => getUserEmail())
   const [campaigns, setCampaigns] = useState<Campaign[]>([])
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<Problem | null>(null)
   const [showCreate, setShowCreate] = useState(false)
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (): Promise<void> => {
     if (!userUuid) return
     try {
       setCampaigns((await listCampaigns(userUuid)).data)
+      setLoading(false)
       setError(null)
     } catch (err: any) {
-      setError(err.message)
-    } finally {
-      setLoading(false)
+      setError(problem(err, 'Couldn’t load your campaigns', load))
     }
   }, [userUuid])
 
@@ -381,12 +384,10 @@ export default function CampaignsPage() {
         }
       />
 
-      {error && <Alert tone="danger">{error}</Alert>}
+      {error && <ErrorAlert problem={error} />}
 
-      {loading ? (
-        <LoadingRows rows={3} />
-      ) : campaigns.length === 0 ? (
-        !error && (
+      <Reveal loading={loading} failed={!!error} skeleton={<PanelsSkeleton figures />}>
+        {() => campaigns.length === 0 ? (
           <EmptyState
             icon={Megaphone}
             title="No campaigns yet"
@@ -407,12 +408,12 @@ export default function CampaignsPage() {
           >
             Send an offer or news to many customers at once. You need three things first.
           </EmptyState>
-        )
       ) : (
         <ul className="border-y border-line divide-y divide-line">
           {campaigns.map((c) => <CampaignRow key={c.id} campaign={c} userUuid={userUuid} onChanged={load} />)}
         </ul>
       )}
+      </Reveal>
 
       {showCreate && (
         <CreateCampaign

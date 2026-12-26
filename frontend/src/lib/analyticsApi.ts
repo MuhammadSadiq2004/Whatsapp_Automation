@@ -1,10 +1,8 @@
 /**
  * Support analytics API.
  */
-import { authFetch } from './auth'
+import { requestData } from './request'
 import type { TicketCategory } from './inboxApi'
-
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api'
 
 export interface SupportAnalytics {
   range: { from: string; to: string; days: number; tz_offset: number }
@@ -57,13 +55,5 @@ export interface SupportAnalytics {
 
 export async function getSupportAnalytics(userUuid: string, from: string, to: string): Promise<SupportAnalytics> {
   const params = new URLSearchParams({ from, to, tz_offset: String(new Date().getTimezoneOffset()) })
-  const response = await authFetch(`${API_BASE_URL}/analytics/${encodeURIComponent(userUuid)}/support?${params}`)
-  let data: any = null
-  try {
-    data = await response.json()
-  } catch {
-    // non-JSON error
-  }
-  if (!response.ok || !data?.success) throw new Error(data?.message || `Request failed (${response.status})`)
-  return data.data
+  return requestData(`/analytics/${encodeURIComponent(userUuid)}/support?${params}`)
 }

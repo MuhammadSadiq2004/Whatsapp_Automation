@@ -4,7 +4,9 @@ import { useCallback, useEffect, useState } from 'react'
 import { getUserEmail } from '@/lib/auth'
 import { listTemplates, syncTemplates, type WhatsAppTemplate } from '@/lib/campaignApi'
 import { ExternalLink, RefreshCw, FileText } from '@/components/Icons'
-import { Alert, Badge, Button, ButtonLink, Card, EmptyState, LoadingRows, PageHeader, type Tone } from '@/components/ui'
+import { Alert, Badge, Button, ButtonLink, Card, EmptyState, ErrorAlert, Reveal, PageHeader, type Tone } from '@/components/ui'
+import { problem, type Problem } from '@/lib/errors'
+import { TemplatesSkeleton } from '@/components/ui/skeletons'
 
 const STATUS_TONE: Record<string, Tone> = {
   APPROVED: 'ok',
@@ -19,16 +21,16 @@ export default function TemplatesPage() {
   const [templates, setTemplates] = useState<WhatsAppTemplate[]>([])
   const [loading, setLoading] = useState(true)
   const [syncing, setSyncing] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<Problem | null>(null)
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (): Promise<void> => {
     if (!userUuid) return
     try {
       setTemplates((await listTemplates(userUuid)).data)
-    } catch (err: any) {
-      setError(err.message)
-    } finally {
+      setError(null)
       setLoading(false)
+    } catch (err: any) {
+      setError(problem(err, 'Couldn’t load your templates', load))
     }
   }, [userUuid])
 
@@ -41,8 +43,9 @@ export default function TemplatesPage() {
     setError(null)
     try {
       setTemplates((await syncTemplates(userUuid)).data)
+      setLoading(false)
     } catch (err: any) {
-      setError(err.message)
+      setError(problem(err, 'Couldn’t sync with Meta'))
     } finally {
       setSyncing(false)
     }
@@ -64,11 +67,10 @@ export default function TemplatesPage() {
         }
       />
 
-      {error && <Alert tone="danger">{error}</Alert>}
+      {error && <ErrorAlert problem={error} onDismiss={() => setError(null)} />}
 
-      {loading ? (
-        <LoadingRows rows={3} />
-      ) : templates.length === 0 ? (
+      <Reveal className="space-y-6" loading={loading} failed={!!error} skeleton={<TemplatesSkeleton />}>
+        {() => templates.length === 0 ? (
         <EmptyState icon={FileText} title="No templates yet">
           Create a <b className="text-ink">Marketing</b> template in WhatsApp Manager, wait for approval, then choose <b className="text-ink">Sync from Meta</b>.
         </EmptyState>
@@ -100,6 +102,7 @@ export default function TemplatesPage() {
           {lastSync && <p className="text-[13px] text-muted">Last synced {lastSync.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</p>}
         </>
       )}
+      </Reveal>
     </div>
   )
 }

@@ -6,7 +6,9 @@ import {
 } from '@/lib/websiteImportApi'
 import Link from 'next/link'
 import { Package } from '@/components/Icons'
-import { Alert, Button, Field, Input, LoadingRows, Modal, Spinner, plural } from '@/components/ui'
+import { Alert, Button, Field, Input, ErrorAlert, Reveal, Modal, Spinner, plural } from '@/components/ui'
+import { problem, type Problem } from '@/lib/errors'
+import { FormSkeleton } from '@/components/ui/skeletons'
 import { useToast } from '@/components/ui/feedback'
 
 const PAGE = 100
@@ -28,7 +30,7 @@ export default function WebsiteImport({ open, userUuid, existingNames, onClose, 
   const [stock, setStock] = useState('10')
   const [visible, setVisible] = useState(PAGE)
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<Problem | null>(null)
 
   const show = (next: Import) => {
     setJob(next)
@@ -48,7 +50,7 @@ export default function WebsiteImport({ open, userUuid, existingNames, onClose, 
     setJob(null)
     getWebsiteImport(userUuid)
       .then((next) => active && show(next))
-      .catch((err) => { if (active) { setJob({ state: 'none' }); setError(err.message) } })
+      .catch((err) => { if (active) { setJob({ state: 'none' }); setError(problem(err, 'Couldn’t check for an earlier import')) } })
     return () => { active = false }
   }, [open, userUuid])
 
@@ -59,7 +61,7 @@ export default function WebsiteImport({ open, userUuid, existingNames, onClose, 
       getWebsiteImport(userUuid)
         .then((next) => { if (active) { setError(null); show(next.state === 'none' ? { state: 'failed', error: 'The import stopped before it finished. Start it again.' } : next) } })
         // A new object, so the next try is scheduled
-        .catch(() => { if (active) { setError('Lost the connection. Trying again…'); setJob((j) => (j ? { ...j } : j)) } })
+        .catch(() => { if (active) { setError({ title: 'We lost the connection', why: 'Your internet may have dropped. The import goes on without you, and we keep checking.' }); setJob((j) => (j ? { ...j } : j)) } })
     }, 1500)
     return () => { active = false; clearTimeout(timer) }
   }, [open, userUuid, job])
@@ -69,23 +71,23 @@ export default function WebsiteImport({ open, userUuid, existingNames, onClose, 
   const toCheck = products.filter((p) => p.note).length
   const updates = products.filter((p) => picked.has(p.id) && existingNames.has(p.name.toLowerCase())).length
 
-  const run = async (action: () => Promise<void>) => {
+  const run = async (failed: string, action: () => Promise<void>) => {
     setBusy(true)
     setError(null)
-    try { await action() } catch (err: any) { setError(err.message) } finally { setBusy(false) }
+    try { await action() } catch (err: any) { setError(problem(err, failed)) } finally { setBusy(false) }
   }
 
   const start = (e?: FormEvent) => {
     e?.preventDefault()
-    run(async () => show(await startWebsiteImport(userUuid, url)))
+    run('Couldn’t read this website', async () => show(await startWebsiteImport(userUuid, url)))
   }
 
-  const startOver = () => run(async () => {
+  const startOver = () => run('Couldn’t stop the import', async () => {
     await cancelWebsiteImport(userUuid)
     setJob({ state: 'none' })
   })
 
-  const save = () => run(async () => {
+  const save = () => run('Couldn’t add the products', async () => {
     const quantity = Number(stock)
     if (stock.trim() === '' || !Number.isInteger(quantity) || quantity < 0) throw new Error('Stock must be a whole number, 0 or more')
     const done = await saveWebsiteImport(userUuid, { ids: Array.from(picked), stock: quantity, currency: currency.trim() })
@@ -139,10 +141,10 @@ export default function WebsiteImport({ open, userUuid, existingNames, onClose, 
         )
       }
     >
-      {error && <Alert tone="danger" className="mb-4">{error}</Alert>}
+      {error && <ErrorAlert problem={error} className="mb-4" />}
 
       {!job ? (
-        <LoadingRows rows={1} />
+        <Reveal loading skeleton={<FormSkeleton fields={1} />}>{() => null}</Reveal>
       ) : state === 'reading' ? (
         <div className="flex items-start gap-3 py-3">
           <Spinner label="Reading your website" />
@@ -156,7 +158,7 @@ export default function WebsiteImport({ open, userUuid, existingNames, onClose, 
         </div>
       ) : !ready ? (
         <form onSubmit={start}>
-          {state === 'failed' && !error && <Alert tone="danger" className="mb-4">{job.error}</Alert>}
+          {state === 'failed' && !error && <Alert tone="danger" title="Couldn’t read this website" className="mb-4">{job.error}</Alert>}
           <Field label="Website address" htmlFor="site-url" hint="Use your own shop, or one you have permission to copy from.">
             <Input id="site-url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="www.yourshop.com" inputMode="url" autoComplete="url" autoCapitalize="none" spellCheck={false} maxLength={2000} required autoFocus />
           </Field>

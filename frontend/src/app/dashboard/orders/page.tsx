@@ -1,17 +1,18 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { authFetch, getUserEmail } from '@/lib/auth'
+import { getUserEmail } from '@/lib/auth'
+import { request, requestData } from '@/lib/request'
 import { retryShopifyOrder, type ShopifyOrderFields } from '@/lib/shopifyApi'
 import { AlertTriangle, CheckCircle, Clock, Copy, MapPin, MessageCircle, Package, ShoppingBag, RefreshCw } from '@/components/Icons'
 import { DispatchDialog, PaymentDialog, type Dispatch } from '@/components/OrderDialogs'
 import Slip, { SlipHead } from '@/components/Slip'
 import {
-  Alert, Button, ButtonLink, EmptyState, LoadingRows, PageHeader, SearchInput, Segmented, Select, cn, timeAgo,
+  Alert, Button, ButtonLink, EmptyState, ErrorAlert, Reveal, PageHeader, SearchInput, Segmented, Select, cn, timeAgo,
 } from '@/components/ui'
+import { problem, type Problem } from '@/lib/errors'
+import { OrdersSkeleton } from '@/components/ui/skeletons'
 import { useConfirm, useToast } from '@/components/ui/feedback'
-
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api'
 
 type Status = 'pending' | 'confirmed' | 'processing' | 'shipped' | 'completed' | 'cancelled'
 
@@ -232,7 +233,7 @@ export default function OrdersPage() {
   const [orders, setOrders] = useState<Order[]>([])
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<Problem | null>(null)
   const [filter, setFilter] = useState<Filter>('open')
   const [dispatching, setDispatching] = useState<Order | null>(null)
   const [paying, setPaying] = useState<Order | null>(null)
@@ -241,23 +242,16 @@ export default function OrdersPage() {
   const [retrying, setRetrying] = useState<string | null>(null)
   const [changed, setChanged] = useState<string | null>(null) // its new stamp is pressed on
 
-  const load = useCallback(async () => {
-    if (!userEmail) {
-      setError('You are signed out. Please log in again.')
-      setLoading(false)
-      return
-    }
+  const load = useCallback(async (): Promise<void> => {
+    if (!userEmail) return // signed out: the layout opens the login page
     setRefreshing(true)
     try {
-      const response = await authFetch(`${API_BASE_URL}/orders/${encodeURIComponent(userEmail)}`)
-      const data = await response.json().catch(() => null)
-      if (!response.ok || !data?.success) throw new Error(data?.message || `Could not load orders (${response.status})`)
-      setOrders(data.data || [])
+      setOrders((await requestData<Order[]>(`/orders/${encodeURIComponent(userEmail)}`)) || [])
+      setLoading(false)
       setError(null)
     } catch (err: any) {
-      setError(err.message?.includes('Failed to fetch') ? 'Cannot reach the server. Is the backend running?' : err.message)
+      setError(problem(err, 'Couldn’t load your orders', load))
     } finally {
-      setLoading(false)
       setRefreshing(false)
     }
   }, [userEmail])
@@ -293,13 +287,7 @@ export default function OrdersPage() {
   const saveStatus = async (order: Order, status: Status, dispatch?: Dispatch) => {
     setUpdating(order.id)
     try {
-      const response = await authFetch(`${API_BASE_URL}/orders/${order.id}/status`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status, ...dispatch }),
-      })
-      const data = await response.json().catch(() => null)
-      if (!response.ok || !data?.success) throw new Error(data?.message || 'Could not update the order')
+      const data = await request(`/orders/${order.id}/status`, { method: 'PATCH', body: { status, ...dispatch } })
       setOrders((list) => list.map((o) => (o.id === order.id ? { ...o, ...data.data } : o)))
       setChanged(order.id)
       setDispatching(null)
@@ -316,13 +304,7 @@ export default function OrdersPage() {
   const decidePayment = async (order: Order, paid: boolean) => {
     setUpdating(order.id)
     try {
-      const response = await authFetch(`${API_BASE_URL}/orders/${order.id}/payment`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ paid }),
-      })
-      const data = await response.json().catch(() => null)
-      if (!response.ok || !data?.success) throw new Error(data?.message || 'Could not update the payment')
+      const data = await request(`/orders/${order.id}/payment`, { method: 'PATCH', body: { paid } })
       setOrders((list) => list.map((o) => (o.id === order.id ? { ...o, ...data.data } : o)))
       setPaying(null)
       const title = paid ? 'Order marked paid' : 'Payment not accepted'
@@ -356,7 +338,7 @@ export default function OrdersPage() {
       await navigator.clipboard.writeText(orderText(order))
       toast.success('Order details copied', 'Paste them to your courier or team.')
     } catch {
-      toast.error('Couldn’t copy', 'Your browser blocked access to the clipboard.')
+      toast.error('Couldn’t copy', 'Your browser blocked it. Allow this site to use the clipboard in the browser’s settings, or select the text and copy it yourself.')
     }
   }
 
@@ -393,8 +375,11 @@ export default function OrdersPage() {
         actions={<Button size="sm" variant="ghost" icon={RefreshCw} loading={refreshing} onClick={load}>Refresh</Button>}
       />
 
-      {error && <Alert tone="danger" className="mb-4" onDismiss={() => setError(null)}>{error}</Alert>}
+      {error && <ErrorAlert problem={error} className="mb-4" />}
 
+      <Reveal loading={loading} failed={!!error} skeleton={<OrdersSkeleton />}>
+        {() => (
+          <>
       {orders.length > 0 && (
         <div className="flex flex-wrap items-center gap-3 mb-4">
           <Segmented
@@ -414,9 +399,7 @@ export default function OrdersPage() {
         </div>
       )}
 
-      {loading ? (
-        <LoadingRows rows={4} />
-      ) : orders.length === 0 ? (
+      {orders.length === 0 ? (
         <EmptyState
           icon={ShoppingBag}
           title="No orders yet"
@@ -522,6 +505,9 @@ export default function OrdersPage() {
           )}
         </>
       )}
+          </>
+        )}
+      </Reveal>
 
       {dispatching && (
         <DispatchDialog

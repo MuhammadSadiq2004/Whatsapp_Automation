@@ -1,7 +1,5 @@
 /** The shop's Shopify connection: products come from there, orders go there. */
-import { authFetch } from './auth'
-
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api'
+import { requestData } from './request'
 
 export interface ShopifyStore {
   shop_domain: string
@@ -27,15 +25,9 @@ export interface ShopifyOrderFields {
   shopify_error?: string | null
 }
 
-async function call<T>(userUuid: string, method: string, path = '', body?: unknown): Promise<T> {
-  const response = await authFetch(`${API_BASE_URL}/shopify/${encodeURIComponent(userUuid)}${path}`, {
-    method,
-    ...(body ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}),
-  })
-  const data = await response.json().catch(() => null)
-  if (!response.ok || !data?.success) throw new Error(data?.message || `Request failed (${response.status})`)
-  return data.data
-}
+// Nothing here is harmful to repeat: Shopify's own answers decide what happens
+const call = <T>(userUuid: string, method: string, path = '', body?: unknown) =>
+  requestData<T>(`/shopify/${encodeURIComponent(userUuid)}${path}`, { method, body, timeout: method === 'GET' ? undefined : 90_000, repeatable: true })
 
 export const getShopify = (userUuid: string) => call<ShopifyStatus>(userUuid, 'GET')
 /** Resolves to the page in Shopify where the owner approves the connection */

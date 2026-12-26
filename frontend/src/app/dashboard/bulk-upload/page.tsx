@@ -12,7 +12,9 @@ import {
   type ImportSummary,
 } from '@/lib/campaignApi'
 import { Upload, Users } from '@/components/Icons'
-import { Alert, Avatar, Badge, Button, Card, CardHeader, EmptyState, Field, Input, LoadingRows, PageHeader, SearchInput, Segmented, cn } from '@/components/ui'
+import { Alert, Avatar, Badge, Button, Card, CardHeader, EmptyState, Field, Input, ErrorAlert, Reveal, PageHeader, SearchInput, Segmented, cn } from '@/components/ui'
+import { problem, type Problem } from '@/lib/errors'
+import { TableSkeleton } from '@/components/ui/skeletons'
 import { useConfirm } from '@/components/ui/feedback'
 
 const FILTERS: { value: ContactFilter; label: string }[] = [
@@ -48,7 +50,8 @@ export default function ContactsPage() {
   const [counts, setCounts] = useState<Record<ContactFilter, number>>({ all: 0, subscribed: 0, unsubscribed: 0, no_consent: 0 })
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<Problem | null>(null)
+  const [importError, setImportError] = useState<Problem | null>(null)
 
   const [file, setFile] = useState<File | null>(null)
   const [consent, setConsent] = useState(false)
@@ -59,7 +62,7 @@ export default function ContactsPage() {
   const fileInput = useRef<HTMLInputElement>(null)
 
   const lastRequest = useRef(0)
-  const load = useCallback(async () => {
+  const load = useCallback(async (): Promise<void> => {
     if (!userUuid) return
     const request = ++lastRequest.current
     try {
@@ -68,11 +71,10 @@ export default function ContactsPage() {
       setContacts(result.data)
       setCounts(result.counts)
       setTotal(result.total)
+      setLoading(false)
       setError(null)
     } catch (err: any) {
-      setError(err.message)
-    } finally {
-      setLoading(false)
+      if (request === lastRequest.current) setError(problem(err, 'Couldn’t load your contacts', load))
     }
   }, [userUuid, filter, search])
 
@@ -85,18 +87,18 @@ export default function ContactsPage() {
     if (!f) return
     const ext = f.name.split('.').pop()?.toLowerCase()
     if (ext !== 'csv' && ext !== 'json') {
-      setError('Choose a CSV or JSON file (in Excel: File → Save As → CSV).')
+      setImportError({ title: 'We can’t import this file', why: 'Contacts are read from CSV and JSON files only.', fix: 'In Excel or Google Sheets, save it as CSV and choose it again.' })
       return
     }
     setFile(f)
     setSummary(null)
-    setError(null)
+    setImportError(null)
   }
 
   const runImport = async () => {
     if (!file) return
     setImporting(true)
-    setError(null)
+    setImportError(null)
     try {
       const result = await importContacts(userUuid, file, consent, importTags)
       setSummary(result.data)
@@ -104,7 +106,7 @@ export default function ContactsPage() {
       if (fileInput.current) fileInput.current.value = ''
       await load()
     } catch (err: any) {
-      setError(err.message)
+      setImportError(problem(err, 'Couldn’t import the contacts'))
     } finally {
       setImporting(false)
     }
@@ -116,7 +118,7 @@ export default function ContactsPage() {
       await setSubscription(userUuid, contact.phone, false)
       await load()
     } catch (err: any) {
-      setError(err.message)
+      setError(problem(err, 'Couldn’t unsubscribe this contact'))
     }
   }
 
@@ -126,7 +128,7 @@ export default function ContactsPage() {
       await setSubscription(userUuid, contact.phone, true)
       await load()
     } catch (err: any) {
-      setError(err.message)
+      setError(problem(err, 'Couldn’t subscribe this contact'))
     }
   }
 
@@ -134,7 +136,7 @@ export default function ContactsPage() {
     <div className="space-y-6">
       <PageHeader title="Contacts" description="Everyone who messages you is added automatically. Customers who reply STOP are never sent campaigns." />
 
-      {error && <Alert tone="danger" onDismiss={() => setError(null)}>{error}</Alert>}
+      {error && <ErrorAlert problem={error} onDismiss={() => setError(null)} />}
 
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-8 items-start">
         {/* List */}
@@ -143,9 +145,8 @@ export default function ContactsPage() {
             <Segmented size="sm" label="Show" value={filter} onChange={setFilter} items={FILTERS.map((f) => ({ ...f, count: counts[f.value] }))} />
             <SearchInput value={search} onChange={setSearch} placeholder="Search contacts" className="w-full sm:w-auto sm:flex-1 sm:min-w-[12rem] sm:max-w-xs sm:ml-auto" />
           </div>
-          {loading ? (
-            <LoadingRows rows={5} />
-          ) : contacts.length === 0 ? (
+          <Reveal loading={loading} failed={!!error} skeleton={<TableSkeleton lead="face" />}>
+            {() => contacts.length === 0 ? (
             <EmptyState icon={Users} title={counts.all === 0 ? 'No contacts yet' : 'No matches'} compact>
               {counts.all === 0 ? 'Customers appear here when they message you. You can also import a file.' : 'Try another search or filter.'}
             </EmptyState>
@@ -196,6 +197,7 @@ export default function ContactsPage() {
               {total > contacts.length && <p className="p-3 text-[13px] text-muted">Showing {contacts.length} of {total}. Search to narrow down.</p>}
             </div>
           )}
+          </Reveal>
         </section>
 
         {/* Import */}
@@ -234,6 +236,8 @@ export default function ContactsPage() {
             </label>
 
             <Button variant="primary" className="w-full" disabled={!file} loading={importing} onClick={runImport}>Import contacts</Button>
+
+            {importError && <ErrorAlert problem={importError} onDismiss={() => setImportError(null)} />}
 
             {summary && (
               <Alert tone="ok" title={`${summary.added} added, ${summary.updated} already existed`} onDismiss={() => setSummary(null)}>

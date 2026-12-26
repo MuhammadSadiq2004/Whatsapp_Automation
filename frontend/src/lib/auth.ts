@@ -38,34 +38,16 @@ export function getToken(): string | null {
   return getStoredUser()?.token ?? null
 }
 
-export function authHeaders(): Record<string, string> {
-  const token = getToken()
-  return token ? { Authorization: `Bearer ${token}` } : {}
-}
-
 export function clearSession(): void {
   if (typeof window === 'undefined') return
   localStorage.removeItem(STORAGE_KEY)
   sessionStorage.removeItem(STORAGE_KEY)
 }
 
-/** Clear the session and send the user to the login page. */
-export function redirectToLogin(): void {
+/** Clear the session and send the user to the login page, which explains why when it ran out. */
+export function redirectToLogin(ended = false): void {
   clearSession()
   if (typeof window !== 'undefined' && window.location.pathname !== '/login') {
-    window.location.href = '/login'
+    window.location.href = ended ? '/login?ended=1' : '/login'
   }
-}
-
-/**
- * fetch() with the login token attached. A 401 (missing, invalid or expired
- * token) ends the session and redirects to the login page.
- */
-export async function authFetch(input: string, init: RequestInit = {}): Promise<Response> {
-  const headers = new Headers(init.headers)
-  const token = getToken()
-  if (token) headers.set('Authorization', `Bearer ${token}`)
-  const response = await fetch(input, { ...init, headers })
-  if (response.status === 401) redirectToLogin()
-  return response
 }

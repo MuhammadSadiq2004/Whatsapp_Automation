@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from 'react'
 import { getPhotoSearchStatus, saveBotSettings, type BotSettings, type PhotoSearchStatus, type ProductSettings as Settings } from '@/lib/botSettingsApi'
-import { Alert, Button, Modal, plural } from '@/components/ui'
+import { Alert, ErrorAlert, Button, Modal, plural } from '@/components/ui'
+import { problem, type Problem } from '@/lib/errors'
 import { useToast } from '@/components/ui/feedback'
 import { Toggle } from '@/components/BotSettings'
 
@@ -14,7 +15,7 @@ export default function ProductSettings({ userUuid, settings, outOfStock, onClos
   const { track_stock, send_photos, suggest_products, match_photos } = settings
   const [form, setForm] = useState<Settings>({ track_stock, send_photos, suggest_products, match_photos })
   const [saving, setSaving] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<Problem | null>(null)
   const [photos, setPhotos] = useState<PhotoSearchStatus | null>(null)
   const changed = (Object.keys(form) as (keyof Settings)[]).filter((k) => form[k] !== settings[k])
 
@@ -34,7 +35,7 @@ export default function ProductSettings({ userUuid, settings, outOfStock, onClos
       toast.success('Product settings saved', 'Try them in the test chat.')
       onClose()
     } catch (err: any) {
-      setError(err.message)
+      setError(problem(err, 'Couldn’t save the settings'))
       setSaving(false)
     }
   }
@@ -53,7 +54,7 @@ export default function ProductSettings({ userUuid, settings, outOfStock, onClos
         </>
       }
     >
-      {error && <Alert tone="danger" className="mb-3">{error}</Alert>}
+      {error && <ErrorAlert problem={error} className="mb-3" />}
       <div className="divide-y divide-line -my-3">
         <div>
           <Toggle

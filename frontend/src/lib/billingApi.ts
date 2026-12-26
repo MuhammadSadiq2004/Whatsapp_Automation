@@ -2,9 +2,7 @@
  * Plans, payments and promo codes. The part under "admin" only answers the
  * emails in the backend's ADMIN_EMAILS.
  */
-import { authFetch } from './auth'
-
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api'
+import { requestData } from './request'
 
 export interface Subscription {
   plan: 'trial' | 'starter' | 'growth' | 'professional' | 'enterprise'
@@ -73,16 +71,10 @@ export interface AdminAccount { email: string; display_name: string; company: st
 export const PLAN_CHANGED = 'plan-changed'
 
 async function call<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
-  const form = body instanceof FormData
-  const response = await authFetch(`${API_BASE_URL}${path}`, {
-    method,
-    headers: body && !form ? { 'Content-Type': 'application/json' } : {},
-    body: form ? body : body ? JSON.stringify(body) : undefined,
-  })
-  const answer = await response.json().catch(() => null)
-  if (!response.ok || !answer?.success) throw new Error(answer?.message || `Request failed (${response.status})`)
+  // Asking for a price can be repeated; a payment can't without looking first
+  const data = await requestData<T>(path, { method, body, repeatable: method !== 'POST' || path.endsWith('/quote') })
   if (method !== 'GET') window.dispatchEvent(new Event(PLAN_CHANGED))
-  return answer.data as T
+  return data
 }
 
 export const money = (amount: number, currency: string) => `${currency} ${amount.toLocaleString('en-US')}`

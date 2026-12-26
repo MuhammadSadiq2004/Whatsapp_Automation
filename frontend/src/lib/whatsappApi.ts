@@ -8,36 +8,8 @@
 
 import axios from 'axios';
 import { getToken, redirectToLogin } from './auth';
-
-// API Base URL - can be configured via NEXT_PUBLIC_API_URL environment variable
-const API_BASE_URL = 
-  typeof window !== 'undefined' 
-    ? (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api')
-    : (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api');
-
-/**
- * Axios instance for the backend: attaches the login token to every request,
- * and ends the session on a 401 (missing, invalid or expired token).
- */
-const api = axios.create();
-
-api.interceptors.request.use((config) => {
-  const token = getToken();
-  if (token) {
-    config.headers.set('Authorization', `Bearer ${token}`);
-  }
-  return config;
-});
-
-api.interceptors.response.use(
-  (response) => response,
-  (error) => {
-    if (error.response?.status === 401) {
-      redirectToLogin();
-    }
-    return Promise.reject(error);
-  }
-);
+import { badAnswer, noAnswer } from './errors';
+import { API_BASE_URL, request, requestData } from './request';
 
 export interface QRCodeResponse {
   success: boolean;
@@ -71,83 +43,26 @@ export interface SessionResponse {
  * Get QR code for WhatsApp connection
  */
 export async function getQRCode(userUuid: string): Promise<QRCodeResponse> {
-  try {
-    const response = await api.get<QRCodeResponse>(
-      `${API_BASE_URL}/whatsapp/${userUuid}/qr-code`
-    );
-    return response.data;
-  } catch (error: any) {
-    throw new Error(
-      error.response?.data?.message || 'Failed to get QR code'
-    );
-  }
+  return request(`/whatsapp/${encodeURIComponent(userUuid)}/qr-code`);
 }
 
 /**
  * Initialize WhatsApp client for a user
  */
 export async function initializeWhatsApp(userUuid: string): Promise<InitializeResponse> {
-  try {
-    const response = await api.post<InitializeResponse>(
-      `${API_BASE_URL}/whatsapp/${userUuid}/initialize`,
-      {}
-    );
-    return response.data;
-  } catch (error: any) {
-    throw new Error(
-      error.response?.data?.message || 'Failed to initialize WhatsApp client'
-    );
-  }
+  return request(`/whatsapp/${encodeURIComponent(userUuid)}/initialize`, { method: 'POST', body: {}, repeatable: true });
 }
 
 /**
  * Get WhatsApp session status
  */
 export async function getSessionStatus(userUuid: string): Promise<SessionResponse> {
-  try {
-    const response = await api.get<SessionResponse>(
-      `${API_BASE_URL}/whatsapp/${userUuid}/status`
-    );
-    return response.data;
-  } catch (error: any) {
-    throw new Error(
-      error.response?.data?.message || 'Failed to get session status'
-    );
-  }
+  return request(`/whatsapp/${encodeURIComponent(userUuid)}/status`);
 }
 
 /** Unlink the personal WhatsApp. removed_from_phone is false when WhatsApp couldn't be reached. */
 export async function disconnectWhatsApp(userUuid: string): Promise<{ removed_from_phone: boolean }> {
-  try {
-    const response = await api.delete<{ data: { removed_from_phone: boolean } }>(`${API_BASE_URL}/whatsapp/${encodeURIComponent(userUuid)}`);
-    return response.data.data;
-  } catch (error: any) {
-    throw new Error(error.response?.data?.message || 'Failed to disconnect');
-  }
-}
-
-// RAG and Chat API interfaces
-export interface QueryResponse {
-  success: boolean;
-  data: {
-    answer: string;
-    context: string | null;
-    chunks: Array<{
-      content: string;
-      similarity: number;
-    }>;
-  };
-  message?: string;
-}
-
-export interface ChatMessageResponse {
-  success: boolean;
-  data: {
-    message: string;
-    intent: 'question' | 'order' | 'confirm_order' | 'cancel_order' | 'complaint' | 'human_request' | 'greeting' | 'other';
-    sentiment?: 'positive' | 'neutral' | 'negative';
-  };
-  message?: string;
+  return requestData(`/whatsapp/${encodeURIComponent(userUuid)}`, { method: 'DELETE' });
 }
 
 export interface Document {
@@ -216,72 +131,18 @@ export const categoryOf = (p: Product) => (typeof p.metadata?.category === 'stri
 
 /** Categories the AI proposes for products without one. Saves nothing. */
 export async function suggestCategories(userUuid: string): Promise<CategoryGroup[]> {
-  try {
-    const response = await api.post<{ data: CategoryGroup[] }>(`${API_BASE_URL}/products/${encodeURIComponent(userUuid)}/categories/suggest`);
-    return response.data.data;
-  } catch (error: any) {
-    throw new Error(error.response?.data?.message || 'Failed to sort the products');
-  }
+  return requestData(`/products/${encodeURIComponent(userUuid)}/categories/suggest`, { method: 'POST', timeout: 120_000, repeatable: true });
 }
 
 /** Set the category of the listed products; an empty name removes it. Returns how many changed. */
 export async function saveCategories(userUuid: string, categories: CategoryGroup[]): Promise<number> {
-  try {
-    const response = await api.put<{ data: { changed: number } }>(`${API_BASE_URL}/products/${encodeURIComponent(userUuid)}/categories`, { categories });
-    return response.data.data.changed;
-  } catch (error: any) {
-    throw new Error(error.response?.data?.message || 'Failed to save the categories');
-  }
+  return (await requestData<{ changed: number }>(`/products/${encodeURIComponent(userUuid)}/categories`, { method: 'PUT', body: { categories } })).changed;
 }
 
 export interface ProductListResponse {
   success: boolean;
   count: number;
   data: Product[];
-}
-
-export interface Order {
-  id: string;
-  user_uuid: string;
-  contact_phone: string;
-  total_amount: number;
-  status: 'pending' | 'confirmed' | 'processing' | 'shipped' | 'completed' | 'cancelled';
-  created_at: string;
-  items: OrderItem[];
-}
-
-export interface OrderItem {
-  id: string;
-  product_name: string;
-  quantity: number;
-  price: number;
-}
-
-export interface OrderListResponse {
-  success: boolean;
-  count: number;
-  data: Order[];
-}
-
-/**
- * Send message to user via WhatsApp
- */
-export async function sendChatMessage(
-  userUuid: string,
-  message: string,
-  recipientPhone: string
-): Promise<ChatMessageResponse> {
-  try {
-    const response = await api.post<ChatMessageResponse>(
-      `${API_BASE_URL}/chat/${userUuid}`,
-      { message, to: recipientPhone }
-    );
-    return response.data;
-  } catch (error: any) {
-    throw new Error(
-      error.response?.data?.message || 'Failed to send message'
-    );
-  }
 }
 
 /**
@@ -292,31 +153,21 @@ export async function uploadFile(
   file: File,
   onProgress?: (progress: number) => void
 ): Promise<UploadResponse> {
+  const form = new FormData();
+  form.append('file', file);
+  form.append('user_uuid', userUuid);
   try {
-    const formData = new FormData();
-    formData.append('file', file);
-    formData.append('user_uuid', userUuid);
-
-    const response = await api.post<UploadResponse>(
-      `${API_BASE_URL}/upload`,
-      formData,
-      {
-        headers: {
-          'Content-Type': 'multipart/form-data',
-        },
-        onUploadProgress: (progressEvent) => {
-          if (onProgress && progressEvent.total) {
-            const progress = Math.round((progressEvent.loaded * 100) / progressEvent.total);
-            onProgress(progress);
-          }
-        },
-      }
-    );
+    // axios only here: fetch can't tell how much has been sent
+    const response = await axios.post<UploadResponse>(`${API_BASE_URL}/upload`, form, {
+      headers: { Authorization: `Bearer ${getToken()}` },
+      timeout: 5 * 60_000, // reading a big file takes a while after it arrives
+      onUploadProgress: ({ loaded, total }) => { if (total) onProgress?.(Math.round((loaded * 100) / total)); },
+    });
     return response.data;
   } catch (error: any) {
-    throw new Error(
-      error.response?.data?.message || 'Failed to upload file'
-    );
+    if (!error.response) throw noAnswer(error, false);
+    if (error.response.status === 401) redirectToLogin(true);
+    throw badAnswer(error.response.status, error.response.data);
   }
 }
 
@@ -324,69 +175,35 @@ export async function uploadFile(
  * Get documents for user
  */
 export async function getDocuments(userUuid: string): Promise<DocumentListResponse> {
-  try {
-    const response = await api.get<DocumentListResponse>(
-      `${API_BASE_URL}/documents/${userUuid}`
-    );
-    return response.data;
-  } catch (error: any) {
-    throw new Error(
-      error.response?.data?.message || 'Failed to get documents'
-    );
-  }
+  return request(`/documents/${encodeURIComponent(userUuid)}`);
 }
 
 /**
  * Delete a knowledge-base document (the bot stops using it)
  */
 export async function deleteDocument(userUuid: string, documentId: string): Promise<void> {
-  try {
-    await api.delete(`${API_BASE_URL}/documents/${encodeURIComponent(userUuid)}/${documentId}`);
-  } catch (error: any) {
-    throw new Error(error.response?.data?.message || 'Failed to delete document');
-  }
+  await request(`/documents/${encodeURIComponent(userUuid)}/${documentId}`, { method: 'DELETE' });
 }
 
 /**
  * Get products for user
  */
 export async function getProducts(userUuid: string): Promise<ProductListResponse> {
-  try {
-    const response = await api.get<ProductListResponse>(
-      `${API_BASE_URL}/products/${userUuid}`
-    );
-    return response.data;
-  } catch (error: any) {
-    throw new Error(
-      error.response?.data?.message || 'Failed to get products'
-    );
-  }
+  return request(`/products/${encodeURIComponent(userUuid)}`);
 }
 
 /**
  * Update one of the user's products
  */
 export async function updateProduct(userUuid: string, productId: string, productData: Partial<ProductInput>): Promise<Product> {
-  try {
-    const response = await api.put<{ success: boolean; data: Product }>(
-      `${API_BASE_URL}/products/${encodeURIComponent(userUuid)}/${productId}`,
-      productData
-    );
-    return response.data.data;
-  } catch (error: any) {
-    throw new Error(error.response?.data?.message || 'Failed to update product');
-  }
+  return requestData(`/products/${encodeURIComponent(userUuid)}/${productId}`, { method: 'PUT', body: productData });
 }
 
 /**
  * Delete one of the user's products
  */
 export async function deleteProduct(userUuid: string, productId: string): Promise<void> {
-  try {
-    await api.delete(`${API_BASE_URL}/products/${encodeURIComponent(userUuid)}/${productId}`);
-  } catch (error: any) {
-    throw new Error(error.response?.data?.message || 'Failed to delete product');
-  }
+  await request(`/products/${encodeURIComponent(userUuid)}/${productId}`, { method: 'DELETE' });
 }
 
 /**
@@ -396,35 +213,8 @@ export async function createProduct(
   userUuid: string,
   productData: ProductInput
 ): Promise<{ success: boolean; data: Product }> {
-  try {
-    const response = await api.post<{ success: boolean; data: Product }>(
-      `${API_BASE_URL}/products/${userUuid}`,
-      productData
-    );
-    return response.data;
-  } catch (error: any) {
-    throw new Error(
-      error.response?.data?.message || 'Failed to create product'
-    );
-  }
+  return request(`/products/${encodeURIComponent(userUuid)}`, { method: 'POST', body: productData });
 }
-
-/**
- * Get orders for user
- */
-export async function getOrders(userUuid: string): Promise<OrderListResponse> {
-  try {
-    const response = await api.get<OrderListResponse>(
-      `${API_BASE_URL}/orders/${userUuid}`
-    );
-    return response.data;
-  } catch (error: any) {
-    throw new Error(
-      error.response?.data?.message || 'Failed to get orders'
-    );
-  }
-}
-
 
 // ---------------------------------------------------------------------------
 // WhatsApp Cloud API number (Meta's official API)
@@ -462,46 +252,17 @@ export interface CloudAccountResponse {
   warning?: string | null;
 }
 
-/** Turn an API error into a readable message (uses `errors[]` when present). */
-function apiErrorMessage(error: any, fallback: string): string {
-  const data = error?.response?.data;
-  if (Array.isArray(data?.errors) && data.errors.length) return data.errors.join('. ');
-  return data?.message || fallback;
-}
-
 export async function getCloudAccount(userUuid: string): Promise<CloudAccountResponse> {
-  try {
-    const response = await api.get<CloudAccountResponse>(
-      `${API_BASE_URL}/whatsapp/${encodeURIComponent(userUuid)}/cloud`
-    );
-    return response.data;
-  } catch (error: any) {
-    throw new Error(apiErrorMessage(error, 'Failed to load WhatsApp Cloud API settings'));
-  }
+  return request(`/whatsapp/${encodeURIComponent(userUuid)}/cloud`);
 }
 
 export async function saveCloudAccount(
   userUuid: string,
   details: { phone_number_id: string; waba_id?: string; access_token: string }
 ): Promise<CloudAccountResponse> {
-  try {
-    const response = await api.put<CloudAccountResponse>(
-      `${API_BASE_URL}/whatsapp/${encodeURIComponent(userUuid)}/cloud`,
-      details
-    );
-    return response.data;
-  } catch (error: any) {
-    throw new Error(apiErrorMessage(error, 'Failed to connect WhatsApp number'));
-  }
+  return request(`/whatsapp/${encodeURIComponent(userUuid)}/cloud`, { method: 'PUT', body: details });
 }
 
 export async function deleteCloudAccount(userUuid: string): Promise<{ success: boolean; message: string }> {
-  try {
-    const response = await api.delete<{ success: boolean; message: string }>(
-      `${API_BASE_URL}/whatsapp/${encodeURIComponent(userUuid)}/cloud`
-    );
-    return response.data;
-  } catch (error: any) {
-    throw new Error(apiErrorMessage(error, 'Failed to disconnect WhatsApp number'));
-  }
+  return request(`/whatsapp/${encodeURIComponent(userUuid)}/cloud`, { method: 'DELETE' });
 }

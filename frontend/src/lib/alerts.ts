@@ -3,9 +3,8 @@
  * The browser gives us an address to send them to; public/sw.js shows them.
  */
 import { useCallback, useEffect, useState } from 'react'
-import { authFetch } from './auth'
+import { requestData } from './request'
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api'
 /** Which account this browser gets alerts for: two people can share a computer */
 const STORAGE_KEY = 'alerts-for'
 const CHANGED = 'alerts-changed'
@@ -22,16 +21,8 @@ export type AlertStatus =
   /** Our server isn't ready for alerts */
   | 'unavailable'
 
-async function call<T>(user: string, method = 'GET', body?: unknown): Promise<T> {
-  const response = await authFetch(`${API_BASE_URL}/alerts/${encodeURIComponent(user)}`, {
-    method,
-    headers: { 'Content-Type': 'application/json' },
-    body: body ? JSON.stringify(body) : undefined,
-  })
-  const json = await response.json().catch(() => null)
-  if (!response.ok || !json?.success) throw new Error(json?.message || `Request failed (${response.status})`)
-  return json.data as T
-}
+const call = <T>(user: string, method = 'GET', body?: unknown) =>
+  requestData<T>(`/alerts/${encodeURIComponent(user)}`, { method, body, repeatable: true })
 
 const isApplePhone = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
 const isSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window

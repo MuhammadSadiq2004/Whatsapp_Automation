@@ -1,9 +1,7 @@
 /**
  * Inbox API: customer conversations, complaint tickets and handoff to staff.
  */
-import { authFetch } from './auth'
-
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api'
+import { request } from './request'
 
 export type TicketCategory =
   | 'delivery' | 'product_quality' | 'wrong_item' | 'payment_refund' | 'pricing' | 'service' | 'human_request' | 'other'
@@ -67,54 +65,39 @@ export interface Conversation {
 
 export type InboxFilter = 'needs_human' | 'complaints' | 'all'
 
-async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const response = await authFetch(`${API_BASE_URL}${path}`, {
-    ...init,
-    headers: { ...(init.body ? { 'Content-Type': 'application/json' } : {}), ...(init.headers || {}) },
-  })
-  let data: any = null
-  try {
-    data = await response.json()
-  } catch {
-    // non-JSON error
-  }
-  if (!response.ok || !data?.success) {
-    throw new Error(data?.message || `Request failed (${response.status})`)
-  }
-  return data as T
-}
-
 const base = (userUuid: string) => `/inbox/${encodeURIComponent(userUuid)}`
 
 export function listConversations(userUuid: string, filter: InboxFilter) {
-  return call<{ success: true; counts: Record<InboxFilter, number>; data: ConversationSummary[] }>(
+  return request<{ success: true; counts: Record<InboxFilter, number>; data: ConversationSummary[] }>(
     `${base(userUuid)}?filter=${filter}`
   )
 }
 
 export function getConversation(userUuid: string, conversationId: string) {
-  return call<{ success: true; data: { conversation: Conversation; messages: InboxMessage[]; tickets: Ticket[] } }>(
+  return request<{ success: true; data: { conversation: Conversation; messages: InboxMessage[]; tickets: Ticket[] } }>(
     `${base(userUuid)}/conversations/${conversationId}`
   )
 }
 
 export function sendReply(userUuid: string, conversationId: string, text: string) {
-  return call<{ success: true }>(`${base(userUuid)}/conversations/${conversationId}/reply`, {
+  return request<{ success: true }>(`${base(userUuid)}/conversations/${conversationId}/reply`, {
     method: 'POST',
-    body: JSON.stringify({ text }),
+    body: { text },
   })
 }
 
 export function setBotPaused(userUuid: string, conversationId: string, paused: boolean) {
-  return call<{ success: true }>(`${base(userUuid)}/conversations/${conversationId}/bot`, {
+  return request<{ success: true }>(`${base(userUuid)}/conversations/${conversationId}/bot`, {
     method: 'POST',
-    body: JSON.stringify({ paused }),
+    repeatable: true,
+    body: { paused },
   })
 }
 
 export function resolveTicket(userUuid: string, ticketId: string, note?: string) {
-  return call<{ success: true; data: Ticket }>(`${base(userUuid)}/tickets/${ticketId}/resolve`, {
+  return request<{ success: true; data: Ticket }>(`${base(userUuid)}/tickets/${ticketId}/resolve`, {
     method: 'POST',
-    body: JSON.stringify({ note: note || null }),
+    repeatable: true,
+    body: { note: note || null },
   })
 }

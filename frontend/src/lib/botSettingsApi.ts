@@ -1,7 +1,5 @@
 /** How the bot talks and what it asks for. */
-import { authFetch } from './auth'
-
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api'
+import { requestData } from './request'
 
 export type BotStyle = 'friendly' | 'professional' | 'casual' | 'brief' | 'custom'
 
@@ -30,24 +28,14 @@ export interface BotSettings extends ProductSettings {
   available: boolean // false until the database has been updated for these settings
 }
 
-async function call(userUuid: string, init?: RequestInit): Promise<BotSettings> {
-  const response = await authFetch(`${API_BASE_URL}/bot-settings/${encodeURIComponent(userUuid)}`, init)
-  const data = await response.json().catch(() => null)
-  if (!response.ok || !data?.success) throw new Error(data?.message || `Request failed (${response.status})`)
-  return data.data
-}
+const path = (userUuid: string) => `/bot-settings/${encodeURIComponent(userUuid)}`
 
-export const getBotSettings = (userUuid: string) => call(userUuid)
+export const getBotSettings = (userUuid: string) => requestData<BotSettings>(path(userUuid))
 
 /** Products with a photo: how many the bot can compare with a customer's picture, and how many it couldn't read */
 export interface PhotoSearchStatus { total: number; ready: number; failed: number }
 
-export async function getPhotoSearchStatus(userUuid: string): Promise<PhotoSearchStatus> {
-  const response = await authFetch(`${API_BASE_URL}/products/${encodeURIComponent(userUuid)}/photo-search`)
-  const data = await response.json().catch(() => null)
-  if (!response.ok || !data?.success) throw new Error(data?.message || `Request failed (${response.status})`)
-  return data.data
-}
+export const getPhotoSearchStatus = (userUuid: string) => requestData<PhotoSearchStatus>(`/products/${encodeURIComponent(userUuid)}/photo-search`)
 
 export const saveBotSettings = (userUuid: string, settings: Partial<Omit<BotSettings, 'available'>>) =>
-  call(userUuid, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(settings) })
+  requestData<BotSettings>(path(userUuid), { method: 'PUT', body: settings })

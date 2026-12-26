@@ -2,7 +2,8 @@
 
 import { useMemo, useState } from 'react'
 import { categoryOf, saveCategories, suggestCategories, type Product } from '@/lib/whatsappApi'
-import { Alert, Button, Input, Modal, plural } from '@/components/ui'
+import { Alert, ErrorAlert, Button, Input, Modal, plural } from '@/components/ui'
+import { problem, type Problem } from '@/lib/errors'
 import { useToast } from '@/components/ui/feedback'
 
 interface Row { key: string; name: string; ids: string[] }
@@ -23,7 +24,7 @@ export default function ProductCategories({ userUuid, products, onClose, onSaved
   const toast = useToast()
   const [rows, setRows] = useState(() => rowsFrom(products))
   const [busy, setBusy] = useState<'sorting' | 'saving' | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<Problem | null>(null)
   const [sorted, setSorted] = useState(false)
 
   const byId = useMemo(() => new Map(products.map((p) => [p.id, p])), [products])
@@ -52,7 +53,7 @@ export default function ProductCategories({ userUuid, products, onClose, onSaved
       })
       setSorted(true)
     } catch (err: any) {
-      setError(err.message)
+      setError(problem(err, 'Couldn’t sort the products'))
     } finally {
       setBusy(null)
     }
@@ -67,7 +68,7 @@ export default function ProductCategories({ userUuid, products, onClose, onSaved
       toast.success('Categories saved', `${plural(changed, 'product')} updated.`)
       onClose()
     } catch (err: any) {
-      setError(err.message)
+      setError(problem(err, 'Couldn’t save the categories'))
       setBusy(null)
     }
   }
@@ -87,7 +88,7 @@ export default function ProductCategories({ userUuid, products, onClose, onSaved
       }
     >
       <div className="space-y-4">
-        {error && <Alert tone="danger">{error}</Alert>}
+        {error && <ErrorAlert problem={error} />}
 
         {left.length > 0 && (
           <div className="flex flex-wrap items-center justify-between gap-3">

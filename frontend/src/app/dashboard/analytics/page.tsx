@@ -5,7 +5,9 @@ import { getUserEmail } from '@/lib/auth'
 import { getSupportAnalytics, type SupportAnalytics } from '@/lib/analyticsApi'
 import Link from 'next/link'
 import { CheckCircle, Clock, RefreshCw } from '@/components/Icons'
-import { Alert, Badge, Button, ButtonLink, EmptyState, LoadingRows, PageHeader, Segmented, Stat, StatRow, cn, plural, type Tone } from '@/components/ui'
+import { Alert, Badge, Button, ButtonLink, EmptyState, ErrorAlert, Reveal, PageHeader, Segmented, Stat, StatRow, cn, plural, type Tone } from '@/components/ui'
+import { problem, type Problem } from '@/lib/errors'
+import { ChartsSkeleton } from '@/components/ui/skeletons'
 
 // Chart colors: checked for contrast and color blindness on the light and dark card backgrounds
 const SERIES = { opened: '#338ced', resolved: '#e76624' }
@@ -177,11 +179,11 @@ export default function SupportAnalyticsPage() {
   const [days, setDays] = useState(30)
   const [data, setData] = useState<SupportAnalytics | null>(null)
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<Problem | null>(null)
   const [showTable, setShowTable] = useState(false)
 
   const lastRequest = useRef(0)
-  const load = useCallback(async () => {
+  const load = useCallback(async (): Promise<void> => {
     if (!userUuid) return
     const request = ++lastRequest.current
     try {
@@ -191,7 +193,7 @@ export default function SupportAnalyticsPage() {
       setData(result)
       setError(null)
     } catch (err: any) {
-      setError(err.message)
+      if (request === lastRequest.current) setError(problem(err, 'Couldn’t load your numbers', load))
     } finally {
       setLoading(false)
     }
@@ -227,16 +229,22 @@ export default function SupportAnalyticsPage() {
         }
       />
 
-      {error && <Alert tone="danger" title="Couldn't load analytics" action={<Button size="sm" onClick={() => load()}>Try again</Button>}>{error}</Alert>}
+      {error && <ErrorAlert problem={error} />}
 
-      {loading && !data ? (
-        <>
+      <Reveal
+        className="space-y-10"
+        loading={!data}
+        failed={!!error}
+        skeleton={
+          <>
           <StatRow label="Summary">
             {['Waiting for a person now', 'Complaints', 'Resolved', 'Typical time to resolve'].map((label) => <Stat key={label} label={label} value="" loading />)}
           </StatRow>
-          <LoadingRows rows={3} />
-        </>
-      ) : data && t ? (
+            <ChartsSkeleton />
+          </>
+        }
+      >
+        {() => data && t ? (
         <>
           <StatRow label="Summary">
             <Stat
@@ -386,7 +394,8 @@ export default function SupportAnalyticsPage() {
             {data.truncated && <span className="text-warn-ink">. Too much data: counts may be incomplete, pick a shorter range</span>}
           </p>
         </>
-      ) : null}
+        ) : null}
+      </Reveal>
     </div>
   )
 }

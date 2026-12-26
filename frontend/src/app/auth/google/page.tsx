@@ -3,12 +3,11 @@
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import axios from 'axios'
+import { request } from '@/lib/request'
 import AuthShell, { focusFirst } from '@/components/AuthShell'
-import { Alert, Button, Field, Input, Select } from '@/components/ui'
+import { ErrorAlert, Button, Field, Input, Select } from '@/components/ui'
+import { problem, type Problem } from '@/lib/errors'
 import { clearSession } from '@/lib/auth'
-
-const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api'
 
 /** Where Google sends people back: logs them in, or asks a new person for the last few details. */
 export default function GoogleReturnPage() {
@@ -18,7 +17,7 @@ export default function GoogleReturnPage() {
   const [form, setForm] = useState<{ name: string; company: string; userType: string; agreeToTerms: boolean } | null>(null)
   const [email, setEmail] = useState('')
   const [errors, setErrors] = useState<{ name?: string; agreeToTerms?: string }>({})
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<Problem | null>(null)
   const [loading, setLoading] = useState(false)
 
   const enter = (user: object) => {
@@ -26,10 +25,7 @@ export default function GoogleReturnPage() {
     localStorage.setItem('user', JSON.stringify(user))
     router.replace('/dashboard')
   }
-  const explain = (err: any) => {
-    const data = err.response?.data
-    return data?.message || data?.errors?.join(', ') || 'Google sign-in didn’t work. Please try again.'
-  }
+  const explain = (err: unknown) => problem(err, 'Google sign-in didn’t work')
 
   useEffect(() => {
     if (read.current) return
@@ -41,11 +37,11 @@ export default function GoogleReturnPage() {
     window.history.replaceState(null, '', window.location.pathname)
     token.current = returned.get('access_token') || ''
     if (!token.current || !asked) {
-      setError('Google sign-in didn’t finish. Please try again.')
+      setError({ title: 'Google sign-in didn’t finish', why: 'We didn’t get an answer from Google. The window may have been closed or opened again.', fix: 'Go back to log in and choose Google again.' })
       return
     }
-    axios.post(`${API}/google-login`, { token: token.current })
-      .then(({ data }) => {
+    request('/google-login', { method: 'POST', body: { token: token.current }, repeatable: true, session: false })
+      .then((data) => {
         if (!data.needsDetails) return enter(data.data)
         setEmail(data.data.email)
         setForm({ name: data.data.name, company: '', userType: 'Business Owner', agreeToTerms: false })
@@ -64,7 +60,7 @@ export default function GoogleReturnPage() {
     setLoading(true)
     setError(null)
     try {
-      const { data } = await axios.post(`${API}/google-register`, { token: token.current, ...form })
+      const data = await request('/google-register', { method: 'POST', body: { token: token.current, ...form }, repeatable: true, session: false })
       enter(data.data)
     } catch (err) {
       setError(explain(err))
@@ -78,7 +74,7 @@ export default function GoogleReturnPage() {
       subtitle={form ? `Creating an account for ${email}.` : undefined}
       footer={<Link href="/login" className="link">Back to log in</Link>}
     >
-      {error && <div className="mb-5"><Alert tone="danger">{error}</Alert></div>}
+      {error && <div className="mb-5"><ErrorAlert problem={error} /></div>}
       {!form && !error && <p role="status" className="text-muted">One moment…</p>}
       {form && (
         <form onSubmit={submit} noValidate className="space-y-5">

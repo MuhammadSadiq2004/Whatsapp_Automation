@@ -10,7 +10,9 @@ import {
   type CloudSetupStatus,
 } from '@/lib/whatsappApi'
 import { ChevronDown } from './Icons'
-import { Alert, Badge, Button, Card, Field, Input, Skeleton, cn } from './ui'
+import { Alert, ErrorAlert, Reveal, Badge, Button, Card, Field, Input, Skeleton, cn } from './ui'
+import { problem, type Problem } from '@/lib/errors'
+import { FactsSkeleton } from './ui/skeletons'
 import { useConfirm, useToast } from './ui/feedback'
 
 interface CloudApiConnectionProps {
@@ -30,22 +32,20 @@ export default function CloudApiConnection({ userUuid }: CloudApiConnectionProps
   const [saving, setSaving] = useState(false)
   const [account, setAccount] = useState<CloudAccount | null>(null)
   const [setup, setSetup] = useState<CloudSetupStatus | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<Problem | null>(null)
   const [editing, setEditing] = useState(false)
   const [showHelp, setShowHelp] = useState(false)
   const [form, setForm] = useState({ phone_number_id: '', waba_id: '', access_token: '' })
 
-  const load = async () => {
+  const load = async (): Promise<void> => {
     try {
-      setLoading(true)
-      setError(null)
       const response = await getCloudAccount(userUuid)
+      setError(null)
       setAccount(response.data.connected ? response.data.account : null)
       setSetup(response.data.setup)
-    } catch (err: any) {
-      setError(err.message)
-    } finally {
       setLoading(false)
+    } catch (err: any) {
+      setError(problem(err, 'Couldn’t load your WhatsApp number', load))
     }
   }
 
@@ -68,10 +68,10 @@ export default function CloudApiConnection({ userUuid }: CloudApiConnectionProps
       setSetup(response.data.setup)
       setForm({ phone_number_id: '', waba_id: '', access_token: '' })
       setEditing(false)
-      if (response.warning) setError(response.warning)
+      if (response.warning) setError({ title: 'Connected, but check one thing', why: response.warning })
       else toast.success('WhatsApp number connected', 'Messages to it are now answered by your bot.')
     } catch (err: any) {
-      setError(err.message)
+      setError(problem(err, 'Couldn’t connect this number'))
     } finally {
       setSaving(false)
     }
@@ -107,23 +107,22 @@ export default function CloudApiConnection({ userUuid }: CloudApiConnectionProps
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
             <h2 className="text-[15px] font-semibold text-ink">WhatsApp Business number</h2>
-            {loading ? <Skeleton className="h-5 w-20 rounded-full" /> : account ? <Badge tone="ok" dot>Connected</Badge> : <Badge tone="neutral" dot>Not connected</Badge>}
+            {loading ? !error && <Skeleton className="h-5 w-20 !rounded-full" /> : account ? <Badge tone="ok" dot>Connected</Badge> : <Badge tone="neutral" dot>Not connected</Badge>}
           </div>
           <p className="text-sm text-muted mt-0.5">Meta&apos;s official Cloud API. Use this for real customers.</p>
         </div>
       </div>
 
       <div className="px-5 pb-5 space-y-4">
-        {error && <Alert tone="danger" onDismiss={() => setError(null)}>{error}</Alert>}
+        {error && <ErrorAlert problem={error} onDismiss={() => setError(null)} />}
         {notReady && (
           <Alert tone="warn" title="This connection isn’t ready yet">
             We still have to finish something on our side. <Link href="/help#contact" className="link">Contact us</Link> and we’ll tell you when you can connect.
           </Alert>
         )}
 
-        {loading ? (
-          <div className="space-y-3"><Skeleton className="h-9 w-full" /><Skeleton className="h-9 w-full" /></div>
-        ) : account && !editing ? (
+        <Reveal className="space-y-4" loading={loading} failed={!!error} skeleton={<FactsSkeleton />}>
+          {() => account && !editing ? (
           <>
             <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3">
               {[
@@ -190,6 +189,7 @@ export default function CloudApiConnection({ userUuid }: CloudApiConnectionProps
             </form>
           )
         )}
+        </Reveal>
 
         {!loading && setup && (
           <div className="border-t border-line -mb-2">

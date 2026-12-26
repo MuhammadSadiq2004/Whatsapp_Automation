@@ -1,7 +1,5 @@
 /** Import products from the shop's own website. */
-import { authFetch } from './auth'
-
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api'
+import { requestData } from './request'
 
 export interface WebsiteProduct {
   id: number
@@ -30,15 +28,8 @@ export interface WebsiteImport {
   products?: WebsiteProduct[]
 }
 
-async function call<T>(userUuid: string, method: string, body?: unknown, path = ''): Promise<T> {
-  const response = await authFetch(`${API_BASE_URL}/website-import/${encodeURIComponent(userUuid)}${path}`, {
-    method,
-    ...(body ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}),
-  })
-  const data = await response.json().catch(() => null)
-  if (!response.ok || !data?.success) throw new Error(data?.message || `Request failed (${response.status})`)
-  return data.data
-}
+const call = <T>(userUuid: string, method: string, body?: unknown, path = '') =>
+  requestData<T>(`/website-import/${encodeURIComponent(userUuid)}${path}`, { method, body, timeout: method === 'POST' ? 120_000 : undefined, repeatable: true })
 
 export const startWebsiteImport = (userUuid: string, url: string) => call<WebsiteImport>(userUuid, 'POST', { url })
 export const getWebsiteImport = (userUuid: string) => call<WebsiteImport>(userUuid, 'GET')

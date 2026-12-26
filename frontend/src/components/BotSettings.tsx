@@ -1,8 +1,10 @@
 'use client'
 
-import { useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { getBotSettings, saveBotSettings, type BotSettings as Settings, type BotStyle, type SavedStyle } from '@/lib/botSettingsApi'
-import { Alert, Button, Field, Input, LoadingRows, Modal, Textarea, cn } from '@/components/ui'
+import { Alert, Button, Field, Input, ErrorAlert, Reveal, Modal, Textarea, cn } from '@/components/ui'
+import { problem, type Problem } from '@/lib/errors'
+import { StylesSkeleton } from '@/components/ui/skeletons'
 import { useConfirm, useToast } from '@/components/ui/feedback'
 import { Edit, Plus } from '@/components/Icons'
 
@@ -40,7 +42,7 @@ function StyleDialog({ style, isNew, inUse, onClose, onSave, onDelete }: {
   style: SavedStyle; isNew: boolean; inUse: boolean; onClose: () => void; onSave: (s: SavedStyle) => Promise<void>; onDelete: () => void
 }) {
   const [draft, setDraft] = useState(style)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<Problem | null>(null)
   const [saving, setSaving] = useState(false)
 
   const submit = async (e: FormEvent) => {
@@ -50,7 +52,7 @@ function StyleDialog({ style, isNew, inUse, onClose, onSave, onDelete }: {
     try {
       await onSave(draft)
     } catch (err: any) {
-      setError(err.message)
+      setError(problem(err, 'Couldn’t save the style'))
       setSaving(false)
     }
   }
@@ -71,7 +73,7 @@ function StyleDialog({ style, isNew, inUse, onClose, onSave, onDelete }: {
       }
     >
       <form id="style-form" onSubmit={submit} className="space-y-4">
-        {error && <Alert tone="danger">{error}</Alert>}
+        {error && <ErrorAlert problem={error} />}
         <Field label="Name" htmlFor="style-name">
           <Input id="style-name" autoFocus required maxLength={40} value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} placeholder="Eid sale" />
         </Field>
@@ -97,14 +99,15 @@ export default function BotSettings({ userUuid }: { userUuid: string }) {
   const [editing, setEditing] = useState<SavedStyle | null>(null)
   const [saved, setSaved] = useState<Settings | null>(null)
   const [form, setForm] = useState<Settings | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<Problem | null>(null)
   const [saving, setSaving] = useState(false)
 
-  useEffect(() => {
+  const load = useCallback((): Promise<void> =>
     getBotSettings(userUuid)
-      .then((s) => { setSaved(s); setForm(s) })
-      .catch((e) => setError(e.message))
-  }, [userUuid])
+      .then((s) => { setSaved(s); setForm(s); setError(null) })
+      .catch((e) => setError(problem(e, 'Couldn’t load the bot’s settings', load)))
+  , [userUuid])
+  useEffect(() => { load() }, [load])
 
   const set = <K extends keyof Settings>(key: K, value: Settings[K]) => setForm((f) => (f ? { ...f, [key]: value } : f))
   const changedKeys = form && saved ? FORM_KEYS.filter((k) => (form[k] || '') !== (saved[k] || '')) : []
@@ -125,7 +128,7 @@ export default function BotSettings({ userUuid }: { userUuid: string }) {
       setForm(next)
       toast.success('Bot settings saved', 'Try them in the test chat.')
     } catch (err: any) {
-      setError(err.message)
+      setError(problem(err, 'Couldn’t save the bot’s settings'))
     } finally {
       setSaving(false)
     }
@@ -171,11 +174,10 @@ export default function BotSettings({ userUuid }: { userUuid: string }) {
       <h2 id="style" className="font-semibold text-ink">How it talks</h2>
       <p className="text-sm text-muted">Pick the voice that fits your shop. Customers are always answered in their own language.</p>
 
-      {error && <Alert tone="danger" className="mt-3">{error}</Alert>}
-      {!form ? (
-        !error && <div className="mt-3"><LoadingRows rows={2} /></div>
-      ) : (
-        <form onSubmit={save} className="mt-4">
+      {error && <ErrorAlert problem={error} className="mt-3" />}
+      <Reveal className="mt-4" loading={!form} failed={!!error} skeleton={<StylesSkeleton />}>
+        {() => form && (
+        <form onSubmit={save}>
           {!form.available && (
             <Alert tone="warn" className="mb-4">
               These settings need a database update before they can be saved. Run migration 008 in the backend’s migrations folder.
@@ -294,6 +296,7 @@ export default function BotSettings({ userUuid }: { userUuid: string }) {
           </div>
         </form>
       )}
+      </Reveal>
       {/* Outside the form above: a form can't sit inside another */}
       {editing && (
         <StyleDialog key={editing.id} style={editing} isNew={isNew} inUse={saved?.custom_style_id === editing.id} onClose={() => setEditing(null)} onSave={saveStyle} onDelete={() => removeStyle(editing)} />

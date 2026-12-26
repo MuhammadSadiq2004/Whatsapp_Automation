@@ -17,8 +17,10 @@ import {
 import { AlertTriangle, Bot, Check, CheckCircle, ChevronLeft, Clock, Inbox as InboxIcon, MessageCircle, Send, User, XCircle } from '@/components/Icons'
 import Slip from '@/components/Slip'
 import {
-  Alert, Avatar, Badge, Button, EmptyState, Field, LoadingRows, Modal, SearchInput, Segmented, Textarea, cn, timeAgo, type Tone,
+  Alert, Avatar, Badge, Button, EmptyState, Field, ErrorAlert, Reveal, Modal, SearchInput, Segmented, Textarea, cn, timeAgo, type Tone,
 } from '@/components/ui'
+import { problem, type Problem } from '@/lib/errors'
+import { ChatSkeleton, RowsSkeleton } from '@/components/ui/skeletons'
 import { useToast } from '@/components/ui/feedback'
 
 const CATEGORY_LABELS: Record<string, string> = {
@@ -93,7 +95,8 @@ export default function InboxPage() {
   const replyText = (selectedId && drafts[selectedId]) || ''
   const setReplyText = (id: string, text: string) => setDrafts((d) => ({ ...d, [id]: text }))
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<Problem | null>(null)
+  const [threadError, setThreadError] = useState<Problem | null>(null)
   const [resolving, setResolving] = useState<Ticket | null>(null)
   const [resolveNote, setResolveNote] = useState('')
   const scroller = useRef<HTMLDivElement>(null)
@@ -101,7 +104,7 @@ export default function InboxPage() {
   const composer = useRef<HTMLTextAreaElement>(null)
 
   const listRequest = useRef(0)
-  const loadList = useCallback(async () => {
+  const loadList = useCallback(async (): Promise<void> => {
     if (!userUuid) return
     const request = ++listRequest.current
     try {
@@ -109,11 +112,10 @@ export default function InboxPage() {
       if (request !== listRequest.current) return // a newer tab was chosen
       setConversations(response.data)
       setCounts(response.counts)
+      setListLoading(false)
       setError(null)
     } catch (err: any) {
-      setError(err.message)
-    } finally {
-      setListLoading(false)
+      if (request === listRequest.current) setError(problem(err, 'Couldn’t load your chats', loadList))
     }
   }, [userUuid, filter])
 
@@ -121,13 +123,15 @@ export default function InboxPage() {
   const openId = useRef(selectedId)
   useEffect(() => { openId.current = selectedId }, [selectedId])
 
-  const loadThread = useCallback(async () => {
+  const loadThread = useCallback(async (): Promise<void> => {
     if (!userUuid || !selectedId) return
     try {
       const response = await getConversation(userUuid, selectedId)
-      if (openId.current === selectedId) setThread(response.data)
+      if (openId.current !== selectedId) return
+      setThread(response.data)
+      setThreadError(null)
     } catch (err: any) {
-      setError(err.message)
+      if (openId.current === selectedId) setThreadError(problem(err, 'Couldn’t load this chat', loadThread))
     }
   }, [userUuid, selectedId])
 
@@ -149,6 +153,7 @@ export default function InboxPage() {
 
   useEffect(() => {
     setThread(null)
+    setThreadError(null)
     lastMessageCount.current = 0
     loadThread()
     const timer = setInterval(loadThread, 5000)
@@ -165,7 +170,7 @@ export default function InboxPage() {
     }
   }, [thread])
 
-  const run = async (action: () => Promise<unknown>, done?: string) => {
+  const run = async (action: () => Promise<unknown>, failed: string, done?: string) => {
     setBusy(true)
     try {
       await action()
@@ -173,7 +178,7 @@ export default function InboxPage() {
       if (done) toast.success(done)
       return true
     } catch (err: any) {
-      toast.error('That didn’t work', err.message)
+      toast.error(failed, err.message)
       return false
     } finally {
       setBusy(false)
@@ -183,7 +188,7 @@ export default function InboxPage() {
   const handleSend = async () => {
     const text = replyText.trim()
     if (!text || !selectedId || busy) return
-    const ok = await run(() => sendReply(userUuid, selectedId, text))
+    const ok = await run(() => sendReply(userUuid, selectedId, text), 'Your reply wasn’t sent')
     if (ok) {
       setReplyText(selectedId, '')
       composer.current?.focus()
@@ -192,7 +197,7 @@ export default function InboxPage() {
 
   const confirmResolve = async () => {
     if (!resolving) return
-    const ok = await run(() => resolveTicket(userUuid, resolving.id, resolveNote.trim()), 'Complaint resolved')
+    const ok = await run(() => resolveTicket(userUuid, resolving.id, resolveNote.trim()), 'Couldn’t resolve the complaint', 'Complaint resolved')
     if (ok) {
       setResolving(null)
       setResolveNote('')
@@ -220,7 +225,7 @@ export default function InboxPage() {
 
   return (
     <div className="flex flex-col h-full min-h-[420px]">
-      {error && <Alert tone="danger" className="m-3" onDismiss={() => setError(null)}>{error}</Alert>}
+      {error && <ErrorAlert problem={error} className="m-3" />}
 
       <div className="flex-1 min-h-0 flex">
         {/* Conversation list */}
@@ -241,9 +246,8 @@ export default function InboxPage() {
             <SearchInput value={search} onChange={setSearch} placeholder="Name, number or message" label="Search conversations" />
           </div>
           <div className="flex-1 overflow-y-auto">
-            {listLoading ? (
-              <LoadingRows rows={5} />
-            ) : shown.length === 0 ? (
+            <Reveal loading={listLoading} failed={!!error} skeleton={<RowsSkeleton rows={6} lead="face" trail={false} padded />}>
+              {() => shown.length === 0 ? (
               <EmptyState icon={InboxIcon} title={search ? 'No matches' : filter === 'all' ? 'No chats yet' : 'All clear'} compact
                 action={!search && filter !== 'all' && counts.all > 0 && <Button size="sm" onClick={() => setFilter('all')}>See all chats</Button>}
               >
@@ -291,6 +295,7 @@ export default function InboxPage() {
                 })}
               </ul>
             )}
+            </Reveal>
           </div>
         </aside>
 
@@ -302,9 +307,16 @@ export default function InboxPage() {
                 Choose a chat to read it, reply, or hand it back to the bot.
               </EmptyState>
             </div>
-          ) : !thread || !conversation ? (
-            <LoadingRows rows={4} />
           ) : (
+            <>
+            {threadError && (
+              <div className="p-3 space-y-3">
+                <ErrorAlert problem={threadError} />
+                {!thread && <Button className="md:hidden" onClick={() => setSelectedId(null)}>Back to conversations</Button>}
+              </div>
+            )}
+            <Reveal key={selectedId} fill loading={!thread} failed={!!threadError} skeleton={<ChatSkeleton />}>
+              {() => thread && conversation && (
             <>
               {/* Header */}
               <div className="flex items-center gap-3 px-4 h-16 border-b border-line shrink-0">
@@ -326,6 +338,7 @@ export default function InboxPage() {
                   onClick={() =>
                     run(
                       () => setBotPaused(userUuid, conversation.id, !conversation.bot_paused),
+                      conversation.bot_paused ? 'Couldn’t hand the chat back' : 'Couldn’t take over the chat',
                       conversation.bot_paused ? 'The bot is answering again' : 'You took over this chat'
                     )
                   }
@@ -430,6 +443,9 @@ export default function InboxPage() {
                 </div>
                 <p className="text-xs text-muted mt-1.5 hidden sm:block">Enter sends. Shift + Enter starts a new line.</p>
               </div>
+            </>
+              )}
+            </Reveal>
             </>
           )}
         </section>
